@@ -85,8 +85,9 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
 - Fitur baru tidak boleh membuat tampilan yang sudah ada lebih ramai: kalau perlu ruang, sembunyikan
   di balik filter/tab kecil dengan bawaan yang paling ringkas, dan ingat pilihan pengguna.
 
-- **Android** (`android/`): Material 3 bawaan + aksen teal yang sama (`ui/Common.kt`), mode gelap. Menu bawah 5 tab
-  (Asisten | Todo | Pengingat | Catatan | Kiriman; bawaan Todo), judul besar, tombol utama ＋ bulat. Aksi baris =
+- **Android** (`android/`): Material 3 bawaan + aksen teal yang sama (`ui/Common.kt`), mode gelap. Menu tab di **atas**
+  berupa segmented control gaya Mac (`TabSegments` di `MainScreen.kt`: Asisten | Todo | Pengingat | Catatan | Kiriman;
+  bawaan Todo), judul besar di bawahnya, tombol utama ＋ bulat. Aksi baris =
   geser (kanan = aksi utama, kiri = hapus dikonfirmasi) + jalan lain lewat ketuk / tekan lama. Tanggal & jam lewat
   `DateDialog` / `TimeDialog`. Notifikasi dari kotak masuk server dengan tombol Salin / Selesai / Tunda
   (`Notifier.kt`, `ActionReceiver.kt`) — jangan membuat jadwal notifikasi sendiri di HP.
