@@ -5,7 +5,8 @@ minSdk 26 (Android 8), satu APK untuk server mana pun.
 
 ## Fitur
 
-- Tab **Asisten | Todo | Pengingat | Catatan | Kiriman** (bawaan: Todo, tab terakhir diingat). Gestur geser
+- Tab **Asisten | Todo | Pengingat | Catatan | Kiriman** di atas, berupa segmented control seperti popover Mac
+  (bawaan: Todo, tab terakhir diingat). Gestur geser
   seperti PWA di HP: kanan = aksi utama (selesai / tunda / sematkan / salin), kiri = hapus (dikonfirmasi);
   setiap aksi juga ada lewat ketuk (lembar ubah) atau tekan lama (menu).
 - **Notifikasi dari server** dengan tombol langsung, tanpa membuka aplikasi:

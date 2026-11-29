@@ -332,6 +332,12 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       Bagikan → AI Todo, mode FCM & koneksi langsung, mode gelap
 - [ ] Uji manual di Mac sungguhan: klik kanan ikon → Kirim clipboard ke HP; kiriman dari HP → notifikasi Salin
 
+## v0.22.1 — menu tab Android di atas
+
+- [x] Android: menu bawah (`NavigationBar`) diganti segmented control di atas gaya Mac (`TabSegments`), judul besar
+      di bawahnya tetap mengecil saat digulir
+- [ ] Cek tampilan di HP sungguhan (layar 360dp: label "Pengingat" muat satu baris)
+
 ## Berikutnya
 
 
