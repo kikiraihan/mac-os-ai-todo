@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -108,19 +107,25 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            // Menu tab di paling atas (gaya NSSegmentedControl di popover Mac), judul besar di bawahnya.
-            Surface(color = MaterialTheme.colorScheme.surface) {
+            // Baris atas seperti header popover Mac: menu tab (ikon) + ⚙ bulat (gaya Muse). Judul besar di bawahnya.
+            Surface(color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
-                    TabSegments(current) { tab = it.ordinal }
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TabSegments(current, Modifier.weight(1f)) { tab = it.ordinal }
+                        RoundIconButton(Icons.Outlined.Settings, "Pengaturan") { settings = true }
+                    }
                     LargeTopAppBar(
                         title = { Text(current.label) },
                         actions = {
-                            if (!model.online) Icon(Icons.Outlined.CloudOff, "Offline")
+                            if (!model.online) Icon(Icons.Outlined.CloudOff, "Offline", Modifier.padding(horizontal = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (current == Tab.Chat && model.chat.isNotEmpty()) {
-                                IconButton(onClick = { clearingChat = true }) { Icon(Icons.Outlined.DeleteSweep, "Hapus riwayat chat") }
+                                RoundIconButton(Icons.Outlined.DeleteSweep, "Hapus riwayat chat") { clearingChat = true }
                             }
-                            IconButton(onClick = { settings = true }) { Icon(Icons.Outlined.Settings, "Pengaturan") }
                         },
+                        colors = TopAppBarDefaults.largeTopAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.background,
+                        ),
                         windowInsets = WindowInsets(0),
                         scrollBehavior = scroll,
                     )
@@ -155,21 +160,19 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
 }
 
 /**
- * Segmented control gaya Apple, ikon saja: jalur abu-abu membulat, "tombol" terang dengan bayangan tipis
+ * Segmented control gaya Apple, ikon saja, berbentuk pil (gaya Muse): jalur abu-abu membulat, "tombol" terang dengan bayangan tipis
  * yang bergeser ke tab terpilih (satu-satunya animasi, menjawab ketukan). Ikon terpilih terisi & beraksen,
  * lainnya garis abu. Nama tab = label aksesibilitas (dan judul besar di bawahnya). Tinggi 44dp (area ketuk ≥40).
  */
 @Composable
-private fun TabSegments(current: Tab, onSelect: (Tab) -> Unit) {
+private fun TabSegments(current: Tab, modifier: Modifier, onSelect: (Tab) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val n = Tab.entries.size
     val pos by animateFloatAsState(current.ordinal.toFloat(), spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "segmen")
     BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+        modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(colors.surfaceContainerHighest)
             .padding(3.dp),
     ) {
@@ -179,9 +182,9 @@ private fun TabSegments(current: Tab, onSelect: (Tab) -> Unit) {
                 .offset(x = seg * pos)
                 .width(seg)
                 .fillMaxHeight()
-                .shadow(1.dp, RoundedCornerShape(9.dp))
-                .clip(RoundedCornerShape(9.dp))
-                .background(colors.surface),
+                .shadow(1.dp, RoundedCornerShape(19.dp))
+                .clip(RoundedCornerShape(19.dp))
+                .background(colors.surfaceContainerLowest),
         )
         Row(Modifier.fillMaxSize().selectableGroup()) {
             Tab.entries.forEach { t ->
@@ -190,7 +193,7 @@ private fun TabSegments(current: Tab, onSelect: (Tab) -> Unit) {
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(19.dp))
                         .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(t) })
                         .semantics { contentDescription = t.label },
                     contentAlignment = Alignment.Center,

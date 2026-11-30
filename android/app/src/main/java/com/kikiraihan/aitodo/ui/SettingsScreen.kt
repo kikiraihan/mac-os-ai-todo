@@ -29,16 +29,15 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,68 +76,71 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
     val pm = ctx.getSystemService(PowerManager::class.java)
     val batteryFree = pm.isIgnoringBatteryOptimizations(ctx.packageName)
 
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Pengaturan") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Kembali") }
-        })
-    }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Akun", style = MaterialTheme.typography.titleMedium)
-            Text("${model.me?.user?.name ?: model.prefs.username} · ${model.prefs.server.removePrefix("https://")}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HorizontalDivider()
-
-            Text("Notifikasi", style = MaterialTheme.typography.titleMedium)
-            if (!notifOk) {
-                Text("Notifikasi belum diizinkan — pengingat & tenggat tidak akan muncul.", color = MaterialTheme.colorScheme.error)
-                Button(onClick = { if (Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Izinkan notifikasi") }
-            } else {
-                Text(
-                    if (fcm) "Lewat Firebase Cloud Messaging (hemat baterai). Isi notifikasi diambil langsung dari server kamu, tidak lewat Google."
-                    else "Lewat koneksi langsung ke server (server belum memasang FCM, atau HP tanpa Google Play). Ada notifikasi tetap “Terhubung ke server”.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (!fcm) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Koneksi latar", Modifier.weight(1f))
-                        Switch(bg, {
-                            bg = it
-                            model.prefs.backgroundSync = it
-                            if (it) SyncService.start(ctx) else SyncService.stop(ctx)
-                        })
-                    }
-                    if (!batteryFree) {
-                        Text("Supaya koneksi tidak diputus Android saat HP diam, izinkan AI Todo berjalan tanpa pembatasan baterai.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedButton(onClick = {
-                            ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
-                        }) { Text("Izinkan berjalan di latar") }
-                    }
-                }
-                OutlinedButton(onClick = {
-                    ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
-                }) { Text("Atur jenis notifikasi…") }
+    // Gaya Muse: tombol kembali bulat, judul di tengah, tiap bagian = judul kecil abu + kartu putih.
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text("Pengaturan", style = MaterialTheme.typography.titleMedium) },
+                navigationIcon = { RoundIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Kembali", onBack) },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            GroupCard("Akun") {
+                Text(model.me?.user?.name ?: model.prefs.username, style = MaterialTheme.typography.bodyLarge)
+                Text(model.prefs.server.removePrefix("https://"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("Jam ringkasan pagi, tenggat, dan sembunyikan isi notifikasi diatur di web → Pengaturan (berlaku untuk semua perangkat).",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HorizontalDivider()
 
-            Text("Tampilan", style = MaterialTheme.typography.titleMedium)
-            Text("Kelompokkan daftar menurut hari atau kategori. Bawaan: tanpa kelompok.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            GroupingPicker("Todo", model.todoGroup, model::chooseTodoGroup)
-            GroupingPicker("Pengingat", model.reminderGroup, model::chooseReminderGroup)
-            GroupingPicker("Catatan", model.noteGroup, model::chooseNoteGroup)
-            HorizontalDivider()
+            GroupCard("Notifikasi") {
+                if (!notifOk) {
+                    Text("Notifikasi belum diizinkan — pengingat & tenggat tidak akan muncul.", color = MaterialTheme.colorScheme.error)
+                    Button(onClick = { if (Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Izinkan notifikasi") }
+                } else {
+                    Text(
+                        if (fcm) "Lewat Firebase Cloud Messaging (hemat baterai). Isi notifikasi diambil langsung dari server kamu, tidak lewat Google."
+                        else "Lewat koneksi langsung ke server (server belum memasang FCM, atau HP tanpa Google Play). Ada notifikasi tetap “Terhubung ke server”.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!fcm) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Koneksi latar", Modifier.weight(1f))
+                            Switch(bg, {
+                                bg = it
+                                model.prefs.backgroundSync = it
+                                if (it) SyncService.start(ctx) else SyncService.stop(ctx)
+                            })
+                        }
+                        if (!batteryFree) {
+                            Text("Supaya koneksi tidak diputus Android saat HP diam, izinkan AI Todo berjalan tanpa pembatasan baterai.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedButton(onClick = {
+                                ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
+                            }) { Text("Izinkan berjalan di latar") }
+                        }
+                    }
+                    OutlinedButton(onClick = {
+                        ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                    }) { Text("Atur jenis notifikasi…") }
+                }
+                Text("Jam ringkasan pagi, tenggat, dan sembunyikan isi notifikasi diatur di web → Pengaturan (berlaku untuk semua perangkat).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
-            Text("Asisten", style = MaterialTheme.typography.titleMedium)
-            ModelPicker(model)
-            HorizontalDivider()
+            GroupCard("Tampilan") {
+                Text("Kelompokkan daftar menurut hari atau kategori. Bawaan: tanpa kelompok.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                GroupingPicker("Todo", model.todoGroup, model::chooseTodoGroup)
+                GroupingPicker("Pengingat", model.reminderGroup, model::chooseReminderGroup)
+                GroupingPicker("Catatan", model.noteGroup, model::chooseNoteGroup)
+            }
 
-            Text("Pembaruan aplikasi", style = MaterialTheme.typography.titleMedium)
-            Text("Versi ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            updateText?.let { Text(it) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GroupCard("Asisten") { ModelPicker(model) }
+
+            GroupCard("Pembaruan aplikasi") {
+                Text("Versi ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                updateText?.let { Text(it) }
                 OutlinedButton(enabled = !updating, onClick = {
                     updating = true
                     scope.launch {
@@ -147,8 +149,10 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
                     }
                 }) { Text(if (updating) "Memeriksa…" else "Periksa pembaruan") }
             }
-            HorizontalDivider()
-            TextButton(onClick = { model.logout(); onBack() }) { Text("Keluar", color = MaterialTheme.colorScheme.error) }
+
+            GroupCard(null) {
+                TextButton(onClick = { model.logout(); onBack() }, Modifier.fillMaxWidth()) { Text("Keluar", color = MaterialTheme.colorScheme.error) }
+            }
         }
     }
 }
