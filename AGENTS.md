@@ -69,6 +69,12 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   (tombol) / `HotKey` (global) — jangan menulis `keyEquivalent` atau mencocokkan tombol secara langsung.
 - Salin todo = teks polos "Judul" + baris kosong + detail (`TodoCopy` di Mac, `web/src/copy.js`), selalu dengan
   umpan balik singkat ("Judul & detail disalin"). Di popover Mac: klik teks = salin, ikon ○ = selesai, klik dua kali = ubah.
+- **Chat mengalir** (pola tiara-monolith, Mac & Android): `POST /api/chat/stream` (Server-Sent Events: `user` → `delta`
+  berulang / `reset` → `done` = hasil akhir yang sama dengan `POST /api/chat`, atau `error`). Server meminta model
+  `stream: true` (`ai.ChatStream`) dan meneruskan isi `"reply"` dari JSON yang masih setengah jadi (`replyExtractor`).
+  Indikator "berpikir/mengetik" hanya tampil selama belum ada teks sama sekali; setelah itu teks langsung tampil dengan
+  kursor ▍ berkedip, lalu diganti jawaban akhir (`done`) beserta kartu aksinya. Klien jatuh ke `POST /api/chat` kalau
+  server lama (404/405). Teks stream hanya pratinjau — kartu aksi & tambahan "Perlu konfirmasimu" baru ada di `done`.
 - Popover Mac: tab **Chat | Todo | Pengingat | Catatan**; filter "Selesai" selalu paling ujung (✓ di sana = batalkan selesai).
   Daftar todo dikelompokkan menurut Waktu (bawaan) atau Kategori — klik kanan filter / Pengaturan → Umum.
   Pengingat milik todo = ikon 🔔 di baris todo; tab Pengingat (Hari ini | Semua | Selesai) hanya pengingat tanpa
@@ -94,12 +100,15 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   di bawah; geser-buka dimatikan supaya tidak bentrok dengan geser baris); **Atas** = segmented control pil ikon saja
   (`TabSegments`) + ⚙ bulat, judul besar di bawahnya; **Bawah** = `NavigationBar` + judul besar & ⚙ di header. Tombol utama ＋ bulat. Chat: pesan pengguna =
   gelembung pil di kanan dan **langsung tampil** saat dikirim, jawaban asisten = teks langsung tanpa gelembung (keputusan
-  pemilik), tiga titik "mengetik" selama menunggu. Aksi baris =
+  pemilik), tiga titik "mengetik" **hanya selama belum ada teks**; jawaban mengalir kata per kata + kursor ▍ berkedip
+  (`Api.chatStream`, lihat "Chat mengalir" di bawah). Aksi baris =
   geser (kanan = aksi utama, kiri = hapus dikonfirmasi) yang **baru jalan kalau digeser lewat 55%** (`SWIPE_COMMIT`;
   kibasan cepat tidak dihitung) dengan getaran sebagai penanda: tik saat mulai digeser, getar batas di 55%, tik saat batal
   (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan + jalan lain lewat ketuk / tekan lama. Tab Todo, Pengingat,
   Catatan: kolom **cari** pil (`SearchField`, pencocokan `TextSearch` sama dengan Mac) selalu tampil di bawah filter;
-  **kelompokkan** Tanpa (bawaan) / Hari / Kategori per tab di Pengaturan → Tampilan (`Grouping`, `sections`). Tab
+  **kelompokkan** Tanpa (bawaan) / Hari / Kategori per tab di Pengaturan → Tampilan (`Grouping`, `sections`); switch
+  **Kelompok bisa dilipat** (bawaan mati, `Prefs.collapsibleGroups`): mati = judul kelompok biasa tanpa buka/tutup, nyala =
+  ketuk judul untuk lipat (`Folding` / `MainModel.folding`, diingat di `Prefs.collapsedGroups`). Tab
   Asisten: hapus riwayat chat (ikon di header, dikonfirmasi); model AI bawaan dipilih di Pengaturan → Asisten. Tanggal & jam lewat
   `DateDialog` / `TimeDialog`. Notifikasi dari kotak masuk server dengan tombol Salin / Selesai / Tunda
   (`Notifier.kt`, `ActionReceiver.kt`) — jangan membuat jadwal notifikasi sendiri di HP.
@@ -125,7 +134,12 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   ditolak di `/api/`. Tool lewat `internal/core`, scope `read` hanya tool baca, **tidak ada tool hapus**, tanpa akses
   chat / Ingatan / pengaturan. OAuth: PKCE S256 wajib, persetujuan hanya dari sesi browser, `redirect_uri` harus
   terdaftar. Jangan longgarkan tanpa izin pemilik.
-- **Notifikasi**: semua lewat `push.Service.Notify` (kotak masuk + Web Push + FCM). Pesan FCM hanya berisi nomor
+- **WhatsApp** (`internal/whatsapp`, WAHA): `WAHA_BASE_URL` / `WAHA_API_KEY` hanya dari environment (sama seperti API
+  key AI). AI Todo memakai WAHA milik katilidev di VM yang sama (`docker-compose.waha.yml`); blok `waha` di
+  `docker-compose.yml` sengaja dikomentari — jangan dinyalakan di VPS itu. Pesan dikirim penjadwal (`scheduler/whatsapp.go`)
+  lewat antrean `Client.Queue`, hanya ke nomor milik pengguna itu (maks. 5, `WAHA_USERS` membatasi siapa yang boleh),
+  menghormati "sembunyikan isi". Isi pesan memang lewat WhatsApp — beda dengan FCM.
+- **Notifikasi**: semua lewat `push.Service.Notify` (kotak masuk + Web Push + FCM); WhatsApp tambahan dari penjadwal. Pesan FCM hanya berisi nomor
   notifikasi — isi tidak boleh dikirim lewat Google. `FCM_CREDENTIALS` hanya dari environment (sama seperti API key AI).
 - Semua `/api/` wajib header `X-AITodo: 1`; cookie `HttpOnly + Secure + SameSite=Strict`; CSP
   tanpa `unsafe-*` (jangan pakai `v-html`, script/style inline, atau CDN).

@@ -80,6 +80,39 @@ data class Inbox(val last: Long, val items: List<InboxItem>)
 
 data class ChatMessage(val id: Long, val role: String, val content: String, val batchId: Long)
 
+/** Kemajuan jawaban asisten selama POST /api/chat/stream ([Api.chatStream]). */
+sealed interface ChatStreamEvent {
+    /** Pesan pengguna sudah tersimpan di server. */
+    data class User(val message: ChatMessage) : ChatStreamEvent
+    /** Potongan teks jawaban: tambahkan ke teks yang sudah tampil. */
+    data class Delta(val text: String) : ChatStreamEvent
+    /** Buang teks yang sudah tampil (server mencoba model lain / menulis ulang jawaban). */
+    data object Reset : ChatStreamEvent
+    /** Hasil akhir: pesan pengguna + jawaban asisten tersimpan, kartu aksi (bila ada). */
+    data class Done(val messages: List<ChatMessage>, val batch: Batch?) : ChatStreamEvent
+}
+
+/** Pengurai Server-Sent Events baris demi baris: kembalikan (nama event, data) saat event lengkap (baris kosong). */
+class SseParser {
+    private var name = ""
+    private val data = mutableListOf<String>()
+
+    fun line(l: String): Pair<String, String>? {
+        when {
+            l.isEmpty() -> {
+                val event = if (data.isEmpty()) null else name.ifEmpty { "message" } to data.joinToString("\n")
+                name = ""
+                data.clear()
+                return event
+            }
+            l.startsWith(":") -> {} // komentar (ping)
+            l.startsWith("event:") -> name = l.substring(6).trim()
+            l.startsWith("data:") -> data += l.substring(5).removePrefix(" ")
+        }
+        return null
+    }
+}
+
 data class BatchItem(val op: String, val summary: String)
 
 data class Batch(val id: Long, val status: String, val items: List<BatchItem>, val undoable: Boolean)
@@ -153,6 +186,12 @@ object Parse {
     )
 
     fun chatMessage(o: JSONObject) = ChatMessage(o.long("id"), o.str("role"), o.str("content"), o.long("batchId"))
+
+    /** Balasan POST /api/chat (dan event done di /api/chat/stream): pesan pengguna + jawaban, kartu aksi. */
+    fun chatReply(o: JSONObject): Pair<List<ChatMessage>, Batch?> {
+        val msgs = listOfNotNull(o.optJSONObject("user")?.let(::chatMessage), o.optJSONObject("assistant")?.let(::chatMessage))
+        return msgs to o.optJSONObject("batch")?.let(::batch)
+    }
 
     fun chatPage(o: JSONObject): ChatPage {
         val bs = mutableMapOf<Long, Batch>()

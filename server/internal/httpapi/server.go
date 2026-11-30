@@ -22,6 +22,7 @@ import (
 	"aitodo/server/internal/fcm"
 	"aitodo/server/internal/push"
 	"aitodo/server/internal/release"
+	"aitodo/server/internal/whatsapp"
 )
 
 const (
@@ -59,10 +60,13 @@ type Server struct {
 	Release *release.Service
 	// FCM: pengenal Firebase untuk aplikasi Android (inbox.go). nil = Android memakai long-poll.
 	FCM *fcm.Client
+	// WA: notifikasi WhatsApp lewat WAHA (whatsapp.go). nil = fitur mati.
+	WA *whatsapp.Client
 
 	loginLimit *limiter
 	chatLimit  *limiter
 	dlLimit    *limiter
+	waLimit    *limiter
 
 	locMu    sync.Mutex
 	locCache map[string]*time.Location
@@ -70,7 +74,7 @@ type Server struct {
 
 func New(d *db.DB, reg *ai.Registry, p *push.Service, cfg Config) *Server {
 	s := &Server{DB: d, AI: reg, Push: p, Hub: NewHub(), Cfg: cfg, Mux: http.NewServeMux(),
-		loginLimit: newLimiter(), chatLimit: newLimiter(), dlLimit: newLimiter(), locCache: map[string]*time.Location{}}
+		loginLimit: newLimiter(), chatLimit: newLimiter(), dlLimit: newLimiter(), waLimit: newLimiter(), locCache: map[string]*time.Location{}}
 	s.Assistant = &assistant.Assistant{DB: d, AI: reg, OnChange: s.Hub.Bump}
 	if p != nil {
 		// Notifikasi baru membangunkan long-poll (aplikasi Android tanpa FCM membaca kotak masuk).
@@ -119,6 +123,7 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/chat", s.authed(s.listChat))
 	m.HandleFunc("POST /api/chat", s.authed(s.postChat))
+	m.HandleFunc("POST /api/chat/stream", s.authed(s.postChatStream))
 	m.HandleFunc("DELETE /api/chat", s.authed(s.clearChat))
 	m.HandleFunc("POST /api/chat/batches/{id}/{action}", s.authed(s.batchAction))
 
@@ -126,6 +131,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/push/subscribe", s.authed(s.pushSubscribe))
 	m.HandleFunc("POST /api/push/unsubscribe", s.authed(s.pushUnsubscribe))
 	m.HandleFunc("POST /api/push/test", s.authed(s.pushTest))
+	m.HandleFunc("POST /api/whatsapp/test", s.authed(s.whatsappTest))
 
 	// Admin: sesi & cookie sendiri (adminauth.go), tidak tercampur dengan akun pengguna.
 	m.HandleFunc("POST /api/admin/login", s.api(s.adminLogin))

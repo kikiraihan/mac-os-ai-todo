@@ -7,18 +7,21 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.kikiraihan.aitodo.ui.AITodoTheme
+import com.kikiraihan.aitodo.ui.Grouping
 import com.kikiraihan.aitodo.ui.MainModel
 import com.kikiraihan.aitodo.ui.MainScreen
 import com.kikiraihan.aitodo.ui.NavStyle
 import com.kikiraihan.aitodo.ui.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,6 +102,14 @@ class UiTest {
         }
         compose.onNodeWithText("Ya, lakukan").assertExists()
 
+        // Jawaban mengalir: titik "mengetik" hanya selama belum ada teks; setelah itu teks + kursor.
+        compose.runOnIdle { m.demoLive("") }
+        compose.onNodeWithContentDescription("Asisten sedang mengetik").assertExists()
+        compose.runOnIdle { m.demoLive("Siap, aku catat bayar") }
+        compose.onNodeWithContentDescription("Asisten sedang mengetik").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Asisten sedang menjawab: Siap, aku catat bayar").assertExists()
+        shot("4b-asisten-mengalir")
+
         // Menu hamburger (bawaan): drawer gaya Claude, pilih tab dari sana.
         compose.runOnIdle { tab.value = Tab.Todo }
         compose.onNodeWithContentDescription("Buka menu").performClick()
@@ -114,6 +125,30 @@ class UiTest {
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Bottom) }
         shot("7-menu-bawah")
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
+    }
+
+    @Test fun collapsibleGroups() {
+        val m = model()
+        m.chooseTodoGroup(Grouping.Category)
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        // Bawaan mati: judul kelompok bukan tombol, semua baris tampil.
+        compose.onNodeWithText("Rumah").assertExists()
+        compose.onNodeWithText("Rumah").assertHasNoClickAction()
+        compose.onNodeWithText("Bayar listrik").assertExists()
+
+        compose.runOnIdle { m.chooseCollapsibleGroups(true) }
+        compose.onNodeWithText("Rumah").performClick()
+        compose.onNodeWithText("Bayar listrik").assertDoesNotExist()
+        compose.onNodeWithText("Kirim laporan mingguan").assertExists() // kelompok lain tetap terbuka
+        assertTrue("todo:Rumah" in m.prefs.collapsedGroups) // diingat
+        shot("8-kelompok-dilipat")
+        compose.onNodeWithText("Rumah").performClick()
+        compose.onNodeWithText("Bayar listrik").assertExists()
+
+        // Dimatikan lagi: kelompok yang dilipat ikut terbuka.
+        compose.runOnIdle { m.toggleGroup("todo:Rumah"); m.chooseCollapsibleGroups(false) }
+        compose.onNodeWithText("Bayar listrik").assertExists()
+        compose.runOnIdle { m.toggleGroup("todo:Rumah"); m.chooseTodoGroup(Grouping.None) }
     }
 
     @Test fun notificationActionsAndCopy() {

@@ -31,8 +31,18 @@ const (
 	keyLastBrief      = "last_brief_date"
 	keyLastNudge      = "last_nudge_date"
 
-	DefaultBriefTime = "06:30"
-	DefaultNudgeTime = "19:00"
+	// WhatsApp (lewat WAHA, lihat whatsapp.go). Tanpa nomor tujuan = tidak ada yang dikirim.
+	KeyWANumbers     = "wa_numbers"      // "6281…,6285…"
+	KeyWAMorningTime = "wa_morning_time" // pesan rutin pagi, "" = mati
+	KeyWAEveningTime = "wa_evening_time" // pesan rutin malam (review), "" = mati
+	KeyWAReminders   = "wa_reminders"    // "0" = pengingat tidak dikirim ke WhatsApp
+	keyLastWAMorning = "last_wa_morning_date"
+	keyLastWAEvening = "last_wa_evening_date"
+
+	DefaultBriefTime     = "06:30"
+	DefaultNudgeTime     = "19:00"
+	DefaultWAMorningTime = "09:00"
+	DefaultWAEveningTime = "21:00"
 )
 
 // UserPrefs adalah pengaturan notifikasi & asisten seorang pengguna.
@@ -42,10 +52,28 @@ type UserPrefs struct {
 	HideContent    bool   `json:"hideContent"`
 	DueNotify      bool   `json:"dueNotify"`
 	DefaultModelID int64  `json:"defaultModelId"`
+	// WhatsApp: nomor tujuan (bisa lebih dari satu), jam pesan rutin pagi & malam, pengingat ikut dikirim.
+	WANumbers     []string `json:"waNumbers"`
+	WAMorningTime string   `json:"waMorningTime"`
+	WAEveningTime string   `json:"waEveningTime"`
+	WAReminders   bool     `json:"waReminders"`
 }
 
 func PrefsFrom(m map[string]string) UserPrefs {
-	p := UserPrefs{BriefTime: DefaultBriefTime, NudgeTime: DefaultNudgeTime, DueNotify: true}
+	p := UserPrefs{BriefTime: DefaultBriefTime, NudgeTime: DefaultNudgeTime, DueNotify: true,
+		WANumbers: []string{}, WAMorningTime: DefaultWAMorningTime, WAEveningTime: DefaultWAEveningTime, WAReminders: true}
+	if v, ok := m[KeyWAMorningTime]; ok {
+		p.WAMorningTime = v
+	}
+	if v, ok := m[KeyWAEveningTime]; ok {
+		p.WAEveningTime = v
+	}
+	p.WAReminders = m[KeyWAReminders] != "0"
+	for _, n := range strings.Split(m[KeyWANumbers], ",") {
+		if n = strings.TrimSpace(n); n != "" {
+			p.WANumbers = append(p.WANumbers, n)
+		}
+	}
 	if v, ok := m[KeyBriefTime]; ok {
 		p.BriefTime = v
 	}
@@ -69,6 +97,16 @@ type Scheduler struct {
 	Loc func(u db.User) *time.Location
 	// OnChange dipanggil saat data pengguna berubah (next_fire_at maju).
 	OnChange func(userID int64)
+	// WA: notifikasi WhatsApp (WAHA). nil = mati.
+	WA WhatsApp
+	// PublicURL: alamat publik server untuk tautan di pesan WhatsApp (PUBLIC_URL).
+	PublicURL string
+}
+
+// WhatsApp: pengirim pesan WhatsApp (whatsapp.Client; diganti tiruan di tes).
+type WhatsApp interface {
+	Allowed(username string) bool
+	Queue(to []string, text string)
 }
 
 func (s *Scheduler) Run(ctx context.Context) {
@@ -178,7 +216,9 @@ func (s *Scheduler) fireReminders(now time.Time, users map[int64]db.User, prefsO
 				n.Text = copyText(t.Title, t.Notes)
 			}
 		}
-		s.notify(r.UserID, prefsOf(r.UserID), n)
+		p := prefsOf(r.UserID)
+		s.notify(r.UserID, p, n)
+		s.waReminder(u, p, r, n, body)
 	}
 }
 
@@ -250,6 +290,23 @@ func (s *Scheduler) daily(now time.Time, u db.User, p UserPrefs) {
 		if ok, _ := s.DB.ClaimUserSetting(u.ID, keyLastNudge, settings[keyLastNudge], today); ok {
 			if n, send := s.nudge(u, today); send {
 				s.notify(u.ID, p, n)
+			}
+		}
+	}
+	if !s.waOn(u, p) {
+		return
+	}
+	if ready(p.WAMorningTime) && settings[keyLastWAMorning] != today {
+		if ok, _ := s.DB.ClaimUserSetting(u.ID, keyLastWAMorning, settings[keyLastWAMorning], today); ok {
+			if text, send := s.waMorning(u, p, local); send {
+				s.WA.Queue(p.WANumbers, text)
+			}
+		}
+	}
+	if ready(p.WAEveningTime) && settings[keyLastWAEvening] != today {
+		if ok, _ := s.DB.ClaimUserSetting(u.ID, keyLastWAEvening, settings[keyLastWAEvening], today); ok {
+			if text, send := s.waEvening(u, p, local); send {
+				s.WA.Queue(p.WANumbers, text)
 			}
 		}
 	}

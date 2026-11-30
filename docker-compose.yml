@@ -15,5 +15,30 @@ services:
     volumes:
       - aitodo_data:/data
 
+  # WAHA — WhatsApp HTTP API untuk notifikasi WhatsApp (pesan rutin pagi/malam & pengingat).
+  #
+  # SENGAJA DIMATIKAN: AI Todo satu VM dengan katilidev, jadi memakai WAHA milik katilidev
+  # (container `katilidev-waha`, image devlikeapro/waha:latest-2026.9.1) — tidak menjalankan WAHA
+  # sendiri. Sambungannya lewat jaringan Docker katilidev: docker-compose.waha.yml + di .env
+  #   COMPOSE_FILE=docker-compose.yml:docker-compose.waha.yml
+  #   WAHA_BASE_URL=http://katilidev-waha:3000
+  # Lihat DEPLOY.md §4b.
+  #
+  # Hanya kalau AI Todo dipasang di VM tanpa katilidev: hapus tanda # di blok ini, isi
+  # WAHA_BASE_URL=http://waha:3000, lalu scan QR di dashboard WAHA (port acak di localhost:
+  # `docker compose port waha 3000`).
+  #
+  # waha:
+  #   image: devlikeapro/waha:${WAHA_IMAGE_TAG:-latest-2026.9.1}
+  #   restart: unless-stopped
+  #   ports:
+  #     - "127.0.0.1:${WAHA_HOST_PORT-}:3000"
+  #   environment:
+  #     WHATSAPP_API_KEY: ${WAHA_API_KEY:-}
+  #     WHATSAPP_DEFAULT_ENGINE: ${WAHA_ENGINE:-WEBJS}
+  #   volumes:
+  #     - waha_sessions:/app/.sessions
+
 volumes:
   aitodo_data:
+  # waha_sessions:

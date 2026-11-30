@@ -27,6 +27,7 @@ import (
 	"aitodo/server/internal/release"
 	"aitodo/server/internal/scheduler"
 	"aitodo/server/internal/webui"
+	"aitodo/server/internal/whatsapp"
 )
 
 // version diisi saat build: -ldflags "-X main.version=0.1.0".
@@ -189,8 +190,28 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	// Notifikasi WhatsApp lewat WAHA (opsional). Di VPS memakai WAHA milik katilidev (DEPLOY.md §WhatsApp).
+	// Alamat & API key hanya dari env; tidak dikirim ke klien atau ditulis ke log.
+	wa, err := whatsapp.New(os.Getenv("WAHA_BASE_URL"), os.Getenv("WAHA_API_KEY"), getenv("WAHA_SESSION", "default"),
+		os.Getenv("WAHA_USERS"))
+	if err != nil {
+		log.Printf("PERINGATAN: %v — WhatsApp dimatikan", err)
+	} else if wa != nil {
+		srv.WA = wa
+		go wa.Run(ctx)
+		who := "semua pengguna"
+		if wa.Users != nil {
+			who = strconv.Itoa(len(wa.Users)) + " pengguna (WAHA_USERS)"
+		}
+		log.Printf("WhatsApp (WAHA) aktif untuk %s", who)
+	}
+
 	sched := &scheduler.Scheduler{DB: database, Push: pushSvc, Loc: func(u db.User) *time.Location { return srv.LoadLocation(u.Timezone) },
-		OnChange: srv.Hub.Bump}
+		OnChange: srv.Hub.Bump, PublicURL: getenv("PUBLIC_URL", "")}
+	if srv.WA != nil {
+		sched.WA = srv.WA
+	}
 	go sched.Run(ctx)
 	go housekeeping(ctx, database, retention)
 

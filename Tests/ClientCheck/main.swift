@@ -143,6 +143,27 @@ if let b = rep.batch, case .success(let u) = wait({ api.batch(b.id, "undo", $0) 
 guard case .success(let hist) = wait(api.chatHistory) else { exit(1) }
 check(hist.messages.count >= 2 && !hist.batches.isEmpty, "riwayat chat + kartu aksi")
 
+// Pengurai Server-Sent Events (chat mengalir): potongan bebas, komentar ping diabaikan, \r\n juga boleh
+var sse = SSEParser()
+let sseRaw = ": ping\n\nevent: delta\ndata: {\"text\":\"Ha\"}\n\nevent: delta\r\ndata: {\"text\":\"lo 😀\"}\r\n\r\nevent: reset\ndata: {}\n\n"
+var sseEvents: [SSEParser.Event] = []
+for b in Array(sseRaw.utf8) { sseEvents += sse.feed(Data([b])) } // byte demi byte (emoji terpotong di tengah)
+check(sseEvents == [.init(name: "delta", data: "{\"text\":\"Ha\"}"), .init(name: "delta", data: "{\"text\":\"lo 😀\"}"),
+                    .init(name: "reset", data: "{}")], "pengurai SSE: event utuh walau datang byte demi byte (\(sseEvents.count))")
+
+// Chat mengalir (POST /api/chat/stream): event pesan pengguna tersimpan, lalu hasil akhir sama dengan chat biasa
+var streamEvents: [ChatStreamEvent] = []
+let streamed = wait { (c: @escaping (Result<ChatReply, APIError>) -> Void) in
+    api.chatStream("/todo tes mengalir dari Mac", onEvent: { streamEvents.append($0) }, c)
+}
+if case .success(let sr) = streamed {
+    check(sr.batch?.status == "applied" && sr.assistant.role == "assistant", "chat mengalir → hasil akhir + kartu aksi")
+    check(streamEvents.first == .user(id: sr.user.id), "chat mengalir → event pesan pengguna tersimpan dulu")
+} else { check(false, "chat mengalir: \(streamed)") }
+if case .failure(.server(400, let m)) = wait({ (c: @escaping (Result<ChatReply, APIError>) -> Void) in api.chatStream("   ", onEvent: { _ in }, c) }) {
+    check(!m.isEmpty, "chat mengalir: pesan kosong ditolak sebelum stream (\(m))")
+} else { check(false, "chat mengalir: pesan kosong ditolak") }
+
 // hapus riwayat chat (tombol tempat sampah di popover)
 if case .success = wait(api.clearChat), case .success(let empty) = wait(api.chatHistory) {
     check(empty.messages.count == 0 && empty.batches.isEmpty, "hapus riwayat chat → riwayat & kartu aksi kosong")

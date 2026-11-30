@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -56,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -69,6 +72,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -370,14 +374,24 @@ fun <T> sections(
     }
 }
 
+/** Status lipat kelompok satu tab: judul kelompok yang dilipat + aksi buka/tutup (`MainModel.folding`). */
+class Folding(val collapsed: Set<String>, val toggle: (String) -> Unit)
+
 /**
  * Isi LazyColumn per kelompok (gaya Muse / "inset grouped" iOS): judul kelompok kecil abu, lalu baris-baris dalam
  * satu kartu putih membulat; garis pemisah menjorok, tidak ada garis setelah baris terakhir. Ruang di bawah untuk ＋.
  */
-fun <T> LazyListScope.sectioned(list: List<Section<T>>, key: (T) -> Any, row: @Composable (T) -> Unit) {
+fun <T> LazyListScope.sectioned(
+    list: List<Section<T>>, key: (T) -> Any, folding: Folding? = null, row: @Composable (T) -> Unit,
+) {
     list.forEachIndexed { i, s ->
-        if (s.title.isNotEmpty()) item(key = "kelompok-$i-${s.title}") { SectionHeader(s.title, s.items.size) }
+        // folding null = fitur lipat mati: judul biasa, semua kelompok terbuka.
+        val closed = folding != null && s.title.isNotEmpty() && s.title in folding.collapsed
+        if (s.title.isNotEmpty()) item(key = "kelompok-$i-${s.title}") {
+            SectionHeader(s.title, s.items.size, expanded = folding?.let { !closed }, onToggle = folding?.let { f -> { f.toggle(s.title) } })
+        }
         else item(key = "jarak-$i") { Spacer(Modifier.height(8.dp)) }
+        if (closed) return@forEachIndexed
         itemsIndexed(s.items, key = { _, it -> key(it) }) { j, it ->
             Column(Modifier.groupedCell(j, s.items.size)) {
                 row(it)
@@ -429,12 +443,26 @@ fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) { Icon(icon, label, Modifier.size(22.dp), tint = c.onSurface) }
 }
 
+/** Judul kelompok. expanded/onToggle diisi = bisa dilipat: ketuk judul untuk buka/tutup, panah ⌄ / › di kanan. */
 @Composable
-fun SectionHeader(title: String, count: Int) {
-    Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun SectionHeader(title: String, count: Int, expanded: Boolean? = null, onToggle: (() -> Unit)? = null) {
+    val c = MaterialTheme.colorScheme
+    val tap = if (onToggle != null && expanded != null) {
+        Modifier.clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = if (expanded) "Tutup kelompok" else "Buka kelompok", onClick = onToggle)
+            .semantics { stateDescription = if (expanded) "Terbuka" else "Tertutup" }
+    } else Modifier
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).then(tap)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant)
+        Text("$count", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+        if (expanded != null) {
+            val turn by animateFloatAsState(if (expanded) 0f else -90f, label = "panah-kelompok")
+            Icon(Icons.Outlined.ExpandMore, null, Modifier.padding(start = 4.dp).size(18.dp).rotate(turn), tint = c.onSurfaceVariant)
+        }
     }
 }
 

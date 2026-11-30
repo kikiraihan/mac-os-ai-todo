@@ -1,6 +1,9 @@
 package com.kikiraihan.aitodo
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -130,11 +133,60 @@ class Api(val base: String, private val token: String?) {
     // --- chat ------------------------------------------------------------------------
 
     suspend fun chat() = Parse.chatPage(get("/chat"))
-    suspend fun sendChat(message: String): Pair<List<ChatMessage>, Batch?> {
-        val o = request("POST", "/chat", JSONObject().put("message", message), timeoutMs = 95_000)
-        val msgs = listOfNotNull(o.optJSONObject("user")?.let(Parse::chatMessage), o.optJSONObject("assistant")?.let(Parse::chatMessage))
-        return msgs to o.optJSONObject("batch")?.let(Parse::batch)
-    }
+    suspend fun sendChat(message: String): Pair<List<ChatMessage>, Batch?> =
+        Parse.chatReply(request("POST", "/chat", JSONObject().put("message", message), timeoutMs = 95_000))
+
+    /**
+     * Pesan ke asisten dengan jawaban mengalir (POST /api/chat/stream, Server-Sent Events — pola tiara-monolith):
+     * pesan pengguna tersimpan → potongan teks jawaban kata per kata (Delta) / Reset → Done (hasil akhir, sama
+     * dengan [sendChat]). Server lama tanpa endpoint stream → otomatis lewat [sendChat]. Gagal = [ApiException].
+     */
+    fun chatStream(message: String): Flow<ChatStreamEvent> = flow {
+        val c = conn("POST", "/chat/stream", 100_000) // batas jeda antar-potongan; server kirim ping tiap 10 detik
+        c.setRequestProperty("Accept", "text/event-stream")
+        var fallback = false
+        try {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(JSONObject().put("message", message).toString().toByteArray()) }
+            val code = c.responseCode
+            if (code == 404 || code == 405) {
+                fallback = true
+            } else if (code !in 200..299 || c.contentType?.contains("text/event-stream") != true) {
+                val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+                val err = try { JSONObject(text).str("error") } catch (_: Exception) { "" }
+                throw ApiException(code, err.ifBlank { "HTTP $code" })
+            } else {
+                val parser = SseParser()
+                var done = false
+                val reader = c.inputStream.bufferedReader()
+                while (!done) {
+                    val line = reader.readLine() ?: break
+                    val (event, data) = parser.line(line) ?: continue
+                    when (event) {
+                        "user" -> emit(ChatStreamEvent.User(Parse.chatMessage(JSONObject(data))))
+                        "delta" -> JSONObject(data).str("text").takeIf { it.isNotEmpty() }?.let { emit(ChatStreamEvent.Delta(it)) }
+                        "reset" -> emit(ChatStreamEvent.Reset)
+                        "done" -> {
+                            val (msgs, batch) = Parse.chatReply(JSONObject(data))
+                            emit(ChatStreamEvent.Done(msgs, batch))
+                            done = true
+                        }
+                        "error" -> throw ApiException(500, JSONObject(data).str("error").ifBlank { "Terjadi kesalahan di server." })
+                    }
+                }
+                if (!done) throw ApiException(0, "Koneksi terputus sebelum jawaban selesai.")
+            }
+        } catch (e: IOException) {
+            throw ApiException(0, "Tidak bisa terhubung ke server. Periksa koneksi internet.")
+        } finally {
+            c.disconnect()
+        }
+        if (fallback) {
+            val (msgs, batch) = sendChat(message)
+            emit(ChatStreamEvent.Done(msgs, batch))
+        }
+    }.flowOn(Dispatchers.IO)
     /** Hapus seluruh riwayat chat (kartu aksi yang menunggu ikut batal; yang sudah jalan tidak bisa di-undo lagi). */
     suspend fun clearChat() = delete("/chat")
     /** Model AI bawaan pilihan pengguna (0 = ikuti bawaan server); sama dengan Mac & web. */

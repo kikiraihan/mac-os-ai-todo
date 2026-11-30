@@ -26,6 +26,14 @@ const mcpWrite = ref(true)
 const mcpToken = ref('')
 const mcpCommand = computed(() => `claude mcp add --transport http aitodo ${mcpURL} --header "Authorization: Bearer ${mcpToken.value}"`)
 const pushState = ref('unknown') // unsupported | denied | off | on
+// WhatsApp: nomor tujuan (bisa lebih dari satu), pesan rutin pagi & malam, pengingat
+const waNumbers = ref(state.prefs?.waNumbers?.length ? state.prefs.waNumbers.map((n) => '+' + n) : [''])
+const wa = ref({
+  morning: state.prefs?.waMorningTime ?? '09:00',
+  evening: state.prefs?.waEveningTime ?? '21:00',
+  reminders: state.prefs?.waReminders ?? true,
+})
+const waBusy = ref(false)
 const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
 const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone
@@ -100,6 +108,34 @@ async function savePrefs() {
     toast('Pengaturan notifikasi disimpan')
   } catch (e) {
     toast(errorText(e), 'error')
+  }
+}
+
+async function saveWhatsApp() {
+  try {
+    const res = await put('/me/prefs', {
+      waNumbers: waNumbers.value.filter((n) => n.trim()),
+      waMorningTime: wa.value.morning,
+      waEveningTime: wa.value.evening,
+      waReminders: wa.value.reminders,
+    })
+    state.prefs = res.prefs
+    waNumbers.value = res.prefs.waNumbers.length ? res.prefs.waNumbers.map((n) => '+' + n) : ['']
+    toast('Pengaturan WhatsApp disimpan')
+  } catch (e) {
+    toast(errorText(e), 'error')
+  }
+}
+
+async function testWhatsApp() {
+  waBusy.value = true
+  try {
+    const res = await post('/whatsapp/test')
+    toast(res.failed?.length ? `Terkirim ke ${res.sent} nomor, ${res.failed.length} gagal` : `Tes terkirim ke ${res.sent} nomor`)
+  } catch (e) {
+    toast(errorText(e), 'error')
+  } finally {
+    waBusy.value = false
   }
 }
 
@@ -232,6 +268,29 @@ onMounted(() => {
       <label class="check"><input v-model="prefs.dueNotify" type="checkbox" /> Beri tahu 10 menit sebelum tenggat todo berjam</label><br />
       <label class="check"><input v-model="prefs.hideContent" type="checkbox" /> Sembunyikan isi notifikasi di layar kunci</label>
       <div class="actions"><button class="btn primary sm" @click="savePrefs">Simpan</button></div>
+    </section>
+
+    <section v-if="state.whatsapp?.enabled" class="card">
+      <h3>WhatsApp</h3>
+      <p class="hint">Pesan rutin & pengingat dikirim ke nomor di bawah, berisi judul todo & tautan ke AI Todo.</p>
+      <div v-for="(n, i) in waNumbers" :key="i" class="row wa-number">
+        <input v-model="waNumbers[i]" class="grow" type="tel" inputmode="tel" autocomplete="tel" placeholder="0812 3456 7890"
+          :aria-label="`Nomor WhatsApp ${i + 1}`" />
+        <button v-if="waNumbers.length > 1 || n" class="icon-btn" :aria-label="`Hapus nomor ${i + 1}`" title="Hapus nomor"
+          @click="waNumbers.length > 1 ? waNumbers.splice(i, 1) : (waNumbers[0] = '')"><Icon name="x" :size="16" /></button>
+      </div>
+      <button v-if="waNumbers.length < 5" class="btn sm" @click="waNumbers.push('')"><Icon name="plus" :size="14" /> Tambah nomor</button>
+      <hr />
+      <div class="row">
+        <label class="field grow"><span>Pesan pagi (todo belum selesai)</span><input v-model="wa.morning" type="time" /></label>
+        <label class="field grow"><span>Pesan malam (review hari ini)</span><input v-model="wa.evening" type="time" /></label>
+      </div>
+      <p class="hint">Kosongkan jam untuk mematikannya.</p>
+      <label class="check"><input v-model="wa.reminders" type="checkbox" /> Kirim juga setiap pengingat ke WhatsApp</label>
+      <div class="actions">
+        <button class="btn sm" :disabled="waBusy || !state.prefs?.waNumbers?.length" @click="testWhatsApp">Kirim tes</button>
+        <button class="btn primary sm" @click="saveWhatsApp">Simpan</button>
+      </div>
     </section>
 
     <section v-if="state.ai?.models?.length" class="card">
@@ -405,5 +464,9 @@ hr {
 }
 .token.plain {
   background: var(--surface-2);
+}
+.wa-number {
+  flex-wrap: nowrap;
+  margin-bottom: 8px;
 }
 </style>
