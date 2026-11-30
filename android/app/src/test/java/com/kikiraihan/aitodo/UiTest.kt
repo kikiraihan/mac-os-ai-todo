@@ -12,12 +12,15 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.kikiraihan.aitodo.ui.AITodoTheme
 import com.kikiraihan.aitodo.ui.Grouping
 import com.kikiraihan.aitodo.ui.MainModel
 import com.kikiraihan.aitodo.ui.MainScreen
 import com.kikiraihan.aitodo.ui.NavStyle
+import com.kikiraihan.aitodo.ui.SettingsScreen
 import com.kikiraihan.aitodo.ui.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -142,6 +145,13 @@ class UiTest {
         compose.onNodeWithText("Kirim laporan mingguan").assertExists() // kelompok lain tetap terbuka
         assertTrue("todo:Rumah" in m.prefs.collapsedGroups) // diingat
         shot("8-kelompok-dilipat")
+        // Sedang mencari: kelompok yang dilipat ikut terbuka supaya hasilnya terlihat; dikosongkan → terlipat lagi.
+        compose.onNodeWithContentDescription("Cari todo").performTextInput("listrik")
+        compose.onNodeWithText("Bayar listrik").assertExists()
+        compose.onNodeWithText("Rumah").assertHasNoClickAction()
+        compose.onNodeWithContentDescription("Cari todo").performTextClearance()
+        compose.onNodeWithText("Bayar listrik").assertDoesNotExist()
+        assertTrue("todo:Rumah" in m.prefs.collapsedGroups)
         compose.onNodeWithText("Rumah").performClick()
         compose.onNodeWithText("Bayar listrik").assertExists()
 
@@ -149,6 +159,23 @@ class UiTest {
         compose.runOnIdle { m.toggleGroup("todo:Rumah"); m.chooseCollapsibleGroups(false) }
         compose.onNodeWithText("Bayar listrik").assertExists()
         compose.runOnIdle { m.toggleGroup("todo:Rumah"); m.chooseTodoGroup(Grouping.None) }
+    }
+
+    @Test fun whatsAppSettings() {
+        val m = model()
+        m.demo(
+            me = Me(User(1, "budi", "Budi"), "Asia/Jakarta", false, 5, "0.26.0",
+                whatsapp = WhatsAppPrefs(listOf("6281234567890"), "09:00", "", true)),
+            todos = emptyList(), reminders = emptyList(), notes = emptyList(), chat = emptyList(), batches = emptyList(),
+        )
+        compose.setContent { AITodoTheme { SettingsScreen(m) {} } }
+        compose.onNodeWithText("WhatsApp").assertExists()
+        compose.onNodeWithText("+6281234567890").assertExists()
+        compose.onNodeWithText("09:00").assertExists()
+        compose.onNodeWithText("Mati").assertExists() // pesan malam dimatikan
+        compose.onNodeWithText("＋ Tambah nomor").performClick()
+        compose.onNodeWithText("Nomor WhatsApp 2").assertExists()
+        shot("9-pengaturan-whatsapp")
     }
 
     @Test fun notificationActionsAndCopy() {

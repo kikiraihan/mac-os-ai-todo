@@ -20,6 +20,7 @@ import com.kikiraihan.aitodo.Push
 import com.kikiraihan.aitodo.Reminder
 import com.kikiraihan.aitodo.SyncService
 import com.kikiraihan.aitodo.Todo
+import com.kikiraihan.aitodo.WhatsAppPrefs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -90,8 +91,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         prefs.collapsedGroups = collapsedGroups
     }
 
-    /** Status lipat untuk `sectioned` di satu tab; null = fitur mati (tidak ada buka/tutup). */
-    fun folding(tab: String): Folding? = if (!collapsibleGroups) null else Folding(
+    /**
+     * Status lipat untuk `sectioned` di satu tab; null = fitur mati (tidak ada buka/tutup).
+     * Saat mencari ([searching]) semua kelompok terbuka supaya hasil pencarian langsung terlihat; kelompok yang
+     * dilipat tetap diingat dan kembali terlipat setelah kolom cari dikosongkan.
+     */
+    fun folding(tab: String, searching: Boolean = false): Folding? = if (!collapsibleGroups || searching) null else Folding(
         collapsed = collapsedGroups.filter { it.startsWith("$tab:") }.map { it.removePrefix("$tab:") }.toSet(),
         toggle = { toggleGroup("$tab:$it") },
     )
@@ -268,6 +273,11 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     /** Model AI bawaan untuk chat (0 = ikuti bawaan server). */
     fun setDefaultModel(id: Long) = act("Model AI disimpan") { a -> a.setDefaultModel(id) }
+
+    /** Pengaturan WhatsApp (nomor tujuan, pesan rutin pagi & malam, pengingat) — disimpan di server. */
+    fun saveWhatsApp(w: WhatsAppPrefs) = act("Pengaturan WhatsApp disimpan") { a -> a.saveWhatsApp(w) }
+
+    fun testWhatsApp() = act(reload = false) { a -> say("Tes terkirim ke ${a.testWhatsApp()} nomor WhatsApp") }
 
     fun batchAction(id: Long, action: String) = act(reload = true) { a -> batches[id] = a.batchAction(id, action) }
 

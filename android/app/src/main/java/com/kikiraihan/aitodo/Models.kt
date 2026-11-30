@@ -19,7 +19,16 @@ data class Me(
     val ai: AIInfo? = null,
     /** Model bawaan pilihan pengguna (0 = ikuti bawaan server). */
     val defaultModelId: Long = 0,
+    /** Notifikasi WhatsApp; null = server belum memasang WAHA / akun ini tidak diizinkan (WAHA_USERS). */
+    val whatsapp: WhatsAppPrefs? = null,
 )
+
+/** Pengaturan WhatsApp (sama dengan web → Pengaturan → WhatsApp). Jam "" = pesan rutin itu mati. */
+data class WhatsAppPrefs(val numbers: List<String>, val morning: String, val evening: String, val reminders: Boolean) {
+    companion object {
+        const val MAX_NUMBERS = 5
+    }
+}
 
 data class AIModel(val id: Long, val label: String, val free: Boolean)
 
@@ -144,6 +153,14 @@ object Parse {
         version = o.str("version"),
         ai = o.optJSONObject("ai")?.let(::aiInfo),
         defaultModelId = o.optJSONObject("prefs")?.long("defaultModelId") ?: 0,
+        whatsapp = if (o.optJSONObject("whatsapp")?.optBoolean("enabled") == true) whatsAppPrefs(o.optJSONObject("prefs") ?: JSONObject()) else null,
+    )
+
+    fun whatsAppPrefs(p: JSONObject) = WhatsAppPrefs(
+        numbers = p.optJSONArray("waNumbers")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
+        morning = if (p.has("waMorningTime")) p.str("waMorningTime") else "09:00",
+        evening = if (p.has("waEveningTime")) p.str("waEveningTime") else "21:00",
+        reminders = p.optBoolean("waReminders", true),
     )
 
     fun aiInfo(o: JSONObject) = AIInfo(

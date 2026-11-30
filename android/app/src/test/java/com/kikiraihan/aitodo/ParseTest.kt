@@ -8,6 +8,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ParseTest {
+    @Test fun whatsAppFromMe() {
+        val base = """"user":{"id":1,"username":"budi","displayName":"Budi"},"timezone":"Asia/Jakarta","sessionId":5,"version":"0.26.0""""
+        assertNull(Parse.me(JSONObject("""{$base,"prefs":{"waNumbers":["6281"]},"whatsapp":{"enabled":false}}""")).whatsapp)
+        assertNull(Parse.me(JSONObject("""{$base,"prefs":{}}""")).whatsapp) // server lama
+        val w = Parse.me(JSONObject("""{$base,"prefs":{"waNumbers":["6281234567890",""],"waMorningTime":"08:30","waEveningTime":"",
+            "waReminders":false},"whatsapp":{"enabled":true}}""")).whatsapp!!
+        assertEquals(WhatsAppPrefs(listOf("6281234567890"), "08:30", "", false), w)
+        assertEquals(WhatsAppPrefs(emptyList(), "09:00", "21:00", true), Parse.whatsAppPrefs(JSONObject("{}")))
+    }
+
     @Test fun sseParser() {
         val p = SseParser()
         val raw = listOf(": ping", "", "event: delta", "data: {\"text\":\"Ha\"}", "", "event: done", "data: {\"a\":1}", "data: x", "", "")

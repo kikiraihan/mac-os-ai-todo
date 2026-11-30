@@ -164,6 +164,21 @@ if case .failure(.server(400, let m)) = wait({ (c: @escaping (Result<ChatReply, 
     check(!m.isEmpty, "chat mengalir: pesan kosong ditolak sebelum stream (\(m))")
 } else { check(false, "chat mengalir: pesan kosong ditolak") }
 
+// WhatsApp (Pengaturan → WhatsApp): pemisah nomor, dan server tanpa WAHA menolak nomor
+check(WhatsAppNumbers.split("0812 3456 7890, +62 857-1111-2222;\n 081311112222 ,") == ["0812 3456 7890", "+62 857-1111-2222", "081311112222"],
+      "pisah nomor WhatsApp (koma / titik koma / baris baru)")
+check(WhatsAppNumbers.join(["6281234567890", "6285711112222"]) == "+6281234567890, +6285711112222", "nomor tersimpan → teks kolom")
+if case .success(let meWA) = wait(api.me) {
+    check(meWA.whatsapp?.enabled == false && meWA.prefs.waMorningTime == "09:00" && meWA.prefs.waEveningTime == "21:00"
+          && meWA.prefs.waReminders == true && meWA.prefs.waNumbers == [], "bawaan WhatsApp: mati di server, 09:00 / 21:00, pengingat nyala")
+} else { check(false, "GET /me (WhatsApp)") }
+if case .failure(.server(400, let m)) = wait({ api.saveWhatsApp(numbers: ["0812 3456 7890"], morning: "09:00", evening: "21:00", reminders: true, $0) }) {
+    check(m.contains("WhatsApp"), "server tanpa WAHA menolak nomor WhatsApp (\(m))")
+} else { check(false, "server tanpa WAHA menolak nomor WhatsApp") }
+if case .success(let r) = wait({ api.saveWhatsApp(numbers: [], morning: "08:30", evening: "", reminders: false, $0) }) {
+    check(r.prefs.waMorningTime == "08:30" && r.prefs.waEveningTime == "" && r.prefs.waReminders == false, "simpan jam & pengingat WhatsApp")
+} else { check(false, "simpan jam & pengingat WhatsApp") }
+
 // hapus riwayat chat (tombol tempat sampah di popover)
 if case .success = wait(api.clearChat), case .success(let empty) = wait(api.chatHistory) {
     check(empty.messages.count == 0 && empty.batches.isEmpty, "hapus riwayat chat → riwayat & kartu aksi kosong")

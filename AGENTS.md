@@ -108,7 +108,8 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   Catatan: kolom **cari** pil (`SearchField`, pencocokan `TextSearch` sama dengan Mac) selalu tampil di bawah filter;
   **kelompokkan** Tanpa (bawaan) / Hari / Kategori per tab di Pengaturan → Tampilan (`Grouping`, `sections`); switch
   **Kelompok bisa dilipat** (bawaan mati, `Prefs.collapsibleGroups`): mati = judul kelompok biasa tanpa buka/tutup, nyala =
-  ketuk judul untuk lipat (`Folding` / `MainModel.folding`, diingat di `Prefs.collapsedGroups`). Tab
+  ketuk judul untuk lipat (`Folding` / `MainModel.folding`, diingat di `Prefs.collapsedGroups`); saat mencari semua kelompok
+  terbuka (hasil langsung terlihat), kosongkan cari = terlipat lagi. Pengaturan → **WhatsApp** (hanya bila aktif di server). Tab
   Asisten: hapus riwayat chat (ikon di header, dikonfirmasi); model AI bawaan dipilih di Pengaturan → Asisten. Tanggal & jam lewat
   `DateDialog` / `TimeDialog`. Notifikasi dari kotak masuk server dengan tombol Salin / Selesai / Tunda
   (`Notifier.kt`, `ActionReceiver.kt`) — jangan membuat jadwal notifikasi sendiri di HP.
@@ -138,7 +139,9 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   key AI). AI Todo memakai WAHA milik katilidev di VM yang sama (`docker-compose.waha.yml`); blok `waha` di
   `docker-compose.yml` sengaja dikomentari — jangan dinyalakan di VPS itu. Pesan dikirim penjadwal (`scheduler/whatsapp.go`)
   lewat antrean `Client.Queue`, hanya ke nomor milik pengguna itu (maks. 5, `WAHA_USERS` membatasi siapa yang boleh),
-  menghormati "sembunyikan isi". Isi pesan memang lewat WhatsApp — beda dengan FCM.
+  menghormati "sembunyikan isi". Isi pesan memang lewat WhatsApp — beda dengan FCM. Diatur di web, Android (Pengaturan →
+  WhatsApp) & Mac (Pengaturan → tab WhatsApp, `WhatsAppPage`), semuanya lewat `PUT /api/me/prefs` (`waNumbers`, `waMorningTime`,
+  `waEveningTime`, `waReminders`) + `POST /api/whatsapp/test`; bagian itu hanya muncul kalau `/api/me` → `whatsapp.enabled`.
 - **Notifikasi**: semua lewat `push.Service.Notify` (kotak masuk + Web Push + FCM); WhatsApp tambahan dari penjadwal. Pesan FCM hanya berisi nomor
   notifikasi — isi tidak boleh dikirim lewat Google. `FCM_CREDENTIALS` hanya dari environment (sama seperti API key AI).
 - Semua `/api/` wajib header `X-AITodo: 1`; cookie `HttpOnly + Secure + SameSite=Strict`; CSP

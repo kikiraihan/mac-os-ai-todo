@@ -71,7 +71,7 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
         if (!model.loaded) return@Column Empty("Memuat…")
         if (shown.isEmpty()) return@Column Empty(if (query.isNotBlank()) "Tidak ada pengingat yang cocok dengan “${query.trim()}”." else if (showDone) "Tidak ada." else "Belum ada pengingat. Ketuk ＋, minta asisten, atau AI lain lewat MCP.")
         LazyColumn(Modifier.fillMaxSize()) {
-            sectioned(groups, key = { it.id }, folding = model.folding("reminder")) { r ->
+            sectioned(groups, key = { it.id }, folding = model.folding("reminder", searching = query.isNotBlank())) { r ->
                 SwipeRow(
                     start = if (r.active) SwipeAction("Tunda 10 mnt", Icons.Outlined.Snooze, OkGreen) {
                         model.act("Ditunda 10 menit") { it.snooze(r.id, 10) }

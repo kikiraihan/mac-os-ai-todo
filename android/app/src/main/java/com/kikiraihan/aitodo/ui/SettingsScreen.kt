@@ -19,6 +19,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -54,6 +58,7 @@ import com.kikiraihan.aitodo.Notifier
 import com.kikiraihan.aitodo.Push
 import com.kikiraihan.aitodo.SyncService
 import com.kikiraihan.aitodo.Updater
+import com.kikiraihan.aitodo.WhatsAppPrefs
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,6 +132,8 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
                 Text("Jam ringkasan pagi, tenggat, dan sembunyikan isi notifikasi diatur di web → Pengaturan (berlaku untuk semua perangkat).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+
+            model.me?.whatsapp?.let { w -> GroupCard("WhatsApp") { WhatsAppSettings(model, w) } }
 
             GroupCard("Tampilan") {
                 NavStylePicker(model.navStyle, model::chooseNavStyle)
@@ -224,5 +231,68 @@ private fun ModelPicker(model: MainModel) {
                 })
             }
         }
+    }
+}
+
+/**
+ * Pengaturan WhatsApp (sama dengan web → Pengaturan → WhatsApp): beberapa nomor tujuan, jam pesan rutin pagi
+ * (todo belum selesai) & malam (review), pengingat ikut dikirim. Jam lewat [TimeDialog]; "Mati" = kosong.
+ */
+@Composable
+private fun WhatsAppSettings(model: MainModel, saved: WhatsAppPrefs) {
+    val c = MaterialTheme.colorScheme
+    // Kunci = versi tersimpan: setelah Simpan, isian diisi ulang dari server (nomor sudah dirapikan).
+    var numbers by remember(saved) { mutableStateOf(saved.numbers.map { "+$it" }.ifEmpty { listOf("") }) }
+    var morning by remember(saved) { mutableStateOf(saved.morning) }
+    var evening by remember(saved) { mutableStateOf(saved.evening) }
+    var reminders by remember(saved) { mutableStateOf(saved.reminders) }
+    var picking by remember { mutableStateOf<String?>(null) } // "pagi" | "malam"
+
+    Text("Pesan rutin & pengingat dikirim ke nomor di bawah, berisi judul todo & tautan ke AI Todo.",
+        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+    numbers.forEachIndexed { i, n ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(n, { v -> numbers = numbers.toMutableList().also { it[i] = v } }, Modifier.weight(1f),
+                label = { Text("Nomor WhatsApp ${i + 1}") }, placeholder = { Text("0812 3456 7890") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+            if (numbers.size > 1 || n.isNotEmpty()) {
+                IconButton(onClick = { numbers = if (numbers.size > 1) numbers.filterIndexed { j, _ -> j != i } else listOf("") }) {
+                    Icon(Icons.Outlined.Close, "Hapus nomor ${i + 1}")
+                }
+            }
+        }
+    }
+    if (numbers.size < WhatsAppPrefs.MAX_NUMBERS) {
+        TextButton(onClick = { numbers = numbers + "" }) { Text("＋ Tambah nomor") }
+    }
+    WaTimeRow("Pesan pagi", "todo belum selesai", morning, onPick = { picking = "pagi" }, onOff = { morning = "" })
+    WaTimeRow("Pesan malam", "review hari ini", evening, onPick = { picking = "malam" }, onOff = { evening = "" })
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Kirim juga setiap pengingat", Modifier.weight(1f))
+        Switch(reminders, { reminders = it })
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = model::testWhatsApp, enabled = saved.numbers.isNotEmpty()) { Text("Kirim tes") }
+        Button(onClick = { model.saveWhatsApp(WhatsAppPrefs(numbers.map { it.trim() }.filter { it.isNotEmpty() }, morning, evening, reminders)) }) {
+            Text("Simpan")
+        }
+    }
+    picking?.let { which ->
+        TimeDialog(if (which == "pagi") morning.ifBlank { "09:00" } else evening.ifBlank { "21:00" }, { picking = null }) {
+            if (which == "pagi") morning = it else evening = it
+        }
+    }
+}
+
+/** Satu baris jam pesan rutin: label + tombol jam (membuka picker) + "Matikan". */
+@Composable
+private fun WaTimeRow(label: String, hint: String, time: String, onPick: () -> Unit, onOff: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (time.isNotBlank()) TextButton(onClick = onOff) { Text("Matikan") }
+        OutlinedButton(onClick = onPick) { Text(time.ifBlank { "Mati" }) }
     }
 }

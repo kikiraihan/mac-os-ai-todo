@@ -63,7 +63,7 @@ fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: 
         if (!model.loaded) return@Column Empty("Memuat…")
         if (shown.isEmpty()) return@Column Empty(if (query.isNotBlank()) "Tidak ada catatan yang cocok dengan “${query.trim()}”." else "Belum ada catatan. Ketuk ＋ untuk menyimpan teks atau link.")
         LazyColumn(Modifier.fillMaxSize()) {
-            sectioned(groups, key = { it.id }, folding = model.folding("note")) { n ->
+            sectioned(groups, key = { it.id }, folding = model.folding("note", searching = query.isNotBlank())) { n ->
                 SwipeRow(
                     start = SwipeAction(if (n.pinned) "Lepas" else "Sematkan", Icons.Outlined.PushPin, OkGreen) { togglePin(model, n) },
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = n },

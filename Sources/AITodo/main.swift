@@ -212,12 +212,33 @@ final class Store {
                 switch r {
                 case .success(let res):
                     if let cur = self.me {
-                        self.me = Me(user: cur.user, timezone: cur.timezone, prefs: res.prefs, ai: cur.ai, version: cur.version)
+                        self.me = Me(user: cur.user, timezone: cur.timezone, prefs: res.prefs, ai: cur.ai, version: cur.version,
+                                     whatsapp: cur.whatsapp)
                     }
                     self.onChange?()
                     done?(nil)
                 case .failure(let e):
                     done?(e)
+                }
+            }
+        }
+    }
+
+    /// Simpan pengaturan WhatsApp (Pengaturan → WhatsApp), sama dengan web & Android.
+    func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool, _ done: @escaping (APIError?) -> Void) {
+        api.saveWhatsApp(numbers: numbers, morning: morning, evening: evening, reminders: reminders) { [weak self] r in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch r {
+                case .success(let res):
+                    if let cur = self.me {
+                        self.me = Me(user: cur.user, timezone: cur.timezone, prefs: res.prefs, ai: cur.ai, version: cur.version,
+                                     whatsapp: cur.whatsapp)
+                    }
+                    self.onChange?()
+                    done(nil)
+                case .failure(let e):
+                    done(e)
                 }
             }
         }
@@ -3994,8 +4015,178 @@ enum Form {
     }
 }
 
+/// Tab WhatsApp: nomor tujuan, pesan rutin pagi (todo belum selesai) & malam (review), pengingat ikut dikirim.
+/// Sama dengan web → Pengaturan → WhatsApp dan Android; disimpan di server (PUT /api/me/prefs).
+final class WhatsAppPage: FormPage {
+    unowned let app: AppDelegate
+    private var shown = "" // isian dari server yang sedang tampil; diisi ulang hanya kalau berubah (ketikan tidak hilang)
+    private var busy = false
+
+    private lazy var numbersField: NSTextField = {
+        let f = NSTextField()
+        f.placeholderString = "0812 3456 7890, 0857 …"
+        f.setAccessibilityLabel("Nomor WhatsApp tujuan")
+        f.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        return f
+    }()
+    private lazy var morningSwitch = Form.toggle(self, #selector(switched(_:)))
+    private lazy var eveningSwitch = Form.toggle(self, #selector(switched(_:)))
+    private lazy var remindersSwitch = Form.toggle(self, #selector(noop(_:)))
+    private lazy var morningPicker = WhatsAppPage.timePicker("Jam pesan pagi")
+    private lazy var eveningPicker = WhatsAppPage.timePicker("Jam pesan malam")
+    private lazy var saveButton: NSButton = {
+        let b = Form.button("Simpan", self, #selector(save))
+        b.keyEquivalent = "\r"
+        return b
+    }()
+    private lazy var testButton = Form.button("Kirim tes", self, #selector(sendTest))
+    private lazy var status = Form.note("", width: 400)
+
+    init(app: AppDelegate) {
+        self.app = app
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Jam "HH:MM" lewat NSDatePicker (.hourMinute) di zona UTC tetap — hanya jam & menit yang dipakai.
+    private static let utc: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return c
+    }()
+
+    private static func timePicker(_ label: String) -> NSDatePicker {
+        let p = NSDatePicker()
+        p.calendar = utc
+        p.timeZone = utc.timeZone
+        p.locale = Locale(identifier: "id_ID")
+        p.datePickerStyle = .textFieldAndStepper
+        p.datePickerElements = .hourMinute
+        p.isBezeled = true
+        p.drawsBackground = true
+        p.setAccessibilityLabel(label)
+        return p
+    }
+
+    private static func setTime(_ p: NSDatePicker, _ hhmm: String, fallback: String) {
+        let parts = (hhmm.isEmpty ? fallback : hhmm).split(separator: ":").compactMap { Int($0) }
+        let mins = parts.count == 2 ? parts[0] * 60 + parts[1] : 0
+        p.dateValue = Date(timeIntervalSince1970: TimeInterval(mins * 60))
+    }
+
+    private static func hhmm(_ p: NSDatePicker) -> String {
+        let c = utc.dateComponents([.hour, .minute], from: p.dateValue)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
+
+    /// Data dari server berubah (atau tab dibuka) → bangun ulang isi.
+    func reload() {
+        _ = view
+        let s = app.store
+        let enabled = s.connected && (s.me?.whatsapp?.enabled ?? false)
+        let p = s.me?.prefs
+        let sig = [enabled ? "1" : "0", (p?.waNumbers ?? []).joined(separator: ","), p?.waMorningTime ?? "", p?.waEveningTime ?? "",
+                   (p?.waReminders ?? true) ? "1" : "0"].joined(separator: "|")
+        guard sig != shown else { return }
+        shown = sig
+        guard enabled, let p else {
+            set([Form.section("WhatsApp", [Form.row("Belum aktif", s.connected
+                ? "Notifikasi WhatsApp belum diaktifkan di server untuk akun ini (admin mengisi WAHA_* di .env server)."
+                : "Hubungkan Mac ini ke server dulu (Pengaturan → Akun).", nil)])])
+            return
+        }
+        numbersField.stringValue = WhatsAppNumbers.join(p.waNumbers ?? [])
+        let morning = p.waMorningTime ?? "09:00", evening = p.waEveningTime ?? "21:00"
+        morningSwitch.state = morning.isEmpty ? .off : .on
+        eveningSwitch.state = evening.isEmpty ? .off : .on
+        WhatsAppPage.setTime(morningPicker, morning, fallback: "09:00")
+        WhatsAppPage.setTime(eveningPicker, evening, fallback: "21:00")
+        remindersSwitch.state = (p.waReminders ?? true) ? .on : .off
+        status.stringValue = ""
+        updateControls()
+        let morningRow = UI.stack([morningPicker, morningSwitch], vertical: false, spacing: 8)
+        let eveningRow = UI.stack([eveningPicker, eveningSwitch], vertical: false, spacing: 8)
+        set([
+            Form.section("Nomor tujuan", [
+                Form.row("Nomor WhatsApp", "Bisa lebih dari satu (maks. \(WhatsAppNumbers.max)), pisahkan dengan koma. 0812… otomatis jadi +62812….",
+                         numbersField),
+            ]),
+            Form.section("Pesan rutin", [
+                Form.row("Pesan pagi", "Daftar todo yang belum selesai, dikelompokkan per kategori, plus tautan ke AI Todo.", morningRow),
+                Form.row("Pesan malam", "Review hari ini: yang selesai & yang belum, plus daftar yang belum selesai.", eveningRow),
+                Form.row("Pengingat", "Setiap pengingat juga dikirim ke WhatsApp.", remindersSwitch),
+            ]),
+            UI.stack([status, NSView(), testButton, saveButton], vertical: false, spacing: 8),
+        ])
+    }
+
+    private func updateControls() {
+        morningPicker.isEnabled = morningSwitch.state == .on
+        eveningPicker.isEnabled = eveningSwitch.state == .on
+        saveButton.isEnabled = !busy
+        testButton.isEnabled = !busy && !(app.store.me?.prefs.waNumbers ?? []).isEmpty
+    }
+
+    @objc private func switched(_ sender: NSSwitch) { updateControls() }
+    @objc private func noop(_ sender: NSSwitch) {}
+
+    @objc private func save() {
+        let numbers = WhatsAppNumbers.split(numbersField.stringValue)
+        guard numbers.count <= WhatsAppNumbers.max else {
+            NSSound.beep()
+            status.stringValue = "Maksimal \(WhatsAppNumbers.max) nomor."
+            status.textColor = Theme.danger
+            return
+        }
+        busy = true
+        updateControls()
+        app.store.saveWhatsApp(numbers: numbers,
+                               morning: morningSwitch.state == .on ? WhatsAppPage.hhmm(morningPicker) : "",
+                               evening: eveningSwitch.state == .on ? WhatsAppPage.hhmm(eveningPicker) : "",
+                               reminders: remindersSwitch.state == .on) { [weak self] err in
+            guard let self else { return }
+            self.busy = false
+            if let err {
+                NSSound.beep()
+                self.status.stringValue = err.description
+                self.status.textColor = Theme.danger
+                self.updateControls()
+            } else {
+                self.shown = "" // isi ulang dengan nomor yang sudah dirapikan server
+                self.reload()
+                self.status.stringValue = "Tersimpan."
+                self.status.textColor = .secondaryLabelColor
+            }
+        }
+    }
+
+    @objc private func sendTest() {
+        busy = true
+        updateControls()
+        status.stringValue = "Mengirim…"
+        status.textColor = .secondaryLabelColor
+        app.store.api.testWhatsApp { [weak self] r in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.busy = false
+                self.updateControls()
+                switch r {
+                case .success(let t):
+                    self.status.stringValue = "Tes terkirim ke \(t.sent) nomor."
+                    self.status.textColor = .secondaryLabelColor
+                case .failure(let e):
+                    NSSound.beep()
+                    self.status.stringValue = e.description
+                    self.status.textColor = Theme.danger
+                }
+            }
+        }
+    }
+}
+
 /// Halaman berukuran tetap berisi bagian-bagian formulir dari atas ke bawah
-final class FormPage: NSViewController {
+class FormPage: NSViewController {
     override func loadView() {
         let v = NSView(frame: NSRect(origin: .zero, size: SettingsWindow.size))
         for c in [v.widthAnchor.constraint(equalToConstant: SettingsWindow.size.width),
@@ -5425,7 +5616,7 @@ final class MemoryPage: NSViewController {
 }
 
 final class SettingsWindow: NSObject {
-    enum Tab: Int { case general, shortcuts, todos, reminders, account, memory, about }
+    enum Tab: Int { case general, shortcuts, todos, reminders, whatsapp, account, memory, about }
     static let size = NSSize(width: 600, height: 470)
 
     unowned let app: AppDelegate
@@ -5437,6 +5628,7 @@ final class SettingsWindow: NSObject {
     private lazy var todos = TodoPage(app: app)
     private lazy var reminders = ReminderPage(app: app)
     private lazy var memory = MemoryPage(app: app)
+    private lazy var whatsapp = WhatsAppPage(app: app)
     private let about = FormPage()
     private var signature = ""
     private var pending = false
@@ -5504,6 +5696,7 @@ final class SettingsWindow: NSObject {
         let pages: [(NSViewController, String, String)] = [(general, "Umum", "gearshape"), (keysPage, "Pintasan", "keyboard"),
                                                            (todos, "Todo", "checklist"),
                                                            (reminders, "Pengingat", "bell"),
+                                                           (whatsapp, "WhatsApp", "message"),
                                                            (account, "Akun", "person.crop.circle"),
                                                            (memory, "Ingatan", "brain"), (about, "Tentang", "info.circle")]
         for (vc, title, icon) in pages {
@@ -5603,6 +5796,7 @@ final class SettingsWindow: NSObject {
         // Todo: data dari store (sudah tersinkron), cukup gambar ulang kalau tab-nya terlihat.
         if window?.isVisible == true, tabs.selectedTabViewItemIndex == Tab.todos.rawValue { todos.reload() }
         if window?.isVisible == true, tabs.selectedTabViewItemIndex == Tab.reminders.rawValue { reminders.reload() }
+        whatsapp.reload()
     }
 
     private func accountSections(who: String) -> [NSView] {
