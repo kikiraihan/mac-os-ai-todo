@@ -1,5 +1,6 @@
 package com.kikiraihan.aitodo
 
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -54,6 +55,13 @@ class ServerIntegrationTest {
         val (msgs, _) = phone.sendChat("/catat beli kopi")
         assertEquals(2, msgs.size)
         assertNotNull(phone.chat().messages.lastOrNull())
+
+        // Chat mengalir (POST /api/chat/stream): pesan pengguna tersimpan dulu, lalu hasil akhir.
+        val events = phone.chatStream("/catat beli teh").toList()
+        val done = events.last() as ChatStreamEvent.Done
+        assertTrue(events.first() is ChatStreamEvent.User)
+        assertEquals(2, done.messages.size)
+        assertEquals(400, (runCatching { phone.chatStream("   ").toList() }.exceptionOrNull() as ApiException).status)
 
         // Token FCM hanya untuk token perangkat, bentuknya dicek server.
         phone.registerFcm("dGVzdA:APA91bH-token-android-panjang")

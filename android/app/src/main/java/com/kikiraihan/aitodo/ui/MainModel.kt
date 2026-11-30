@@ -11,6 +11,7 @@ import com.kikiraihan.aitodo.Api
 import com.kikiraihan.aitodo.ApiException
 import com.kikiraihan.aitodo.Batch
 import com.kikiraihan.aitodo.ChatMessage
+import com.kikiraihan.aitodo.ChatStreamEvent
 import com.kikiraihan.aitodo.InboxSync
 import com.kikiraihan.aitodo.Me
 import com.kikiraihan.aitodo.Note
@@ -51,6 +52,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     var online by mutableStateOf(true)
         private set
     var chatBusy by mutableStateOf(false)
+        private set
+    /**
+     * Jawaban asisten yang sedang mengalir kata per kata (pola tiara-monolith). Kosong = belum ada teks sama sekali
+     * → layar menampilkan titik "mengetik"; berisi → teks tampil langsung dengan kursor berkedip.
+     */
+    var chatLive by mutableStateOf("")
         private set
     /** Isi kotak pesan chat (dikembalikan ke sini kalau kirim gagal, supaya tidak perlu diketik ulang). */
     var chatDraft by mutableStateOf("")
@@ -211,23 +218,40 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Kirim pesan ke asisten. Pesan pengguna langsung tampil (sementara, id negatif) sambil menunggu
-     * jawaban; setelah server membalas, diganti pesan asli dari server. Gagal = pesan sementara dibuang
+     * jawaban; jawaban mengalir kata per kata ke [chatLive] (titik "mengetik" hanya sampai teks pertama datang).
+     * Setelah server selesai, semuanya diganti pesan asli dari server. Gagal = pesan sementara dibuang
      * dan teksnya kembali ke kotak pesan.
      */
     fun sendChat(text: String) {
         if (text.isBlank() || chatBusy) return
         chatBusy = true
+        chatLive = ""
         val pending = ChatMessage(-System.nanoTime(), "user", text, 0)
         chat = chat + pending
         viewModelScope.launch {
+            var saved = false
             try {
-                val (msgs, batch) = api.sendChat(text)
-                chat = chat.filter { it.id != pending.id } + msgs
-                batch?.let { batches[it.id] = it }
-                refresh()
+                api.chatStream(text).collect { e ->
+                    when (e) {
+                        is ChatStreamEvent.User -> saved = true
+                        is ChatStreamEvent.Delta -> chatLive += e.text
+                        ChatStreamEvent.Reset -> chatLive = ""
+                        is ChatStreamEvent.Done -> {
+                            chatLive = ""
+                            chat = chat.filter { it.id != pending.id } + e.messages
+                            e.batch?.let { batches[it.id] = it }
+                            refresh()
+                        }
+                    }
+                }
             } catch (e: Exception) {
-                chat = chat.filter { it.id != pending.id }
-                if (chatDraft.isBlank()) chatDraft = text
+                chatLive = ""
+                if (saved) {
+                    loadChat() // pesan pengguna sudah tersimpan di server: ambil riwayat asli
+                } else {
+                    chat = chat.filter { it.id != pending.id }
+                    if (chatDraft.isBlank()) chatDraft = text
+                }
                 fail(e)
             } finally {
                 chatBusy = false
@@ -279,6 +303,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         batches.forEach { this.batches[it.id] = it }
         loggedIn = true
         loaded = true
+    }
+
+    /** Untuk tes tampilan: jawaban yang sedang mengalir ("" = baru titik mengetik). */
+    internal fun demoLive(text: String) {
+        chatBusy = true
+        chatLive = text
     }
 
     fun logout() {

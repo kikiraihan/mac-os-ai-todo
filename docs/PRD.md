@@ -286,7 +286,7 @@ Semua `/api/` wajib `X-AITodo: 1`. Cookie (browser) atau `Authorization: Bearer`
 | Sesi | `POST /login`, `POST /login/device`, `POST /logout`, `GET/PUT /me`, `PUT /me/password`, `PUT /me/prefs`, `GET /sessions`, `DELETE /sessions/{id}`, `POST /devices` |
 | Todo | `GET/POST /todos`, `PUT/DELETE /todos/{id}`, `POST /todos/{id}/complete\|reopen`, `POST /todos/archive-done` |
 | Pengingat | `GET/POST /reminders`, `GET /reminders/upcoming`, `PUT/DELETE /reminders/{id}`, `POST /reminders/{id}/snooze` |
-| Chat | `GET/POST/DELETE /chat`, `POST /chat/batches/{id}/confirm\|reject\|undo` |
+| Chat | `GET/POST/DELETE /chat`, `POST /chat/stream` (jawaban mengalir, SSE), `POST /chat/batches/{id}/confirm\|reject\|undo` |
 | Ingatan | `GET/POST /memory`, `PUT/DELETE /memory/{id}`, `GET /memory/export` |
 | Sinkron & push | `GET /changes`, `GET /push/key`, `POST /push/subscribe\|unsubscribe\|test` |
 | Admin | `POST /admin/login`, `POST /admin/logout`, `GET /admin/me`, `PUT /admin/me/password`, `GET/POST /admin/admins`, `PUT/DELETE /admin/admins/{id}`, `GET /admin/stats`, `GET/POST /admin/users`, `PUT/DELETE /admin/users/{id}`, `GET /admin/ai`, `PUT /admin/ai/settings`, `POST /admin/ai/models`, `PUT/DELETE /admin/ai/models/{id}`, `POST /admin/ai/models/{id}/test`, `POST /admin/ai/models/reorder`, `GET /admin/ai/providers/{p}/models`, `POST /admin/ai/models/import`, `GET /admin/ai-calls`, `GET /admin/ai-calls/summary`, `POST /admin/ai-calls/delete`, `GET /admin/system-logs` |

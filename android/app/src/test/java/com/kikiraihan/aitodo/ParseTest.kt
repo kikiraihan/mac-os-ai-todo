@@ -8,6 +8,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ParseTest {
+    @Test fun sseParser() {
+        val p = SseParser()
+        val raw = listOf(": ping", "", "event: delta", "data: {\"text\":\"Ha\"}", "", "event: done", "data: {\"a\":1}", "data: x", "", "")
+        val events = raw.mapNotNull(p::line)
+        assertEquals(listOf("delta" to "{\"text\":\"Ha\"}", "done" to "{\"a\":1}\nx"), events)
+        val (msgs, batch) = Parse.chatReply(JSONObject("""{"user":{"id":1,"role":"user","content":"hai"},
+            "assistant":{"id":2,"role":"assistant","content":"Halo","batchId":5},"batch":{"id":5,"status":"applied","items":[],"undoable":true}}"""))
+        assertEquals(listOf(1L, 2L), msgs.map { it.id })
+        assertEquals(5L, batch?.id)
+    }
+
     @Test fun inboxDue() {
         val box = Parse.inbox(JSONObject("""{"last":12,"items":[{"id":12,"kind":"due","title":"Bayar listrik","body":"Tenggat 09.00",
             "url":"/","tag":"todo-3","todoId":3,"text":"Bayar listrik\n\ntoken","createdAt":"2026-11-27T10:00:00Z"}],"rev":5}"""))

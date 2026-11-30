@@ -147,6 +147,13 @@ func (a *Assistant) Handle(ctx context.Context, user db.User, loc *time.Location
 // HandleWithModel memproses satu pesan pengguna dengan model pilihan (preferredModelID > 0)
 // atau 0 untuk mengikuti default pilihan pengguna / bawaan admin.
 func (a *Assistant) HandleWithModel(ctx context.Context, user db.User, loc *time.Location, text string, preferredModelID int64) (*Reply, error) {
+	return a.HandleStream(ctx, user, loc, text, preferredModelID, nil)
+}
+
+// HandleStream sama dengan HandleWithModel, tetapi melaporkan kemajuan ke st (boleh nil): pesan pengguna
+// tersimpan, lalu teks jawaban kata per kata selagi model menulis. Hasil akhirnya (Reply) tetap sama dan
+// menjadi patokan — teks stream hanya pratinjau (mis. "Perlu konfirmasimu…" baru ada di hasil akhir).
+func (a *Assistant) HandleStream(ctx context.Context, user db.User, loc *time.Location, text string, preferredModelID int64, st Stream) (*Reply, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil, &core.ValidationError{Msg: "pesan kosong"}
@@ -158,11 +165,14 @@ func (a *Assistant) HandleWithModel(ctx context.Context, user db.User, loc *time
 	if err != nil {
 		return nil, err
 	}
+	if st != nil {
+		st.User(userMsg)
+	}
 	var out answer
 	if strings.HasPrefix(text, "/") {
 		out = a.shortcut(user, loc, text)
 	} else {
-		out = a.runAI(ctx, user, loc, text, userMsg.ID, preferredModelID)
+		out = a.runAI(ctx, user, loc, text, userMsg.ID, preferredModelID, st)
 	}
 	msg := db.ChatMessage{UserID: user.ID, Role: "assistant", Content: out.text, Provider: out.provider, Model: out.model,
 		LatencyMs: out.latencyMs}
@@ -340,7 +350,7 @@ func prioritizeModel(models []db.AIModel, id int64) []db.AIModel {
 	return models
 }
 
-func (a *Assistant) runAI(ctx context.Context, user db.User, loc *time.Location, text string, userMsgID, preferredModelID int64) answer {
+func (a *Assistant) runAI(ctx context.Context, user db.User, loc *time.Location, text string, userMsgID, preferredModelID int64, st Stream) answer {
 	settings := LoadSettings(a.DB)
 	if !settings.Enabled {
 		return answer{text: "Asisten AI sedang dimatikan admin. Perintah tanpa AI tetap bisa dipakai — ketik /bantuan."}
@@ -387,7 +397,7 @@ func (a *Assistant) runAI(ctx context.Context, user db.User, loc *time.Location,
 		if ctx.Err() != nil {
 			break
 		}
-		out, err := a.tryModel(ctx, user, loc, m, msgs, settings)
+		out, err := a.tryModel(ctx, user, loc, m, msgs, settings, st)
 		if err == nil {
 			return out
 		}
@@ -409,10 +419,24 @@ func (a *Assistant) runAI(ctx context.Context, user db.User, loc *time.Location,
 
 // tryModel menjalankan satu model: minta rencana, perbaiki sekali bila JSON
 // rusak, jalankan query bila diminta, lalu terapkan atau minta konfirmasi.
-func (a *Assistant) tryModel(ctx context.Context, user db.User, loc *time.Location, m db.AIModel, msgs []ai.Message, s Settings) (answer, error) {
+func (a *Assistant) tryModel(ctx context.Context, user db.User, loc *time.Location, m db.AIModel, msgs []ai.Message, s Settings, st Stream) (answer, error) {
 	start := time.Now()
+	// chat: satu panggilan model; dengan st, balasan diminta bertahap dan isi "reply"-nya
+	// diteruskan kata per kata. Setiap panggilan menulis jawaban dari awal → Reset dulu.
+	chat := func(req ai.ChatRequest) (ai.ChatResult, error) {
+		if st == nil {
+			return a.AI.Chat(ctx, req)
+		}
+		st.Reset()
+		ex := newReplyExtractor()
+		return a.AI.ChatStream(ctx, req, func(d string) {
+			if t := ex.feed(d); t != "" {
+				st.Delta(t)
+			}
+		})
+	}
 	call := func(msgs []ai.Message) (plan, string, error) {
-		res, err := a.AI.Chat(ctx, ai.ChatRequest{Provider: m.Provider, Model: m.ModelID, ExtraBody: m.ExtraBody,
+		res, err := chat(ai.ChatRequest{Provider: m.Provider, Model: m.ModelID, ExtraBody: m.ExtraBody,
 			Messages: msgs, MaxTokens: s.MaxTokens, JSON: true})
 		if err != nil {
 			return plan{}, "", err
@@ -422,7 +446,7 @@ func (a *Assistant) tryModel(ctx context.Context, user db.User, loc *time.Locati
 			repair := append(append([]ai.Message{}, msgs...),
 				ai.Message{Role: "assistant", Content: truncate(res.Content, 2000)},
 				ai.Message{Role: "user", Content: "Balasanmu tidak bisa dibaca (" + perr.Error() + "). Kirim ulang HANYA satu objek JSON sesuai format, tanpa teks lain."})
-			res2, err := a.AI.Chat(ctx, ai.ChatRequest{Provider: m.Provider, Model: m.ModelID, ExtraBody: m.ExtraBody,
+			res2, err := chat(ai.ChatRequest{Provider: m.Provider, Model: m.ModelID, ExtraBody: m.ExtraBody,
 				Messages: repair, MaxTokens: s.MaxTokens, JSON: true})
 			if err != nil {
 				return plan{}, "", err

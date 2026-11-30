@@ -360,12 +360,18 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
-## v0.25.0 — kelompok bisa dilipat (Android)
+## v0.25.0 — kelompok bisa dilipat (Android) & chat mengalir (Mac & Android)
 
 - [x] Android: Pengaturan → Tampilan → switch **Kelompok bisa dilipat** (bawaan mati). Nyala: ketuk judul kelompok di Todo,
       Pengingat, Catatan untuk buka/tutup (panah ⌄ / ›, label aksesibilitas); kelompok yang dilipat diingat per tab
 - [x] UiTest `collapsibleGroups` (mati = tanpa aksi ketuk; nyala = lipat/buka, diingat) + screenshot `8-kelompok-dilipat`
 - [ ] Cek di HP sungguhan: lipat/buka kelompok, terang & gelap
+- [x] Chat mengalir (pola tiara-monolith): `POST /api/chat/stream` (SSE `user` / `delta` / `reset` / `done` / `error`),
+      server minta model `stream: true` (`ai.ChatStream`, fallback JSON biasa) & meneruskan isi `"reply"` kata per kata
+      (`replyExtractor`); Mac & Android: "berpikir/mengetik" hanya sampai teks pertama, lalu teks + kursor ▍ berkedip;
+      klien jatuh ke `POST /api/chat` di server lama. Tes: Go (stream, extractor, endpoint), Swift ClientCheck, Android
+- [ ] Cek dengan model asli (OpenRouter/kenari/agnes): potongan datang bertahap lewat proxy VPS (nginx `X-Accel-Buffering: no`)
+- [ ] Web (`/chat`) belum memakai stream
 
 ## v0.24.0 — menu hamburger gaya Claude (Android)
 

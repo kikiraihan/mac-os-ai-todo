@@ -15,7 +15,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +55,8 @@ import com.kikiraihan.aitodo.Batch
  * Asisten (gaya Muse): pesan pengguna = gelembung pil di kanan, jawaban asisten = teks langsung penuh lebar
  * (tanpa gelembung); kartu aksi dengan Ya / Batal / Batalkan (undo). Pesan yang dikirim langsung tampil,
  * lalu tiga titik "sedang mengetik" sampai jawaban datang. Kotak pesan berbentuk pil dengan tombol kirim bulat.
+ * Jawaban mengalir kata per kata (pola tiara-monolith): titik "mengetik" hanya selama belum ada teks sama sekali,
+ * setelah itu teks langsung tampil dengan kursor berkedip sampai jawaban selesai.
  */
 @Composable
 fun ChatScreen(model: MainModel, modifier: Modifier) {
@@ -60,6 +65,8 @@ fun ChatScreen(model: MainModel, modifier: Modifier) {
     // Item terakhir = titik mengetik saat menunggu, jadi ikut digulir ke sana.
     val last = model.chat.size - 1 + if (model.chatBusy) 1 else 0
     LaunchedEffect(model.chat.size, model.chatBusy) { if (last >= 0) list.animateScrollToItem(last) }
+    // Jawaban yang mengalir memanjang: tetap ikuti bagian bawahnya.
+    LaunchedEffect(model.chatLive.length) { if (model.chatLive.isNotEmpty() && last >= 0) list.scrollToItem(last, Int.MAX_VALUE) }
     val c = MaterialTheme.colorScheme
 
     Column(modifier.fillMaxSize().imePadding()) {
@@ -81,7 +88,9 @@ fun ChatScreen(model: MainModel, modifier: Modifier) {
                     }
                 }
             }
-            if (model.chatBusy) item(key = "mengetik") { TypingDots() }
+            if (model.chatBusy) item(key = "mengetik") {
+                if (model.chatLive.isEmpty()) TypingDots() else LiveAnswer(model.chatLive)
+            }
         }
         ChatInput(model)
     }
@@ -137,6 +146,32 @@ private fun TypingDots() {
             Box(Modifier.size(7.dp).alpha(a).background(c.onSurfaceVariant, CircleShape))
         }
     }
+}
+
+/** Jawaban yang sedang mengalir: teks langsung (sama dengan jawaban jadi) + kursor ▍ aksen yang berkedip. */
+@Composable
+private fun LiveAnswer(text: String) {
+    val c = MaterialTheme.colorScheme
+    val t = rememberInfiniteTransition(label = "kursor")
+    val on by t.animateFloat(
+        1f, 1f,
+        infiniteRepeatable(keyframes {
+            durationMillis = 1000
+            1f at 0
+            1f at 499
+            0f at 500
+            0f at 999
+        }),
+        label = "kedip",
+    )
+    Text(
+        buildAnnotatedString {
+            append(text)
+            withStyle(SpanStyle(color = c.primary.copy(alpha = on))) { append(" ▍") }
+        },
+        Modifier.semantics { contentDescription = "Asisten sedang menjawab: $text" },
+        style = MaterialTheme.typography.bodyLarge,
+    )
 }
 
 @Composable

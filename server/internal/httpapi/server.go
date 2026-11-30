@@ -119,6 +119,7 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/chat", s.authed(s.listChat))
 	m.HandleFunc("POST /api/chat", s.authed(s.postChat))
+	m.HandleFunc("POST /api/chat/stream", s.authed(s.postChatStream))
 	m.HandleFunc("DELETE /api/chat", s.authed(s.clearChat))
 	m.HandleFunc("POST /api/chat/batches/{id}/{action}", s.authed(s.batchAction))
 

@@ -163,6 +163,149 @@ struct ChatPage: Codable {
     let batches: [String: BatchView]
 }
 
+// MARK: - Chat mengalir (Server-Sent Events)
+
+/// Kemajuan jawaban asisten selama POST /api/chat/stream.
+enum ChatStreamEvent: Equatable {
+    /// Pesan pengguna sudah tersimpan di server.
+    case user(id: Int64)
+    /// Potongan teks jawaban: tambahkan ke teks yang sudah tampil.
+    case delta(String)
+    /// Buang teks yang sudah tampil (server mencoba model lain / menulis ulang jawaban).
+    case reset
+}
+
+/// Pengurai Server-Sent Events: potongan byte → event lengkap (nama + data). Komentar (": ping") diabaikan.
+struct SSEParser {
+    struct Event: Equatable { let name: String; let data: String }
+    private var buffer = Data()
+    private var name = ""
+    private var lines: [String] = []
+
+    init() {}
+
+    mutating func feed(_ chunk: Data) -> [Event] {
+        buffer.append(chunk)
+        var out: [Event] = []
+        while let nl = buffer.firstIndex(of: 0x0A) {
+            var line = String(decoding: buffer[buffer.startIndex..<nl], as: UTF8.self)
+            buffer = Data(buffer[buffer.index(after: nl)...])
+            if line.hasSuffix("\r") { line.removeLast() }
+            if line.isEmpty {
+                if !lines.isEmpty { out.append(Event(name: name.isEmpty ? "message" : name, data: lines.joined(separator: "\n"))) }
+                name = ""
+                lines = []
+            } else if line.hasPrefix(":") {
+                continue
+            } else if line.hasPrefix("event:") {
+                name = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+                var v = String(line.dropFirst(5))
+                if v.hasPrefix(" ") { v.removeFirst() }
+                lines.append(v)
+            }
+        }
+        return out
+    }
+}
+
+/// Satu request chat mengalir. Memakai URLSession sendiri (delegate) supaya potongan jawaban terbaca begitu
+/// datang; redirect ditolak (token tidak boleh ikut ke host lain). Bisa dibatalkan dengan `cancel()`.
+/// Keadaannya hanya disentuh di antrean delegate (serial), jadi aman dipakai lintas thread.
+final class ChatStreamTask: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let onEvent: (ChatStreamEvent) -> Void
+    private let completion: (Result<ChatReply, APIError>) -> Void
+    private var session: URLSession?
+    private var parser = SSEParser()
+    private var status = 0
+    private var isStream = false
+    private var body = Data()
+    private var finished = false
+
+    init(onEvent: @escaping (ChatStreamEvent) -> Void, completion: @escaping (Result<ChatReply, APIError>) -> Void) {
+        self.onEvent = onEvent
+        self.completion = completion
+    }
+
+    func start(_ req: URLRequest) {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.httpCookieAcceptPolicy = .never
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.timeoutIntervalForRequest = req.timeoutInterval
+        let q = OperationQueue()
+        q.maxConcurrentOperationCount = 1
+        let s = URLSession(configuration: cfg, delegate: self, delegateQueue: q)
+        session = s
+        s.dataTask(with: req).resume()
+    }
+
+    func cancel() { session?.invalidateAndCancel() }
+
+    private func finish(_ r: Result<ChatReply, APIError>) {
+        guard !finished else { return }
+        finished = true
+        completion(r)
+        session?.finishTasksAndInvalidate() // URLSession menahan delegate: lepaskan
+        session = nil
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        let http = response as? HTTPURLResponse
+        status = http?.statusCode ?? 0
+        let type = (http?.allHeaderFields["Content-Type"] as? String) ?? (http?.allHeaderFields["content-type"] as? String) ?? ""
+        isStream = (200..<300).contains(status) && type.contains("text/event-stream")
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard isStream else { body.append(data); return }
+        for e in parser.feed(data) where !finished { handle(e) }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if finished { return }
+        if let error { return finish(.failure(.network(error.localizedDescription))) }
+        if status == 401 { return finish(.failure(.unauthorized)) }
+        guard (200..<300).contains(status) else {
+            let msg = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["error"] as? String ?? ""
+            return finish(.failure(.server(status, msg)))
+        }
+        if !isStream { // tidak seharusnya terjadi: anggap balasan JSON biasa
+            do { return finish(.success(try APIClient.decoder.decode(ChatReply.self, from: body))) }
+            catch { return finish(.failure(.decode(String(describing: error)))) }
+        }
+        finish(.failure(.network("koneksi terputus sebelum jawaban selesai")))
+    }
+
+    private func handle(_ e: SSEParser.Event) {
+        let data = Data(e.data.utf8)
+        switch e.name {
+        case "user":
+            if let m = try? APIClient.decoder.decode(ChatMessage.self, from: data) { onEvent(.user(id: m.id)) }
+        case "delta":
+            if let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let t = d["text"] as? String, !t.isEmpty {
+                onEvent(.delta(t))
+            }
+        case "reset":
+            onEvent(.reset)
+        case "done":
+            do { finish(.success(try APIClient.decoder.decode(ChatReply.self, from: data))) }
+            catch { finish(.failure(.decode(String(describing: error)))) }
+        case "error":
+            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String ?? ""
+            finish(.failure(.server(500, msg)))
+        default:
+            break
+        }
+    }
+}
+
 /// Satu fakta yang diingat asisten. target: "profile" (Profil saya) | "notes" (Catatan asisten).
 struct Memory: Codable, Equatable {
     let id: Int64
@@ -429,6 +572,40 @@ final class APIClient {
         var body: [String: Any] = ["message": message]
         if let modelId, modelId > 0 { body["modelId"] = modelId }
         send("POST", "/chat", body: body, timeout: 95, as: ChatReply.self, completion: c)
+    }
+
+    /// Pesan ke asisten dengan jawaban mengalir (POST /api/chat/stream, Server-Sent Events): onEvent menerima
+    /// pesan pengguna yang tersimpan, potongan teks jawaban (kata per kata), dan reset; completion menerima hasil
+    /// akhir (sama dengan `chat`). Server lama tanpa endpoint stream → otomatis memakai `chat` biasa.
+    /// Semua callback dipanggil di antrean latar (bukan main), berurutan.
+    @discardableResult
+    func chatStream(_ message: String, modelId: Int64? = nil, onEvent: @escaping (ChatStreamEvent) -> Void,
+                    _ completion: @escaping (Result<ChatReply, APIError>) -> Void) -> ChatStreamTask? {
+        guard let base, let token else { completion(.failure(.notConnected)); return nil }
+        guard let url = URL(string: base.absoluteString + "/api/chat/stream") else {
+            completion(.failure(.network("alamat tidak valid"))); return nil
+        }
+        var body: [String: Any] = ["message": message]
+        if let modelId, modelId > 0 { body["modelId"] = modelId }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 100 // jeda antar-potongan; server mengirim ping tiap 10 detik
+        req.setValue("1", forHTTPHeaderField: "X-AITodo")
+        req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        req.setValue("AITodo-Mac", forHTTPHeaderField: "User-Agent")
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        let task = ChatStreamTask(onEvent: onEvent) { [weak self] r in
+            // server lama: endpoint stream belum ada → kirim lewat POST /api/chat biasa
+            if case .failure(.server(let code, _)) = r, code == 404 || code == 405, let self {
+                self.chat(message, modelId: modelId, completion)
+            } else {
+                completion(r)
+            }
+        }
+        task.start(req)
+        return task
     }
 
     struct PrefsResult: Decodable { let prefs: Prefs }

@@ -102,6 +102,14 @@ class UiTest {
         }
         compose.onNodeWithText("Ya, lakukan").assertExists()
 
+        // Jawaban mengalir: titik "mengetik" hanya selama belum ada teks; setelah itu teks + kursor.
+        compose.runOnIdle { m.demoLive("") }
+        compose.onNodeWithContentDescription("Asisten sedang mengetik").assertExists()
+        compose.runOnIdle { m.demoLive("Siap, aku catat bayar") }
+        compose.onNodeWithContentDescription("Asisten sedang mengetik").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Asisten sedang menjawab: Siap, aku catat bayar").assertExists()
+        shot("4b-asisten-mengalir")
+
         // Menu hamburger (bawaan): drawer gaya Claude, pilih tab dari sana.
         compose.runOnIdle { tab.value = Tab.Todo }
         compose.onNodeWithContentDescription("Buka menu").performClick()

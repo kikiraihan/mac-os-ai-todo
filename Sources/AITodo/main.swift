@@ -1331,6 +1331,11 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         return b
     }()
     private var thinkingRow: NSView?
+    /// Jawaban yang sedang mengalir (kata per kata) + kursor berkedip ▍ — gaya tiara-monolith.
+    private var liveLabel: NSTextField?
+    private var liveText = ""
+    private var liveCursorOn = true
+    private var liveCursorTimer: Timer?
     private var pending: BatchView?
     private var undoable: BatchView?
     private var busy = false { didSet { updateControls() } }
@@ -1659,9 +1664,53 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         addRow(r)
     }
 
+    /// Tambah potongan jawaban yang sedang mengalir. Potongan pertama mengganti indikator "berpikir"
+    /// dengan teks jawaban; indikator hanya tampil selama belum ada teks sama sekali.
+    private func appendLive(_ delta: String) {
+        if liveLabel == nil {
+            setThinking(false)
+            let l = UI.text("", width: PopoverController.contentWidth, size: 13, color: .labelColor, lineSpacing: 3)
+            l.setAccessibilityLabel("Jawaban asisten")
+            liveLabel = l
+            addRow(l)
+            liveCursorOn = true
+            liveCursorTimer?.invalidate()
+            liveCursorTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                self.liveCursorOn.toggle()
+                self.renderLive()
+            }
+        }
+        liveText += delta
+        renderLive()
+        UI.scrollToBottom(chatScroll)
+    }
+
+    private func renderLive() {
+        guard let l = liveLabel else { return }
+        let p = NSMutableParagraphStyle()
+        p.lineSpacing = 3
+        let font = NSFont.systemFont(ofSize: 13)
+        let a = NSMutableAttributedString(string: liveText, attributes: [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: p])
+        // kursor selalu memakan tempat (bening saat "mati") supaya teks tidak bergeser
+        a.append(NSAttributedString(string: " ▍", attributes: [.font: font, .paragraphStyle: p,
+            .foregroundColor: liveCursorOn ? Theme.accent : NSColor.clear]))
+        l.attributedStringValue = a
+    }
+
+    /// Hapus jawaban yang sedang mengalir (reset dari server, atau jawaban akhir siap ditampilkan).
+    private func clearLive() {
+        liveCursorTimer?.invalidate()
+        liveCursorTimer = nil
+        liveLabel?.removeFromSuperview()
+        liveLabel = nil
+        liveText = ""
+    }
+
     private func clearChat() {
         chatStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         thinkingRow = nil
+        clearLive()
     }
 
     private func updateControls() {
@@ -1850,10 +1899,23 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         addUser(text)
         busy = true
         setThinking(true)
-        store.api.chat(text, modelId: selectedModelId) { [weak self] r in
+        // Jawaban mengalir kata per kata (POST /api/chat/stream); "berpikir…" hanya sampai teks pertama datang.
+        store.api.chatStream(text, modelId: selectedModelId, onEvent: { [weak self] e in
+            DispatchQueue.main.async {
+                guard let self, self.busy else { return }
+                switch e {
+                case .delta(let t): self.appendLive(t)
+                case .reset:
+                    self.clearLive()
+                    self.setThinking(true)
+                case .user: break
+                }
+            }
+        }) { [weak self] r in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.setThinking(false)
+                self.clearLive() // diganti jawaban akhir dari server (bisa berisi tambahan, mis. "Perlu konfirmasimu")
                 self.busy = false
                 switch r {
                 case .success(let rep):

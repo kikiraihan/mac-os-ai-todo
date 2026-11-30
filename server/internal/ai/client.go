@@ -235,13 +235,8 @@ func (r *Registry) newRequest(ctx context.Context, p *Provider, method, path str
 	return req, nil
 }
 
-// Chat memanggil satu model. Tidak ada fallback di sini — urutan fallback
-// diatur pemanggil dari katalog.
-func (r *Registry) Chat(ctx context.Context, cr ChatRequest) (_ ChatResult, err error) {
-	p, err := r.provider(cr.Provider)
-	if err != nil {
-		return ChatResult{}, err
-	}
+// chatBody: body /chat/completions (dipakai Chat & ChatStream).
+func chatBody(p *Provider, cr ChatRequest) (map[string]any, error) {
 	body := map[string]any{
 		"model":       cr.Model,
 		"messages":    cr.Messages,
@@ -256,15 +251,29 @@ func (r *Registry) Chat(ctx context.Context, cr ChatRequest) (_ ChatResult, err 
 	if strings.TrimSpace(cr.ExtraBody) != "" {
 		var extra map[string]any
 		if err := json.Unmarshal([]byte(cr.ExtraBody), &extra); err != nil {
-			return ChatResult{}, &Error{Provider: p.Name, Msg: "extra body katalog bukan JSON objek"}
+			return nil, &Error{Provider: p.Name, Msg: "extra body katalog bukan JSON objek"}
 		}
 		for k, v := range extra {
 			switch k {
-			case "model", "messages":
+			case "model", "messages", "stream", "stream_options":
 				continue // tidak boleh ditimpa dari katalog
 			}
 			body[k] = v
 		}
+	}
+	return body, nil
+}
+
+// Chat memanggil satu model. Tidak ada fallback di sini — urutan fallback
+// diatur pemanggil dari katalog.
+func (r *Registry) Chat(ctx context.Context, cr ChatRequest) (_ ChatResult, err error) {
+	p, err := r.provider(cr.Provider)
+	if err != nil {
+		return ChatResult{}, err
+	}
+	body, err := chatBody(p, cr)
+	if err != nil {
+		return ChatResult{}, err
 	}
 	payload, _ := json.Marshal(body)
 	req, err := r.newRequest(ctx, p, http.MethodPost, "/chat/completions", payload)
@@ -285,6 +294,15 @@ func (r *Registry) Chat(ctx context.Context, cr ChatRequest) (_ ChatResult, err 
 	if err != nil {
 		return ChatResult{}, &Error{Provider: p.Name, Status: resp.StatusCode, Msg: "gagal membaca balasan"}
 	}
+	content, usage, err := parseCompletion(p, resp.StatusCode, raw, &rec)
+	if err != nil {
+		return ChatResult{}, err
+	}
+	return ChatResult{Content: content, Usage: usage, Latency: latency}, nil
+}
+
+// parseCompletion membaca balasan chat completion biasa (bukan stream).
+func parseCompletion(p *Provider, status int, raw []byte, rec *CallRecord) (string, Usage, error) {
 	// kenari: request > 45 detik dijawab 200 + spasi, lalu JSON.
 	raw = bytes.TrimSpace(raw)
 
@@ -300,24 +318,24 @@ func (r *Registry) Chat(ctx context.Context, cr ChatRequest) (_ ChatResult, err 
 	}
 	jsonErr := json.Unmarshal(raw, &parsed)
 	rec.PromptTokens, rec.CompletionTokens = parsed.Usage.PromptTokens, parsed.Usage.CompletionTokens
-	if resp.StatusCode >= 400 {
-		return ChatResult{}, &Error{Provider: p.Name, Status: resp.StatusCode, Msg: bodyError(raw)}
+	if status >= 400 {
+		return "", Usage{}, &Error{Provider: p.Name, Status: status, Msg: bodyError(raw)}
 	}
 	if jsonErr != nil {
-		return ChatResult{}, &Error{Provider: p.Name, Status: resp.StatusCode, Msg: "balasan bukan JSON"}
+		return "", Usage{}, &Error{Provider: p.Name, Status: status, Msg: "balasan bukan JSON"}
 	}
 	// kenari & OpenRouter bisa melaporkan gagal sebagai 200 berisi "error".
 	if len(parsed.Error) > 0 && string(parsed.Error) != "null" {
-		return ChatResult{}, &Error{Provider: p.Name, Status: resp.StatusCode, Msg: errorMessage(parsed.Error, raw)}
+		return "", Usage{}, &Error{Provider: p.Name, Status: status, Msg: errorMessage(parsed.Error, raw)}
 	}
 	if len(parsed.Choices) == 0 || strings.TrimSpace(parsed.Choices[0].Message.Content) == "" {
 		msg := "balasan kosong"
 		if len(parsed.Choices) > 0 && parsed.Choices[0].FinishReason == "length" {
 			msg = "balasan kosong: token habis (mungkin dipakai untuk reasoning)"
 		}
-		return ChatResult{}, &Error{Provider: p.Name, Status: resp.StatusCode, Msg: msg}
+		return "", Usage{}, &Error{Provider: p.Name, Status: status, Msg: msg}
 	}
-	return ChatResult{Content: parsed.Choices[0].Message.Content, Usage: parsed.Usage, Latency: latency}, nil
+	return parsed.Choices[0].Message.Content, parsed.Usage, nil
 }
 
 func errorMessage(errField json.RawMessage, raw []byte) string {

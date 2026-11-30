@@ -297,18 +297,8 @@ func (s *Server) postChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := userOf(r)
-	if !strings.HasPrefix(strings.TrimSpace(in.Message), "/") {
-		set := s.assistantSettings()
-		key := "chat:" + strconv.FormatInt(u.ID, 10)
-		if s.chatLimit.count(key, 24*time.Hour) >= set.PerDay {
-			writeErr(w, http.StatusTooManyRequests, "batas pesan AI hari ini sudah habis")
-			return
-		}
-		if !s.chatLimit.allow(key+":m", set.PerMinute, time.Minute) {
-			writeErr(w, http.StatusTooManyRequests, "terlalu cepat, tunggu sebentar")
-			return
-		}
-		s.chatLimit.add(key)
+	if !s.chatQuota(w, u, in.Message) {
+		return
 	}
 	rep, err := s.Assistant.HandleWithModel(r.Context(), u, s.loc(u), in.Message, in.ModelID)
 	if err != nil {
@@ -317,6 +307,25 @@ func (s *Server) postChat(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Hub.Bump(u.ID)
 	writeJSON(w, http.StatusOK, rep)
+}
+
+// chatQuota: batas pesan AI per hari & per menit (perintah "/…" tanpa AI tidak dihitung).
+func (s *Server) chatQuota(w http.ResponseWriter, u db.User, message string) bool {
+	if strings.HasPrefix(strings.TrimSpace(message), "/") {
+		return true
+	}
+	set := s.assistantSettings()
+	key := "chat:" + strconv.FormatInt(u.ID, 10)
+	if s.chatLimit.count(key, 24*time.Hour) >= set.PerDay {
+		writeErr(w, http.StatusTooManyRequests, "batas pesan AI hari ini sudah habis")
+		return false
+	}
+	if !s.chatLimit.allow(key+":m", set.PerMinute, time.Minute) {
+		writeErr(w, http.StatusTooManyRequests, "terlalu cepat, tunggu sebentar")
+		return false
+	}
+	s.chatLimit.add(key)
+	return true
 }
 
 func (s *Server) clearChat(w http.ResponseWriter, r *http.Request) {
