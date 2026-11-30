@@ -10,6 +10,7 @@ export const state = reactive({
   admin: null,
   prefs: null,
   ai: { enabled: true, defaultModelId: 0, defaultModelLabel: '', models: [] },
+  whatsapp: { enabled: false }, // notifikasi WhatsApp (WAHA) aktif di server untuk akun ini
   timezone: '',
   todos: [],
   reminders: [],
@@ -44,6 +45,7 @@ export async function loadMe() {
     state.prefs = data.prefs
     state.ai = data.ai || { enabled: true, defaultModelId: 0, defaultModelLabel: '', models: [] }
     state.timezone = data.timezone
+    state.whatsapp = data.whatsapp || { enabled: false }
     return true
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) {

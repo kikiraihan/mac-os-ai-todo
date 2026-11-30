@@ -360,7 +360,7 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
-## v0.25.0 — kelompok bisa dilipat (Android) & chat mengalir (Mac & Android)
+## v0.25.0 — kelompok bisa dilipat (Android), chat mengalir (Mac & Android), notifikasi WhatsApp
 
 - [x] Android: Pengaturan → Tampilan → switch **Kelompok bisa dilipat** (bawaan mati). Nyala: ketuk judul kelompok di Todo,
       Pengingat, Catatan untuk buka/tutup (panah ⌄ / ›, label aksesibilitas); kelompok yang dilipat diingat per tab
@@ -372,6 +372,12 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       klien jatuh ke `POST /api/chat` di server lama. Tes: Go (stream, extractor, endpoint), Swift ClientCheck, Android
 - [ ] Cek dengan model asli (OpenRouter/kenari/agnes): potongan datang bertahap lewat proxy VPS (nginx `X-Accel-Buffering: no`)
 - [ ] Web (`/chat`) belum memakai stream
+- [x] Notifikasi WhatsApp lewat WAHA (`internal/whatsapp`): pesan rutin pagi 09:00 (todo belum selesai per kategori)
+      & malam 21:00 (review: selesai vs belum), setiap pengingat, beberapa nomor tujuan (maks. 5) — semua diatur di
+      web → Pengaturan → WhatsApp (+ Kirim tes); tautan ke `PUBLIC_URL`. Memakai WAHA katilidev di VM yang sama
+      (`docker-compose.waha.yml`, blok `waha` di `docker-compose.yml` dikomentari), `WAHA_USERS` membatasi pengguna
+- [ ] Pemilik: isi `COMPOSE_FILE`, `WAHA_BASE_URL`, `WAHA_API_KEY`, `WAHA_USERS` di `.env` VPS (DEPLOY.md §4b), lalu Kirim tes
+- [ ] Pengaturan WhatsApp di aplikasi Mac & Android (sekarang hanya web)
 
 ## v0.24.0 — menu hamburger gaya Claude (Android)
 

@@ -112,17 +112,47 @@ Lalu sunting `.env` (`nano .env`) dan isi nilai dari §1:
 | `GITHUB_RELEASE_TOKEN` | token GitHub fine-grained **read-only** (repo ini saja, "Contents: Read-only") dari pemilik, supaya aplikasi Mac bisa update lewat server walau repo private; minta pemilik **menempelnya sendiri** |
 | `FCM_CREDENTIALS` + `FCM_ANDROID_APP_ID` / `FCM_API_KEY` / `FCM_SENDER_ID` | **opsional** — notifikasi aplikasi Android lewat FCM (lihat [`ANDROID.md`](ANDROID.md) §2). JSON service account adalah rahasia: minta pemilik **menempelnya sendiri**. Kosong = Android memakai koneksi langsung |
 
-Jangan isi `*_BASE_URL` kecuali pemilik memintanya — host di luar allowlist akan ditolak server.
+| `WAHA_BASE_URL` / `WAHA_API_KEY` / `WAHA_SESSION` / `WAHA_USERS` | **opsional** — notifikasi WhatsApp lewat WAHA milik katilidev, lihat §4b. `WAHA_API_KEY` rahasia: minta pemilik **menempelnya sendiri** |
+
+Jangan isi `*_BASE_URL` provider AI kecuali pemilik memintanya — host di luar allowlist akan ditolak server.
 
 Periksa tanpa membocorkan isi:
 
 ```bash
 grep -cE '^ADMIN_PASSWORD=GANTI' .env            # harus 0
-for k in KENARI_API_KEY AGNES_API_KEY OPENROUTER_API_KEY GITHUB_RELEASE_TOKEN FCM_CREDENTIALS; do
+for k in KENARI_API_KEY AGNES_API_KEY OPENROUTER_API_KEY GITHUB_RELEASE_TOKEN FCM_CREDENTIALS WAHA_API_KEY; do
   grep -qE "^${k}=.+" .env && echo "$k: terisi" || echo "$k: kosong"
 done
 stat -c '%a %U' .env                              # harus 600
 ```
+
+## 4b. WhatsApp lewat WAHA katilidev (opsional)
+
+AI Todo **tidak menjalankan WAHA sendiri** (blok `waha` di `docker-compose.yml` sengaja dikomentari): VM ini
+sudah punya WAHA milik katilidev (`katilidev-waha`, `devlikeapro/waha:latest-2026.9.1`). AI Todo ikut jaringan
+Docker katilidev supaya bisa memanggil `http://katilidev-waha:3000` — port WAHA di host acak & hanya localhost.
+
+1. 🛑 **Tanya pemilik** dulu: boleh memakai nomor WhatsApp pengirim katilidev, session WAHA mana
+   (`WAHA_SESSION`, bawaan `default`), dan username mana saja yang boleh (`WAHA_USERS`).
+2. Cari nama jaringan katilidev (biasanya `katilidev_katilidev-network`):
+   ```bash
+   docker inspect katilidev-waha -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'
+   ```
+3. Tambahkan ke `.env` (API key = `WAHA_API_KEY` di `.env` katilidev — minta pemilik **menempelnya sendiri**):
+   ```bash
+   COMPOSE_FILE=docker-compose.yml:docker-compose.waha.yml
+   WAHA_BASE_URL=http://katilidev-waha:3000
+   WAHA_API_KEY=...            # pemilik yang menempel
+   WAHA_SESSION=default
+   WAHA_USERS=budi             # username yang boleh, kosong = semua
+   # WAHA_NETWORK=...          # hanya kalau nama jaringan di langkah 2 bukan katilidev_katilidev-network
+   ```
+4. `make up` lalu cek log: `WhatsApp (WAHA) aktif untuk ...`. Pengguna mengisi nomor di web → Pengaturan →
+   WhatsApp → **Kirim tes**.
+
+Jangan mengubah apa pun di project katilidev (container, `.env`, session WAHA). Kalau katilidev di-deploy ulang,
+jaringannya tetap sama; kalau container AI Todo gagal start dengan `network ... not found`, katilidev sedang mati —
+nyalakan katilidev dulu, atau hapus `COMPOSE_FILE` dari `.env` sementara (WhatsApp mati, aplikasi tetap jalan).
 
 ## 5. Jalankan container
 

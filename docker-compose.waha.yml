@@ -1,0 +1,18 @@
+# Sambungkan AI Todo ke WAHA milik katilidev (satu VM) lewat jaringan Docker katilidev, supaya
+# server bisa memanggil http://katilidev-waha:3000 (port WAHA di host acak & hanya localhost).
+#
+# Aktifkan lewat .env (dibaca `docker compose`, jadi `make up` & scripts/deploy.sh ikut memakainya):
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.waha.yml
+#   WAHA_BASE_URL=http://katilidev-waha:3000
+# Nama jaringan: `docker inspect katilidev-waha -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'`
+# (bawaan katilidev_katilidev-network; lain → isi WAHA_NETWORK di .env). Lihat DEPLOY.md §4b.
+services:
+  aitodo:
+    networks:
+      - default
+      - katilidev
+
+networks:
+  katilidev:
+    external: true
+    name: ${WAHA_NETWORK:-katilidev_katilidev-network}

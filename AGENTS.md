@@ -134,7 +134,12 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   ditolak di `/api/`. Tool lewat `internal/core`, scope `read` hanya tool baca, **tidak ada tool hapus**, tanpa akses
   chat / Ingatan / pengaturan. OAuth: PKCE S256 wajib, persetujuan hanya dari sesi browser, `redirect_uri` harus
   terdaftar. Jangan longgarkan tanpa izin pemilik.
-- **Notifikasi**: semua lewat `push.Service.Notify` (kotak masuk + Web Push + FCM). Pesan FCM hanya berisi nomor
+- **WhatsApp** (`internal/whatsapp`, WAHA): `WAHA_BASE_URL` / `WAHA_API_KEY` hanya dari environment (sama seperti API
+  key AI). AI Todo memakai WAHA milik katilidev di VM yang sama (`docker-compose.waha.yml`); blok `waha` di
+  `docker-compose.yml` sengaja dikomentari — jangan dinyalakan di VPS itu. Pesan dikirim penjadwal (`scheduler/whatsapp.go`)
+  lewat antrean `Client.Queue`, hanya ke nomor milik pengguna itu (maks. 5, `WAHA_USERS` membatasi siapa yang boleh),
+  menghormati "sembunyikan isi". Isi pesan memang lewat WhatsApp — beda dengan FCM.
+- **Notifikasi**: semua lewat `push.Service.Notify` (kotak masuk + Web Push + FCM); WhatsApp tambahan dari penjadwal. Pesan FCM hanya berisi nomor
   notifikasi — isi tidak boleh dikirim lewat Google. `FCM_CREDENTIALS` hanya dari environment (sama seperti API key AI).
 - Semua `/api/` wajib header `X-AITodo: 1`; cookie `HttpOnly + Secure + SameSite=Strict`; CSP
   tanpa `unsafe-*` (jangan pakai `v-html`, script/style inline, atau CDN).

@@ -18,6 +18,7 @@ import (
 	"aitodo/server/internal/db"
 	"aitodo/server/internal/schedule"
 	"aitodo/server/internal/scheduler"
+	"aitodo/server/internal/whatsapp"
 )
 
 const (
@@ -249,6 +250,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		"timezone":  s.loc(u).String(),
 		"prefs":     scheduler.PrefsFrom(m),
 		"ai":        s.Assistant.Info(),
+		"whatsapp":  map[string]bool{"enabled": s.WA.Allowed(u.Username)},
 		"sessionId": sessionOf(r).ID,
 		"version":   s.Cfg.Version,
 	})
@@ -335,11 +337,15 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 	}
 	p := scheduler.PrefsFrom(curMap)
 	var in struct {
-		BriefTime      *string `json:"briefTime"`
-		NudgeTime      *string `json:"nudgeTime"`
-		HideContent    *bool   `json:"hideContent"`
-		DueNotify      *bool   `json:"dueNotify"`
-		DefaultModelID *int64  `json:"defaultModelId"`
+		BriefTime      *string   `json:"briefTime"`
+		NudgeTime      *string   `json:"nudgeTime"`
+		HideContent    *bool     `json:"hideContent"`
+		DueNotify      *bool     `json:"dueNotify"`
+		DefaultModelID *int64    `json:"defaultModelId"`
+		WANumbers      *[]string `json:"waNumbers"`
+		WAMorningTime  *string   `json:"waMorningTime"`
+		WAEveningTime  *string   `json:"waEveningTime"`
+		WAReminders    *bool     `json:"waReminders"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -367,7 +373,31 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		}
 		p.DefaultModelID = *in.DefaultModelID
 	}
-	for _, t := range []string{p.BriefTime, p.NudgeTime} {
+	if in.WANumbers != nil {
+		if len(*in.WANumbers) > 0 && !s.WA.Allowed(u.Username) {
+			writeErr(w, http.StatusBadRequest, "notifikasi WhatsApp belum diaktifkan di server")
+			return
+		}
+		nums, err := whatsapp.ParseNumbers(*in.WANumbers)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		p.WANumbers = nums
+		if p.WANumbers == nil {
+			p.WANumbers = []string{}
+		}
+	}
+	if in.WAMorningTime != nil {
+		p.WAMorningTime = *in.WAMorningTime
+	}
+	if in.WAEveningTime != nil {
+		p.WAEveningTime = *in.WAEveningTime
+	}
+	if in.WAReminders != nil {
+		p.WAReminders = *in.WAReminders
+	}
+	for _, t := range []string{p.BriefTime, p.NudgeTime, p.WAMorningTime, p.WAEveningTime} {
 		if t != "" && !schedule.ValidTime(t) {
 			writeErr(w, http.StatusBadRequest, "jam harus HH:MM atau kosong")
 			return
@@ -389,6 +419,10 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		scheduler.KeyHideContent:    b(p.HideContent),
 		scheduler.KeyDueNotify:      b(p.DueNotify),
 		scheduler.KeyDefaultModelID: modelVal,
+		scheduler.KeyWANumbers:      strings.Join(p.WANumbers, ","),
+		scheduler.KeyWAMorningTime:  p.WAMorningTime,
+		scheduler.KeyWAEveningTime:  p.WAEveningTime,
+		scheduler.KeyWAReminders:    b(p.WAReminders),
 	} {
 		if err := s.DB.SetUserSetting(u.ID, k, v); err != nil {
 			fail(w, err)
