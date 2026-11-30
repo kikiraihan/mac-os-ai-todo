@@ -331,10 +331,13 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [ ] Uji manual di HP Android sungguhan: login, pengingat → Tunda, todo → Selesai / Salin,
       Bagikan → AI Todo, mode FCM & koneksi langsung, mode gelap
 
-## v0.23.0 — menu tab Android di atas & Kiriman dihapus
+## v0.22.1 — menu tab Android di atas
 
 - [x] Android: menu bawah (`NavigationBar`) diganti segmented control di atas gaya Mac (`TabSegments`), judul besar
       di bawahnya tetap mengecil saat digulir
+
+## v0.23.0 — Kiriman dihapus
+
 - [x] **Kiriman antarperangkat dihapus** (fitur proyek lain, PasteLAN — keputusan pemilik): server `/api/clips` +
       tabel `clips` (di-`DROP`), tool MCP `send_to_devices`, web `/kiriman`, Mac (notifikasi Salin kiriman, "Kirim
       clipboard ke HP", "Kirim ke HP", polling kotak masuk), Android (tab Kiriman, Bagikan → kirim ke perangkat lain,
