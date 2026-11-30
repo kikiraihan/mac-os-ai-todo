@@ -95,6 +95,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          # Simpan cache Gradle antar-run: dependensi (termasuk jar Robolectric ±158 MB) tidak diunduh ulang tiap kali.
+          cache: gradle
       # Runner ubuntu-latest sudah membawa Android SDK ($ANDROID_HOME); platform/build-tools yang kurang diunduh
       # sendiri oleh Gradle. (android-actions/setup-android@v3 gagal: memasang paket lama "tools" yang sudah dihapus.)
       - name: Android SDK bawaan runner
@@ -102,9 +104,23 @@ jobs:
           test -d "$ANDROID_HOME" || { echo "::error::ANDROID_HOME tidak ada di runner"; exit 1; }
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+      # android-all milik Robolectric (diunduh saat tes jalan) disimpan di ~/.m2, bukan di cache Gradle.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android/app/build.gradle.kts') }}
+          restore-keys: robolectric-
       - name: Tes unit & build debug
         working-directory: android
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        # Unduhan dependensi kadang ditolak sementara (HTTP 429 / koneksi putus): coba lagi sampai 3 kali.
+        # Gagal karena tes/kompilasi tetap gagal di percobaan berikutnya, jadi tidak ada yang tertutupi.
+        run: |
+          for i in 1 2 3; do
+            ./gradlew --no-daemon testDebugUnitTest assembleDebug && exit 0
+            echo "::warning::Percobaan $i gagal, coba lagi dalam 30 detik…"
+            sleep 30
+          done
+          exit 1
       - name: Build rilis bertanda tangan
         working-directory: android
         env:
