@@ -135,6 +135,14 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
                 GroupingPicker("Todo", model.todoGroup, model::chooseTodoGroup)
                 GroupingPicker("Pengingat", model.reminderGroup, model::chooseReminderGroup)
                 GroupingPicker("Catatan", model.noteGroup, model::chooseNoteGroup)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Kelompok bisa dilipat")
+                        Text("Ketuk judul kelompok untuk buka/tutup (Todo, Pengingat, Catatan).",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(model.collapsibleGroups, model::chooseCollapsibleGroups)
+                }
             }
 
             GroupCard("Asisten") { ModelPicker(model) }

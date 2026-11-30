@@ -66,6 +66,16 @@ class Prefs(context: Context) {
         get() = sp.getString("note_group", "none") ?: "none"
         set(v) = sp.edit().putString("note_group", v).apply()
 
+    /** Kelompok bisa dilipat (ketuk judul kelompok = buka/tutup). Bawaan: mati. */
+    var collapsibleGroups: Boolean
+        get() = sp.getBoolean("collapsible_groups", false)
+        set(v) = sp.edit().putBoolean("collapsible_groups", v).apply()
+
+    /** Kelompok yang sedang dilipat, kunci "tab:judul" (mis. "todo:Kantor"). */
+    var collapsedGroups: Set<String>
+        get() = sp.getStringSet("collapsed_groups", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("collapsed_groups", v).apply()
+
     /** Gaya menu tab: "drawer" (bawaan, hamburger seperti aplikasi Claude) | "top" | "bottom". */
     var navStyle: String
         get() = sp.getString("nav_style", "drawer") ?: "drawer"

@@ -71,6 +71,24 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     fun chooseReminderGroup(g: Grouping) { reminderGroup = g; prefs.reminderGroup = g.key }
     fun chooseNoteGroup(g: Grouping) { noteGroup = g; prefs.noteGroup = g.key }
 
+    /** Kelompok bisa dilipat (Pengaturan → Tampilan); bawaan mati = semua kelompok selalu terbuka. */
+    var collapsibleGroups by mutableStateOf(prefs.collapsibleGroups)
+        private set
+    /** Kelompok yang dilipat, kunci "tab:judul" (disimpan supaya diingat). */
+    var collapsedGroups by mutableStateOf(prefs.collapsedGroups)
+        private set
+    fun chooseCollapsibleGroups(on: Boolean) { collapsibleGroups = on; prefs.collapsibleGroups = on }
+    fun toggleGroup(key: String) {
+        collapsedGroups = if (key in collapsedGroups) collapsedGroups - key else collapsedGroups + key
+        prefs.collapsedGroups = collapsedGroups
+    }
+
+    /** Status lipat untuk `sectioned` di satu tab; null = fitur mati (tidak ada buka/tutup). */
+    fun folding(tab: String): Folding? = if (!collapsibleGroups) null else Folding(
+        collapsed = collapsedGroups.filter { it.startsWith("$tab:") }.map { it.removePrefix("$tab:") }.toSet(),
+        toggle = { toggleGroup("$tab:$it") },
+    )
+
     /** Pesan singkat (snackbar). */
     var message by mutableStateOf<String?>(null)
 

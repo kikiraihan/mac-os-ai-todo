@@ -21,6 +21,7 @@ minSdk 26 (Android 8), satu APK untuk server mana pun.
   huruf besar/kecil & aksen diabaikan — sama dengan Mac).
 - Pengaturan → **Tampilan**: kelompokkan Todo / Pengingat / Catatan menurut Hari atau Kategori (bawaan: tanpa kelompok).
   Pengingat: hari = bunyi berikutnya, kategori = kategori todo terkait. Catatan: hari = terakhir diubah.
+  Switch **Kelompok bisa dilipat** (bawaan mati): ketuk judul kelompok untuk buka/tutup (panah ⌄ / ›); yang dilipat diingat.
 - Asisten: hapus riwayat chat (ikon 🗑 di header, dikonfirmasi). Pengaturan → **Asisten**: pilih model AI bawaan
   (tersimpan di server, sama dengan Mac & web).
 - **Notifikasi dari server** dengan tombol langsung, tanpa membuka aplikasi:
