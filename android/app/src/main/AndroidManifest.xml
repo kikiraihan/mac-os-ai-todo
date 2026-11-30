@@ -33,7 +33,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Bagikan → AI Todo: kirim teks dari aplikasi lain sebagai kiriman, todo, atau catatan. -->
+        <!-- Bagikan → AI Todo: kirim teks dari aplikasi lain sebagai todo atau catatan. -->
         <activity
             android:name=".ShareActivity"
             android:exported="true"

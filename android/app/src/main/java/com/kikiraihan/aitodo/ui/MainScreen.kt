@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
@@ -60,26 +59,23 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Todo("Todo", Icons.Outlined.CheckCircle),
     Reminders("Pengingat", Icons.Outlined.Notifications),
     Notes("Catatan", Icons.Outlined.Description),
-    Clips("Kiriman", Icons.Outlined.ContentPaste),
 }
 
 /**
- * Menu 5 tab di atas berupa segmented control (mirip popover Mac & web HP), lalu judul besar;
+ * Menu 4 tab di atas berupa segmented control (mirip popover Mac & web HP), lalu judul besar;
  * tombol utama = ikon bulat (＋).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(model: MainModel, openTab: Tab?, openClip: Long, onOpened: () -> Unit) {
+fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
     var tab by remember { mutableIntStateOf(model.prefs.lastTab.coerceIn(0, Tab.entries.size - 1)) }
     var settings by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    var focusClip by remember { mutableStateOf(0L) }
     val snack = remember { SnackbarHostState() }
 
-    LaunchedEffect(openTab, openClip) {
+    LaunchedEffect(openTab) {
         if (openTab != null) {
             tab = openTab.ordinal
-            focusClip = openClip
             onOpened()
         }
     }
@@ -127,7 +123,6 @@ fun MainScreen(model: MainModel, openTab: Tab?, openClip: Long, onOpened: () -> 
             Tab.Todo -> TodoScreen(model, m, adding) { adding = false }
             Tab.Reminders -> RemindersScreen(model, m, adding) { adding = false }
             Tab.Notes -> NotesScreen(model, m, adding) { adding = false }
-            Tab.Clips -> ClipsScreen(model, m, focusClip) { focusClip = 0 }
         }
     }
 }

@@ -135,7 +135,6 @@ private fun TodoRow(model: MainModel, t: Todo, hasReminder: Boolean, today: Stri
         Box {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Salin") }, onClick = { menu = false; onCopy() })
-                DropdownMenuItem(text = { Text("Kirim ke perangkat lain") }, onClick = { menu = false; model.sendClip(t.copyText()) })
                 DropdownMenuItem(text = { Text("Ubah…") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onEdit() })
                 DropdownMenuItem(text = { Text("Hapus…", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
             }

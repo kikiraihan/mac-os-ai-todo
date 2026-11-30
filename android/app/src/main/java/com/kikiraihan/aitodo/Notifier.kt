@@ -19,11 +19,10 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Notifikasi dari server (kotak masuk). Kanal terpisah supaya pengguna bisa mengatur masing-masing di
- * Pengaturan Android. Tombol aksi: Salin (kiriman & todo), Selesai (todo), Tunda 10 mnt (pengingat) —
+ * Pengaturan Android. Tombol aksi: Salin (todo & pengingat), Selesai (todo), Tunda 10 mnt (pengingat) —
  * semuanya jalan langsung dari notifikasi tanpa membuka aplikasi (ActionReceiver).
  */
 object Notifier {
-    const val CH_CLIP = "clip"
     const val CH_REMINDER = "reminder"
     const val CH_DUE = "due"
     const val CH_SUMMARY = "summary"
@@ -31,11 +30,9 @@ object Notifier {
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel("clip") // kanal "Kiriman" lama (fitur sudah dihapus)
         nm.createNotificationChannels(
             listOf(
-                NotificationChannel(CH_CLIP, "Kiriman", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Teks yang dikirim dari Mac, web, atau AI lain — dengan tombol Salin"
-                },
                 NotificationChannel(CH_REMINDER, "Pengingat", NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_DUE, "Tenggat todo", NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_SUMMARY, "Ringkasan harian", NotificationManager.IMPORTANCE_DEFAULT),
@@ -51,7 +48,6 @@ object Notifier {
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     private fun channelFor(kind: String) = when (kind) {
-        "clip" -> CH_CLIP
         "reminder" -> CH_REMINDER
         "due" -> CH_DUE
         else -> CH_SUMMARY
@@ -65,7 +61,6 @@ object Notifier {
             putExtra("nid", idFor(item))
             putExtra("todoId", item.todoId)
             putExtra("reminderId", item.reminderId)
-            putExtra("clipId", item.clipId)
             if (!item.textTruncated) putExtra("text", item.text)
         }
         return PendingIntent.getBroadcast(ctx, idFor(item) * 8 + req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -76,7 +71,6 @@ object Notifier {
         val open = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("open", item.kind)
-            putExtra("clipId", item.clipId)
         }
         val b = NotificationCompat.Builder(ctx, channelFor(item.kind))
             .setSmallIcon(R.drawable.ic_stat)
@@ -86,11 +80,11 @@ object Notifier {
             .setStyle(NotificationCompat.BigTextStyle().bigText(item.body))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(if (item.kind == "clip") NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(
                 PendingIntent.getActivity(ctx, idFor(item), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
             )
-        val canCopy = item.clipId > 0 || item.text.isNotBlank()
+        val canCopy = item.text.isNotBlank()
         if (canCopy) b.addAction(0, "Salin", action(ctx, item, "COPY", 1))
         if (item.todoId > 0) b.addAction(0, "Selesai", action(ctx, item, "DONE", 2))
         if (item.reminderId > 0) b.addAction(0, "Tunda 10 mnt", action(ctx, item, "SNOOZE", 3))
@@ -128,7 +122,7 @@ object InboxSync {
         repeat(5) {
             val box = api.inbox(last)
             box.items.forEach { Notifier.show(ctx, it) }
-            // Kosong = tidak ada yang baru untuk HP ini (mis. kiriman dari HP ini sendiri) → lompat ke nomor terakhir.
+            // Kosong = tidak ada yang baru untuk HP ini (mis. notifikasi khusus perangkat lain) → lompat ke nomor terakhir.
             last = if (box.items.isEmpty()) maxOf(last, box.last) else box.items.maxOf { it.id }
             prefs.lastNotification = last
             if (box.items.size < 50) return@withLock

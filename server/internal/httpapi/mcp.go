@@ -273,8 +273,7 @@ func (c *mcpCall) instructions() string {
 	return fmt.Sprintf("AI Todo is the user's personal todo, reminder and notes app (Indonesian UI). "+
 		"The user's timezone is %s; now is %s (%s). All dates/times you send or receive are in that local timezone "+
 		"(dates YYYY-MM-DD, times HH:MM, reminder 'at' YYYY-MM-DDTHH:MM). The AI Todo server schedules reminders and "+
-		"notifies the user's phone/computer itself — to remind the user, call create_reminder. Use send_to_devices to put "+
-		"text on the user's devices with a Copy button. Access: %s. Write the user's content in the user's language.",
+		"notifies the user's phone/computer itself — to remind the user, call create_reminder. Access: %s. Write the user's content in the user's language.",
 		c.loc().String(), now.Format("2006-01-02 15:04"), now.Weekday(), access)
 }
 
@@ -373,10 +372,6 @@ var mcpTools = []mcpTool{
 	})),
 	writeTool("append_to_note", "Tambah ke catatan", "Append text to an existing note without replacing it.", obj([]string{"id", "content"}, map[string]any{
 		"id": integer("Note id"), "content": str("Text to append"),
-	})),
-	writeTool("send_to_devices", "Kirim ke perangkat", "Send text to the user's phone & other devices right now as a notification with a Copy button "+
-		"(e.g. a command, address, or message to paste). Kept for 7 days in Kiriman.", obj([]string{"text"}, map[string]any{
-		"text": str("Text to send (max 20000 chars)"),
 	})),
 }
 
@@ -752,18 +747,6 @@ func (c *mcpCall) run(name string, raw json.RawMessage) (any, error) {
 			return map[string]any{"note": c.viewNote(n)}, err
 		})
 
-	case "send_to_devices":
-		var a struct {
-			Text string `json:"text"`
-		}
-		if err := strict(raw, &a); err != nil {
-			return nil, err
-		}
-		clip, sent, err := c.s.sendClip(c.user, c.sess.ID, c.sess.Name, a.Text)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"clip_id": clip.ID, "devices_notified": sent}, nil
 	}
 	return nil, badArgs("tool tidak dikenal")
 }

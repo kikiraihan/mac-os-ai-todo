@@ -108,7 +108,6 @@ private fun NoteRow(model: MainModel, n: Note, onOpen: () -> Unit, onCopy: () ->
         Box {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Salin") }, onClick = { menu = false; onCopy() })
-                DropdownMenuItem(text = { Text("Kirim ke perangkat lain") }, onClick = { menu = false; model.sendClip(n.copyText()) })
                 DropdownMenuItem(text = { Text(if (n.pinned) "Lepas sematan" else "Sematkan") }, onClick = { menu = false; togglePin(model, n) })
                 DropdownMenuItem(text = { Text("Hapus…", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
             }

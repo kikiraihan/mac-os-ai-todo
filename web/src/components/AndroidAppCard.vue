@@ -22,7 +22,7 @@ onMounted(loadApk)
     </template>
     <template v-else>
       <p class="muted small">
-        Aplikasi Android AI Todo: notifikasi pengingat & kiriman dengan tombol <b>Salin</b>, <b>Selesai</b>, dan
+        Aplikasi Android AI Todo: notifikasi pengingat & todo dengan tombol <b>Salin</b>, <b>Selesai</b>, dan
         <b>Tunda</b> langsung dari notifikasi, plus Bagikan → AI Todo dari aplikasi lain.
       </p>
       <div class="row">

@@ -119,15 +119,14 @@ func New(database *db.DB, subscriber string) (*Service, error) {
 // aplikasi Android (kotak masuk GET /api/notifications).
 type Notification struct {
 	ID         int64  `json:"id,omitempty"`   // nomor di kotak masuk (diisi Notify)
-	Kind       string `json:"kind,omitempty"` // reminder | due | brief | nudge | clip | test
+	Kind       string `json:"kind,omitempty"` // reminder | due | brief | nudge | test
 	Title      string `json:"title"`
 	Body       string `json:"body"`
 	URL        string `json:"url"`
 	Tag        string `json:"tag"`
 	TodoID     int64  `json:"todoId,omitempty"`
 	ReminderID int64  `json:"reminderId,omitempty"`
-	ClipID     int64  `json:"clipId,omitempty"`
-	// Text: teks untuk tombol "Salin" (kiriman / judul + detail todo). Kosong bila terlalu
+	// Text: teks untuk tombol "Salin" (judul + detail todo / pengingat). Kosong bila terlalu
 	// panjang (TextTruncated) atau isi notifikasi disembunyikan — klien mengambilnya lewat API.
 	Text          string `json:"text,omitempty"`
 	TextTruncated bool   `json:"textTruncated,omitempty"`
@@ -147,7 +146,7 @@ func (s *Service) SendToUser(userID int64, n Notification) (int, error) {
 }
 
 // Notify menyimpan notifikasi di kotak masuk, lalu mengirimnya ke semua perangkat
-// pengguna kecuali sesi exceptSession (mis. perangkat pengirim kiriman): Web Push ke
+// pengguna kecuali sesi exceptSession (mis. perangkat yang memicu notifikasi): Web Push ke
 // PWA dan pesan bangun FCM ke Android. Mengembalikan jumlah perangkat yang berhasil.
 func (s *Service) Notify(userID, exceptSession int64, n Notification) (int, error) {
 	if len(n.Text) > MaxInboxText {

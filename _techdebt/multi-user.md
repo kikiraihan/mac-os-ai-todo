@@ -11,10 +11,9 @@
 |---|---|---|
 | Multi-user | **Ya, separuh sudah ada** | Sudah banyak akun, tabel `admins` terpisah, setiap query memakai `user_id`, admin tidak bisa membaca todo/chat/ingatan. Yang kurang: daftar sendiri, kuota AI, hapus akun, batas penyalahgunaan |
 | E2E penuh **dengan asisten AI di server** | **Tidak** | Asisten, ringkasan pagi, MCP, pencarian chat (FTS5), dan `ScanMemory` semuanya berjalan di server dan harus membaca isi. Data juga dikirim ke provider AI (Kenari / Agnes / OpenRouter). Selama AI di server, server *pasti* melihat isi. Menyebutnya "end-to-end" akan menyesatkan pengguna |
-| E2E untuk fitur tanpa AI (Kiriman) | **Ya** | Sama seperti PasteLAN, server hanya perantara |
 | E2E penuh dengan **mode privat** (AI di perangkat / kunci AI milik pengguna, MCP mati) | **Bisa, tapi besar** | Perlu memindahkan asisten ke klien. Lihat tahap 4 |
 
-Rekomendasinya: rilis publik dengan **jujur soal tingkat perlindungan per fitur**. Kiriman E2E, data lain
+Rekomendasinya: rilis publik dengan **jujur soal tingkat perlindungan per fitur**. Data
 terenkripsi di disk (bukan E2E). E2E penuh hanya lewat "mode privat" yang mematikan AI server.
 
 ## 1. Multi-user untuk publik (tanpa E2E)
@@ -61,18 +60,9 @@ Melindungi dari **cadangan database / disk yang bocor**, bukan dari server yang 
   polos (catat). Keputusan pemilik.
 - Label di UI & halaman privasi: "terenkripsi di server", **bukan** "end-to-end".
 
-## 3. E2E untuk Kiriman
+## 3. ~~E2E untuk Kiriman~~ (batal)
 
-Kiriman (`clips`) tidak dibaca AI, kecuali MCP `send_to_devices` (MCP menulis kiriman).
-
-- Kunci akun (AK) + kunci perangkat P-256, AES-256-GCM, kode pemulihan: **sama persis** dengan rencana PasteLAN
-  (`_techdebt/multi-user.md` §3 di repo PasteLAN). Semua bawaan platform: CryptoKit (Mac), `javax.crypto` + Keystore
-  (Android), WebCrypto + `CryptoKey` non-extractable di IndexedDB (web).
-- `clips.content` menjadi `{v, kid, nonce, ct}`. Notifikasi kiriman: kotak masuk berisi ciphertext, perangkat
-  mendekripsi. FCM tetap hanya nomor notifikasi (aturan lama).
-- MCP `send_to_devices`: server tidak punya AK, jadi kiriman dari MCP **tidak bisa E2E**. Pilihan: tandai sebagai
-  "dari AI, tidak terenkripsi", atau matikan tool itu untuk akun yang mengaktifkan Kiriman E2E.
-- Catatan jujur yang sama dengan PasteLAN: E2E di PWA lebih lemah dari aplikasi native, karena JS dikirim oleh server.
+Kiriman antarperangkat dihapus di 0.23.0 — fitur itu milik proyek lain (PasteLAN), jadi tahap ini tidak ada lagi.
 
 ## 4. Mode privat (E2E penuh, opsional per akun)
 
@@ -103,7 +93,7 @@ Ini perubahan terbesar. Kerjakan hanya kalau tahap 1–3 sudah stabil dan memang
    halaman privasi. Setelah ini **boleh rilis publik** dengan label jujur "data tersimpan di server, AI diproses oleh
    provider pihak ketiga".
 2. **Tahap 2** (`b`): enkripsi di disk.
-3. **Tahap 3** (`b`): Kiriman E2E (bersama PasteLAN, format kunci sama).
+3. ~~**Tahap 3**: Kiriman E2E~~ — batal, Kiriman sudah dihapus (0.23.0).
 4. **Tahap 4** (kemungkinan `a`, karena format data berubah): mode privat.
 
 Tracker kerja dibuat di `_todo/multi-user/00-tracker.md` saat mulai dikerjakan, dan ringkasannya masuk
@@ -115,6 +105,5 @@ Tracker kerja dibuat di `_todo/multi-user/00-tracker.md` saat mulai dikerjakan, 
 - Provider AI mana yang boleh untuk publik (kebijakan retensi / pelatihan data tiap provider).
 - Username saja (seperti sekarang) atau email + verifikasi (butuh SMTP).
 - FTS5 tetap polos atau diganti saat enkripsi di disk.
-- MCP `send_to_devices` untuk akun dengan Kiriman E2E: tandai tidak terenkripsi, atau matikan.
-- Apakah mode privat memang dibutuhkan, atau cukup tahap 1–3 dengan label yang jujur.
+- Apakah mode privat memang dibutuhkan, atau cukup tahap 1–2 dengan label yang jujur.
 - Satu server publik milik pemilik, atau tetap "pasang sendiri" + server publik sebagai pilihan.

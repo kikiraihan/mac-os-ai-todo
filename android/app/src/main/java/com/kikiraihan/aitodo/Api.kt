@@ -99,13 +99,9 @@ class Api(val base: String, private val token: String?) {
     suspend fun changes(since: Long, wait: Boolean) =
         get("/changes?since=$since" + if (wait) "&wait=1" else "", timeoutMs = 45_000).long("rev")
 
-    // --- kotak masuk & kiriman -------------------------------------------------------
+    // --- kotak masuk -----------------------------------------------------------------
 
     suspend fun inbox(after: Long?) = Parse.inbox(get(if (after == null) "/notifications" else "/notifications?after=$after"))
-    suspend fun clips() = get("/clips").optJSONArray("clips").mapObjects(Parse::clip)
-    suspend fun clip(id: Long) = Parse.clip(get("/clips/$id").getJSONObject("clip"))
-    suspend fun sendClip(content: String) = post("/clips", JSONObject().put("content", content)).optInt("sent")
-    suspend fun deleteClip(id: Long) = delete("/clips/$id")
 
     // --- todo -----------------------------------------------------------------------
 

@@ -24,10 +24,7 @@ class ActionReceiver : BroadcastReceiver() {
                 val api = Prefs(app).api()
                 when (what) {
                     "COPY" -> {
-                        var text = intent.getStringExtra("text").orEmpty()
-                        val clipId = intent.getLongExtra("clipId", 0)
-                        // Teks panjang / isi disembunyikan: ambil langsung dari server.
-                        if (text.isEmpty() && clipId > 0) text = api.clip(clipId).content
+                        val text = intent.getStringExtra("text").orEmpty()
                         if (text.isNotEmpty()) main { Notifier.copy(app, text) }
                         Notifier.cancel(app, nid)
                     }

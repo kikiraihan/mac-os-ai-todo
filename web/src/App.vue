@@ -21,7 +21,6 @@ const userNav = [
   { to: '/todo', icon: 'check', label: 'Todo' },
   { to: '/pengingat', icon: 'bell', label: 'Pengingat' },
   { to: '/catatan', icon: 'doc', label: 'Catatan' },
-  { to: '/kiriman', icon: 'send', label: 'Kiriman' },
   { to: '/ingatan', icon: 'brain', label: 'Ingatan' },
   { to: '/pengaturan', icon: 'gear', label: 'Pengaturan' },
 ]
@@ -34,8 +33,8 @@ const adminNav = [
   { to: '/admin/system-log', icon: 'alert', label: 'System Log' },
   { to: '/admin/akun', icon: 'shield', label: 'Akun admin' },
 ]
-// HP: Ingatan & Kiriman dibuka dari Pengaturan (menu atas tetap 5 item).
-const mobileUserNav = userNav.filter((n) => n.to !== '/ingatan' && n.to !== '/kiriman')
+// HP: Ingatan dibuka dari Pengaturan (menu atas tetap 5 item).
+const mobileUserNav = userNav.filter((n) => n.to !== '/ingatan')
 // Di HP: log & asisten dibuka dari halaman Akun admin.
 const mobileAdminNav = adminNav.filter((n) => !['/admin/asisten', '/admin/ai-call-log', '/admin/system-log'].includes(n.to))
 const nav = computed(() => (adminMode.value ? adminNav : userNav))

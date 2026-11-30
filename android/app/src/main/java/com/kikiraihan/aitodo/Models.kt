@@ -49,8 +49,6 @@ data class Note(
     fun copyText(titleOnly: Boolean = false) = if (titleOnly || content.isBlank()) title else "$title\n\n$content"
 }
 
-data class Clip(val id: Long, val content: String, val device: String, val createdAt: String)
-
 /** Satu notifikasi dari kotak masuk server (GET /api/notifications). */
 data class InboxItem(
     val id: Long,
@@ -60,7 +58,6 @@ data class InboxItem(
     val tag: String,
     val todoId: Long,
     val reminderId: Long,
-    val clipId: Long,
     val text: String,
     val textTruncated: Boolean,
 )
@@ -118,11 +115,9 @@ object Parse {
 
     fun note(o: JSONObject) = Note(o.long("id"), o.str("title"), o.str("content"), o.str("list"), o.optBoolean("pinned"), o.str("updatedAt"))
 
-    fun clip(o: JSONObject) = Clip(o.long("id"), o.str("content"), o.str("device"), o.str("createdAt"))
-
     fun inboxItem(o: JSONObject) = InboxItem(
         id = o.long("id"), kind = o.str("kind"), title = o.str("title"), body = o.str("body"), tag = o.str("tag"),
-        todoId = o.long("todoId"), reminderId = o.long("reminderId"), clipId = o.long("clipId"),
+        todoId = o.long("todoId"), reminderId = o.long("reminderId"),
         text = o.str("text"), textTruncated = o.optBoolean("textTruncated"),
     )
 

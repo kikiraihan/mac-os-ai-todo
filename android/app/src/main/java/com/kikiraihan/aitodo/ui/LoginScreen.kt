@@ -63,7 +63,7 @@ fun LoginScreen(model: MainModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("AI Todo", style = MaterialTheme.typography.displaySmall)
-        Text("Masuk ke server AI Todo kamu. Notifikasi pengingat & kiriman langsung muncul di HP ini, lengkap dengan tombol Salin.",
+        Text("Masuk ke server AI Todo kamu. Notifikasi pengingat & todo langsung muncul di HP ini, lengkap dengan tombol Salin.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("Alamat server") },
             placeholder = { Text("todo.contoh.id") }, singleLine = true,

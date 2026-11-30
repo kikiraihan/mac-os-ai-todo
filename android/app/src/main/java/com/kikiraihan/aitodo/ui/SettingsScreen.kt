@@ -82,7 +82,7 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
 
             Text("Notifikasi", style = MaterialTheme.typography.titleMedium)
             if (!notifOk) {
-                Text("Notifikasi belum diizinkan — pengingat & kiriman tidak akan muncul.", color = MaterialTheme.colorScheme.error)
+                Text("Notifikasi belum diizinkan — pengingat & tenggat tidak akan muncul.", color = MaterialTheme.colorScheme.error)
                 Button(onClick = { if (Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Izinkan notifikasi") }
             } else {
                 Text(

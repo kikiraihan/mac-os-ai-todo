@@ -8,16 +8,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ParseTest {
-    @Test fun inboxClip() {
-        val box = Parse.inbox(JSONObject("""{"last":12,"items":[{"id":12,"kind":"clip","title":"Kiriman dari MacBook","body":"ssh",
-            "url":"/kiriman","tag":"clip-3","clipId":3,"text":"ssh root@x\n","createdAt":"2026-11-27T10:00:00Z"}],"rev":5}"""))
+    @Test fun inboxDue() {
+        val box = Parse.inbox(JSONObject("""{"last":12,"items":[{"id":12,"kind":"due","title":"Bayar listrik","body":"Tenggat 09.00",
+            "url":"/","tag":"todo-3","todoId":3,"text":"Bayar listrik\n\ntoken","createdAt":"2026-11-27T10:00:00Z"}],"rev":5}"""))
         assertEquals(12, box.last)
         val c = box.items.single()
-        assertEquals("clip", c.kind)
-        assertEquals(3, c.clipId)
-        assertEquals("ssh root@x\n", c.text)
+        assertEquals("due", c.kind)
+        assertEquals(3, c.todoId)
+        assertEquals("Bayar listrik\n\ntoken", c.text)
         assertFalse(c.textTruncated)
-        assertEquals(0, c.todoId)
+        assertEquals(0, c.reminderId)
     }
 
     @Test fun inboxTruncatedAndReminder() {

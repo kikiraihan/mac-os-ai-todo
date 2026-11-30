@@ -17,7 +17,6 @@ dan PWA seperti pengingat biasa.
 | `create_reminder`, `snooze_reminder` | tulis | pengingat sekali (`at`) atau berulang (`schedule`) |
 | `list_notes` | baca | catatan (cari, disematkan) |
 | `create_note`, `append_to_note` | tulis | simpan catatan / tambah isi |
-| `send_to_devices` | tulis | kirim teks ke HP & perangkat lain sebagai **Kiriman** (notifikasi dengan tombol Salin) |
 
 Sengaja **tidak ada**: tool hapus, akses chat asisten, Ingatan AI, pengaturan, atau data pengguna lain.
 

@@ -64,10 +64,6 @@ class UiTest {
                     Note(1, "Resep sambal", "https://contoh.id/resep\n- cabai\n- bawang", "Dapur", true, "2026-11-27T03:00:00Z"),
                     Note(2, "Wifi kantor", "SSID: Lantai3", "", false, "2026-11-26T03:00:00Z"),
                 ),
-                clips = listOf(
-                    Clip(10, "ssh deploy@10.0.0.5 -p 2222", "MacBook", "2026-11-27T07:00:00Z"),
-                    Clip(9, "Alamat: Jl. Merdeka No. 10, Gorontalo", "Claude", "2026-11-27T05:00:00Z"),
-                ),
                 chat = listOf(
                     ChatMessage(1, "user", "ingatkan bayar listrik besok jam 9", 0),
                     ChatMessage(2, "assistant", "Siap, aku buatkan pengingatnya:", 7),
@@ -90,39 +86,27 @@ class UiTest {
     @Test fun screens() {
         val m = model()
         val tab = androidx.compose.runtime.mutableStateOf<Tab?>(Tab.Todo)
-        compose.setContent { AITodoTheme { MainScreen(m, tab.value, 0) {} } }
+        compose.setContent { AITodoTheme { MainScreen(m, tab.value) {} } }
         compose.onNodeWithText("Bayar listrik").assertExists()
         compose.onNodeWithText("Kirim laporan mingguan").assertExists() // terlambat ikut tampil di "Hari ini"
         shot("1-todo")
-        for ((t, name) in listOf(Tab.Reminders to "2-pengingat", Tab.Notes to "3-catatan", Tab.Clips to "4-kiriman", Tab.Chat to "5-asisten")) {
+        for ((t, name) in listOf(Tab.Reminders to "2-pengingat", Tab.Notes to "3-catatan", Tab.Chat to "4-asisten")) {
             compose.runOnIdle { tab.value = t }
             shot(name)
         }
         compose.onNodeWithText("Ya, lakukan").assertExists()
     }
 
-    @Test fun clipFromNotification() {
-        val m = model()
-        compose.setContent { AITodoTheme { MainScreen(m, Tab.Clips, 10) {} } }
-        compose.onNodeWithText("Dari MacBook", substring = true).assertExists()
-        shot("6-kiriman-dari-notifikasi")
-    }
-
     @Test fun notificationActionsAndCopy() {
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        val item = InboxItem(42, "clip", "Kiriman dari MacBook", "ssh deploy@10.0.0.5", "clip-10", 0, 0, 10, "ssh deploy@10.0.0.5 -p 2222", false)
-        Notifier.show(app, item)
+        val due = InboxItem(43, "due", "Bayar listrik", "Tenggat 10 menit lagi", "todo-1", 1, 0, "Bayar listrik\n\ntoken", false)
+        Notifier.show(app, due)
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
         val n = nm.allNotifications.single()
-        assertEquals(Notifier.CH_CLIP, n.channelId)
-        assertEquals(listOf("Salin"), n.actions.map { it.title.toString() })
+        assertEquals(Notifier.CH_DUE, n.channelId)
+        assertEquals(listOf("Salin", "Selesai"), n.actions.map { it.title.toString() })
 
-        val due = InboxItem(43, "due", "Bayar listrik", "Tenggat 10 menit lagi", "todo-1", 1, 0, 0, "Bayar listrik\n\ntoken", false)
-        Notifier.show(app, due)
-        val n2 = nm.allNotifications.first { it.channelId == Notifier.CH_DUE }
-        assertEquals(listOf("Salin", "Selesai"), n2.actions.map { it.title.toString() })
-
-        val rem = InboxItem(44, "reminder", "Minum air", "", "reminder-2", 0, 2, 0, "Minum air", false)
+        val rem = InboxItem(44, "reminder", "Minum air", "", "reminder-2", 0, 2, "Minum air", false)
         Notifier.show(app, rem)
         assertEquals(listOf("Salin", "Tunda 10 mnt"), nm.allNotifications.first { it.channelId == Notifier.CH_REMINDER }.actions.map { it.title.toString() })
 
@@ -135,6 +119,6 @@ class UiTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         val clip = app.getSystemService(ClipboardManager::class.java).primaryClip
         assertNotNull(clip)
-        assertEquals("ssh deploy@10.0.0.5 -p 2222", clip!!.getItemAt(0).text.toString())
+        assertEquals("Bayar listrik\n\ntoken", clip!!.getItemAt(0).text.toString())
     }
 }

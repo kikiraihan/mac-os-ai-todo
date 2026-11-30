@@ -11,7 +11,6 @@ import com.kikiraihan.aitodo.Api
 import com.kikiraihan.aitodo.ApiException
 import com.kikiraihan.aitodo.Batch
 import com.kikiraihan.aitodo.ChatMessage
-import com.kikiraihan.aitodo.Clip
 import com.kikiraihan.aitodo.InboxSync
 import com.kikiraihan.aitodo.Me
 import com.kikiraihan.aitodo.Note
@@ -43,8 +42,6 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     var reminders by mutableStateOf<List<Reminder>>(emptyList())
         private set
     var notes by mutableStateOf<List<Note>>(emptyList())
-        private set
-    var clips by mutableStateOf<List<Clip>>(emptyList())
         private set
     var chat by mutableStateOf<List<ChatMessage>>(emptyList())
         private set
@@ -154,7 +151,6 @@ class MainModel(app: Application) : AndroidViewModel(app) {
                 todos = a.todos("all")
                 reminders = a.reminders()
                 notes = a.notes()
-                clips = a.clips()
                 loaded = true
                 online = true
             } catch (e: Exception) {
@@ -195,12 +191,6 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     fun batchAction(id: Long, action: String) = act(reload = true) { a -> batches[id] = a.batchAction(id, action) }
 
-    fun sendClip(text: String, done: () -> Unit = {}) = act { a ->
-        val n = a.sendClip(text)
-        say(if (n > 0) "Terkirim ke $n perangkat" else "Tersimpan — belum ada perangkat lain dengan notifikasi aktif")
-        done()
-    }
-
     fun saveTodo(id: Long?, fields: JSONObject) = act(if (id == null) "Todo ditambahkan" else "Todo disimpan") { a ->
         if (id == null) a.createTodo(fields) else a.updateTodo(id, fields)
     }
@@ -217,19 +207,18 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         prefs.clearSession()
         loggedIn = false
         me = null
-        todos = emptyList(); reminders = emptyList(); notes = emptyList(); clips = emptyList(); chat = emptyList()
+        todos = emptyList(); reminders = emptyList(); notes = emptyList(); chat = emptyList()
         batches.clear()
         loaded = false
         rev = 0
     }
 
     /** Data contoh untuk tes tampilan (Robolectric) — tidak dipakai aplikasi. */
-    internal fun demo(me: Me, todos: List<Todo>, reminders: List<Reminder>, notes: List<Note>, clips: List<Clip>, chat: List<ChatMessage>, batches: List<Batch>) {
+    internal fun demo(me: Me, todos: List<Todo>, reminders: List<Reminder>, notes: List<Note>, chat: List<ChatMessage>, batches: List<Batch>) {
         this.me = me
         this.todos = todos
         this.reminders = reminders
         this.notes = notes
-        this.clips = clips
         this.chat = chat
         batches.forEach { this.batches[it.id] = it }
         loggedIn = true

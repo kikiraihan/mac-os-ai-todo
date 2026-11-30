@@ -22,7 +22,7 @@ import com.kikiraihan.aitodo.ui.AITodoTheme
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** Bagikan → AI Todo: teks dari aplikasi lain jadi Kiriman (ke perangkat lain), Todo, atau Catatan. */
+/** Bagikan → AI Todo: teks dari aplikasi lain jadi Todo atau Catatan. */
 class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,7 +44,6 @@ class ShareActivity : ComponentActivity() {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(text, maxLines = 4, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             listOf(
-                                "Kirim ke perangkat lain" to "clip",
                                 "Jadikan todo hari ini" to "todo",
                                 "Simpan sebagai catatan" to "note",
                             ).forEach { (label, what) ->
@@ -64,7 +63,6 @@ class ShareActivity : ComponentActivity() {
         lifecycleScope.launch {
             val msg = try {
                 when (what) {
-                    "clip" -> api.sendClip(text).let { if (it > 0) "Terkirim ke $it perangkat" else "Tersimpan di Kiriman" }
                     "todo" -> {
                         val title = subject.ifBlank { text.lineSequence().first() }.take(200)
                         val notes = if (title == text) "" else text
