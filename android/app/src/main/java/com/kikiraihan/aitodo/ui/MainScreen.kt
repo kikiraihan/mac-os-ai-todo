@@ -1,6 +1,29 @@
 package com.kikiraihan.aitodo.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,8 +97,25 @@ enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: Image
 }
 
 /**
+ * Gaya menu tab, dipilih di Pengaturan → Tampilan. Bawaan: hamburger (drawer dari kiri, seperti aplikasi Claude di Android).
+ * Atas = segmented control ikon (gaya popover Mac), Bawah = NavigationBar Material.
+ */
+enum class NavStyle(val key: String, val label: String) {
+    Drawer("drawer", "Hamburger"),
+    Top("top", "Atas"),
+    Bottom("bottom", "Bawah"),
+    ;
+
+    companion object {
+        fun of(key: String) = entries.firstOrNull { it.key == key } ?: Drawer
+    }
+}
+
+/**
  * Menu 4 tab di atas berupa segmented control ikon saja (mirip popover Mac & web HP), lalu judul besar
  * (nama tab); tombol utama = ikon bulat (＋). Tab Asisten: tombol hapus riwayat chat di header.
+ * Gaya menu bisa diganti (`NavStyle`): hamburger (bawaan) = bar ringkas ≡ + judul di tengah, menu & ⚙ di drawer;
+ * bawah = judul besar + ⚙ di header, tab di NavigationBar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,49 +143,96 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
     if (settings) return SettingsScreen(model) { settings = false }
 
     val current = Tab.entries[tab]
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = {
-            // Baris atas seperti header popover Mac: menu tab (ikon) + ⚙ bulat (gaya Muse). Judul besar di bawahnya.
-            Surface(color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TabSegments(current, Modifier.weight(1f)) { tab = it.ordinal }
-                        RoundIconButton(Icons.Outlined.Settings, "Pengaturan") { settings = true }
-                    }
-                    LargeTopAppBar(
-                        title = { Text(current.label) },
-                        actions = {
-                            if (!model.online) Icon(Icons.Outlined.CloudOff, "Offline", Modifier.padding(horizontal = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (current == Tab.Chat && model.chat.isNotEmpty()) {
-                                RoundIconButton(Icons.Outlined.DeleteSweep, "Hapus riwayat chat") { clearingChat = true }
-                            }
+    val style = model.navStyle
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+
+    // Ikon status & aksi tab di header, sama untuk semua gaya menu.
+    val headerActions: @Composable () -> Unit = {
+        if (!model.online) Icon(Icons.Outlined.CloudOff, "Offline", Modifier.padding(horizontal = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (current == Tab.Chat && model.chat.isNotEmpty()) {
+            if (style == NavStyle.Drawer) {
+                IconButton(onClick = { clearingChat = true }) { Icon(Icons.Outlined.DeleteSweep, "Hapus riwayat chat") }
+            } else {
+                RoundIconButton(Icons.Outlined.DeleteSweep, "Hapus riwayat chat") { clearingChat = true }
+            }
+        }
+    }
+
+    val content: @Composable () -> Unit = {
+        val scroll = if (style == NavStyle.Drawer) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+        Scaffold(
+            modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+            topBar = {
+                when (style) {
+                    // Gaya Claude: ≡ di kiri, nama tab di tengah, aksi tab di kanan. Satu baris, tanpa judul besar.
+                    NavStyle.Drawer -> CenterAlignedTopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Outlined.Menu, "Buka menu") }
                         },
-                        colors = TopAppBarDefaults.largeTopAppBarColors(
+                        title = { Text(current.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) },
+                        actions = { headerActions() },
+                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                             containerColor = MaterialTheme.colorScheme.background,
                             scrolledContainerColor = MaterialTheme.colorScheme.background,
                         ),
-                        windowInsets = WindowInsets(0),
                         scrollBehavior = scroll,
                     )
+                    // Baris atas seperti header popover Mac: menu tab (ikon) + ⚙ bulat (gaya Muse). Judul besar di bawahnya.
+                    NavStyle.Top -> Surface(color = MaterialTheme.colorScheme.background) {
+                        Column(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TabSegments(current, Modifier.weight(1f)) { tab = it.ordinal }
+                                RoundIconButton(Icons.Outlined.Settings, "Pengaturan") { settings = true }
+                            }
+                            LargeTitle(current, scroll, WindowInsets(0)) { headerActions() }
+                        }
+                    }
+                    // Menu di bawah: judul besar + ⚙ bulat di header.
+                    NavStyle.Bottom -> LargeTitle(current, scroll, TopAppBarDefaults.windowInsets) {
+                        headerActions()
+                        RoundIconButton(Icons.Outlined.Settings, "Pengaturan") { settings = true }
+                    }
                 }
+            },
+            bottomBar = {
+                if (style == NavStyle.Bottom) TabBar(current) { tab = it.ordinal }
+            },
+            floatingActionButton = {
+                if (current == Tab.Todo || current == Tab.Reminders || current == Tab.Notes) {
+                    FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Outlined.Add, "Tambah") }
+                }
+            },
+            snackbarHost = { SnackbarHost(snack) },
+        ) { pad ->
+            val m = Modifier.padding(pad)
+            when (current) {
+                Tab.Chat -> ChatScreen(model, m)
+                Tab.Todo -> TodoScreen(model, m, adding) { adding = false }
+                Tab.Reminders -> RemindersScreen(model, m, adding) { adding = false }
+                Tab.Notes -> NotesScreen(model, m, adding) { adding = false }
             }
-        },
-        floatingActionButton = {
-            if (current == Tab.Todo || current == Tab.Reminders || current == Tab.Notes) {
-                FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Outlined.Add, "Tambah") }
-            }
-        },
-        snackbarHost = { SnackbarHost(snack) },
-    ) { pad ->
-        val m = Modifier.padding(pad)
-        when (current) {
-            Tab.Chat -> ChatScreen(model, m)
-            Tab.Todo -> TodoScreen(model, m, adding) { adding = false }
-            Tab.Reminders -> RemindersScreen(model, m, adding) { adding = false }
-            Tab.Notes -> NotesScreen(model, m, adding) { adding = false }
         }
+    }
+
+    if (style == NavStyle.Drawer) {
+        // Geser untuk membuka dimatikan supaya tidak bentrok dengan gestur geser baris (kanan = aksi utama);
+        // saat terbuka, geser ke kiri / ketuk luar / tombol kembali menutup.
+        ModalNavigationDrawer(
+            drawerState = drawer,
+            gesturesEnabled = drawer.isOpen,
+            drawerContent = {
+                AppDrawer(
+                    model, drawer, current,
+                    onSelect = { t -> tab = t.ordinal; scope.launch { drawer.close() } },
+                    onSettings = { scope.launch { drawer.snapTo(DrawerValue.Closed) }; settings = true },
+                )
+            },
+            content = content,
+        )
+    } else {
+        content()
     }
     if (clearingChat) {
         // Sama dengan Mac: semua pesan dihapus; kartu aksi yang menunggu ikut batal, yang sudah jalan tidak bisa di-undo lagi.
@@ -204,6 +291,126 @@ private fun TabSegments(current: Tab, modifier: Modifier, onSelect: (Tab) -> Uni
                     )
                 }
             }
+        }
+    }
+}
+
+/** Judul besar (nama tab) yang mengecil saat digulir; dipakai gaya menu Atas & Bawah. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LargeTitle(
+    current: Tab,
+    scroll: androidx.compose.material3.TopAppBarScrollBehavior,
+    insets: WindowInsets,
+    actions: @Composable () -> Unit,
+) {
+    LargeTopAppBar(
+        title = { Text(current.label) },
+        actions = { actions() },
+        colors = TopAppBarDefaults.largeTopAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.background,
+        ),
+        windowInsets = insets,
+        scrollBehavior = scroll,
+    )
+}
+
+/**
+ * Drawer gaya aplikasi Claude di Android: nama aplikasi di atas, daftar menu berbentuk pil (terpilih = latar aksen lembut,
+ * ikon terisi), profil + ⚙ di bagian paling bawah. Latar sama dengan latar aplikasi, sudut kanan membulat.
+ */
+@Composable
+private fun AppDrawer(model: MainModel, state: DrawerState, current: Tab, onSelect: (Tab) -> Unit, onSettings: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    ModalDrawerSheet(
+        drawerState = state,
+        modifier = Modifier.width(304.dp),
+        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+        drawerContainerColor = colors.background,
+    ) {
+        Column(Modifier.fillMaxHeight()) {
+            Text(
+                "AI Todo",
+                Modifier.padding(start = 28.dp, end = 16.dp, top = 20.dp, bottom = 20.dp),
+                style = MaterialTheme.typography.headlineSmall,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Column(Modifier.padding(horizontal = 12.dp).selectableGroup()) {
+                Tab.entries.forEach { t ->
+                    val selected = t == current
+                    NavigationDrawerItem(
+                        label = { Text(t.label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        icon = { Icon(if (selected) t.selectedIcon else t.icon, null) },
+                        selected = selected,
+                        onClick = { onSelect(t) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = colors.primaryContainer,
+                            selectedIconColor = colors.primary,
+                            selectedTextColor = colors.onPrimaryContainer,
+                            unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            unselectedIconColor = colors.onSurfaceVariant,
+                            unselectedTextColor = colors.onSurface,
+                        ),
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant.copy(alpha = 0.5f))
+            // Profil seperti kaki drawer Claude: avatar inisial + nama + server; ketuk (atau ⚙) = Pengaturan.
+            val name = model.me?.user?.name?.takeIf { it.isNotBlank() } ?: model.prefs.username
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClickLabel = "Buka pengaturan", onClick = onSettings)
+                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(colors.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        name.trim().firstOrNull()?.uppercase() ?: "?",
+                        color = colors.onPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(name.ifBlank { "Akun" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(model.prefs.server.removePrefix("https://"), style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Outlined.Settings, "Pengaturan", Modifier.padding(end = 8.dp), tint = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Menu di bawah (gaya menu "Bawah"): NavigationBar Material dengan ikon + label, terpilih = aksen. */
+@Composable
+private fun TabBar(current: Tab, onSelect: (Tab) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    NavigationBar(containerColor = colors.surfaceContainerLowest) {
+        Tab.entries.forEach { t ->
+            val selected = t == current
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onSelect(t) },
+                icon = { Icon(if (selected) t.selectedIcon else t.icon, null) },
+                label = { Text(t.label) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = colors.primary,
+                    selectedTextColor = colors.onSurface,
+                    indicatorColor = colors.primaryContainer,
+                    unselectedIconColor = colors.onSurfaceVariant,
+                    unselectedTextColor = colors.onSurfaceVariant,
+                ),
+            )
         }
     }
 }

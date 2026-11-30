@@ -88,9 +88,11 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
 - **Android** (`android/`): Material 3 bawaan + aksen teal yang sama (`ui/Common.kt`), mode gelap. Gaya mengikuti aplikasi
   **Muse** (pilihan pemilik): latar abu sangat muda, daftar & pengaturan di **kartu putih membulat berkelompok**
   (`sectioned` / `groupedCell` / `GroupCard`, warna kartu = `surfaceContainerLowest`), tombol header bulat putih
-  (`RoundIconButton`), kolom cari & kotak pesan berbentuk pil. Baris atas seperti header popover Mac: menu tab
-  segmented control pil **ikon saja** (`TabSegments` di `MainScreen.kt`: Asisten | Todo | Pengingat | Catatan; bawaan Todo;
-  nama tab = label aksesibilitas + judul besar di bawahnya) + ⚙ bulat. Tombol utama ＋ bulat. Chat: pesan pengguna =
+  (`RoundIconButton`), kolom cari & kotak pesan berbentuk pil. Menu tab (Asisten | Todo | Pengingat | Catatan; tab bawaan Todo)
+  punya 3 gaya (`NavStyle`, Pengaturan → Tampilan → Menu, disimpan `Prefs.navStyle`): **Hamburger (bawaan, pilihan pemilik —
+  mirip aplikasi Claude di Android)** = bar ringkas ≡ + nama tab di tengah, laci `AppDrawer` (nama aplikasi, menu pil, profil + ⚙
+  di bawah; geser-buka dimatikan supaya tidak bentrok dengan geser baris); **Atas** = segmented control pil ikon saja
+  (`TabSegments`) + ⚙ bulat, judul besar di bawahnya; **Bawah** = `NavigationBar` + judul besar & ⚙ di header. Tombol utama ＋ bulat. Chat: pesan pengguna =
   gelembung pil di kanan dan **langsung tampil** saat dikirim, jawaban asisten = teks langsung tanpa gelembung (keputusan
   pemilik), tiga titik "mengetik" selama menunggu. Aksi baris =
   geser (kanan = aksi utama, kiri = hapus dikonfirmasi) yang **baru jalan kalau digeser lewat 55%** (`SWIPE_COMMIT`;
