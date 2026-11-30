@@ -203,7 +203,6 @@ onMounted(() => {
     </div>
 
     <nav class="card more-menu" aria-label="Menu lain">
-      <RouterLink to="/kiriman" class="more-link"><Icon name="send" :size="18" /> Kiriman</RouterLink>
       <RouterLink to="/ingatan" class="more-link"><Icon name="brain" :size="18" /> Ingatan AI</RouterLink>
       <!-- Mode admin = akun terpisah; tautan hanya tampil kalau sudah masuk sebagai admin di browser ini. -->
       <RouterLink v-if="state.admin" to="/admin" class="more-link"><Icon name="swap" :size="18" /> Ke mode admin</RouterLink>

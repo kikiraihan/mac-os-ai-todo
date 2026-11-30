@@ -20,7 +20,6 @@ import (
 
 	"aitodo/server/internal/ai"
 	"aitodo/server/internal/applog"
-	"aitodo/server/internal/core"
 	"aitodo/server/internal/db"
 	"aitodo/server/internal/fcm"
 	"aitodo/server/internal/httpapi"
@@ -363,9 +362,6 @@ func housekeeping(ctx context.Context, d *db.DB, aiCallRetentionDays int) {
 		}
 		if err := d.PruneChat(500); err != nil {
 			log.Printf("housekeeping: chat: %v", err)
-		}
-		if err := d.PruneClips(db.Stamp(time.Now().Add(-core.ClipRetention))); err != nil {
-			log.Printf("housekeeping: kiriman: %v", err)
 		}
 		if err := d.PruneNotifications(db.Stamp(time.Now().Add(-48 * time.Hour))); err != nil {
 			log.Printf("housekeeping: kotak masuk notifikasi: %v", err)

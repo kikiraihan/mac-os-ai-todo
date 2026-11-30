@@ -2,7 +2,7 @@
 //
 // Pesan yang dikirim hanya berisi nomor notifikasi ("nid"): judul, isi, dan teks
 // untuk tombol Salin diambil aplikasi langsung dari server AI Todo
-// (GET /api/notifications), jadi isi todo/kiriman pengguna tidak pernah lewat Google.
+// (GET /api/notifications), jadi isi todo/pengingat pengguna tidak pernah lewat Google.
 //
 // Kredensial (service account) hanya dari environment (FCM_CREDENTIALS), tidak
 // pernah disimpan di database, dikirim ke klien, atau dicatat di log. Host yang

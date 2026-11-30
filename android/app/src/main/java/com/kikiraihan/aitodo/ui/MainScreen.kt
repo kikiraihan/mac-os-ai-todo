@@ -13,11 +13,27 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
@@ -34,7 +50,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,40 +61,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
-enum class Tab(val label: String, val icon: ImageVector) {
-    Chat("Asisten", Icons.AutoMirrored.Outlined.Chat),
-    Todo("Todo", Icons.Outlined.CheckCircle),
-    Reminders("Pengingat", Icons.Outlined.Notifications),
-    Notes("Catatan", Icons.Outlined.Description),
-    Clips("Kiriman", Icons.Outlined.ContentPaste),
+/** icon = tidak terpilih (garis), selectedIcon = terpilih (terisi, aksen). */
+enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
+    Chat("Asisten", Icons.AutoMirrored.Outlined.Chat, Icons.AutoMirrored.Filled.Chat),
+    Todo("Todo", Icons.Outlined.CheckCircle, Icons.Filled.CheckCircle),
+    Reminders("Pengingat", Icons.Outlined.Notifications, Icons.Filled.Notifications),
+    Notes("Catatan", Icons.Outlined.Description, Icons.Filled.Description),
 }
 
 /**
- * Menu 5 tab di atas berupa segmented control (mirip popover Mac & web HP), lalu judul besar;
- * tombol utama = ikon bulat (＋).
+ * Menu 4 tab di atas berupa segmented control ikon saja (mirip popover Mac & web HP), lalu judul besar
+ * (nama tab); tombol utama = ikon bulat (＋). Tab Asisten: tombol hapus riwayat chat di header.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(model: MainModel, openTab: Tab?, openClip: Long, onOpened: () -> Unit) {
+fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
     var tab by remember { mutableIntStateOf(model.prefs.lastTab.coerceIn(0, Tab.entries.size - 1)) }
     var settings by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    var focusClip by remember { mutableStateOf(0L) }
+    var clearingChat by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
 
-    LaunchedEffect(openTab, openClip) {
+    LaunchedEffect(openTab) {
         if (openTab != null) {
             tab = openTab.ordinal
-            focusClip = openClip
             onOpened()
         }
     }
@@ -106,6 +116,9 @@ fun MainScreen(model: MainModel, openTab: Tab?, openClip: Long, onOpened: () -> 
                         title = { Text(current.label) },
                         actions = {
                             if (!model.online) Icon(Icons.Outlined.CloudOff, "Offline")
+                            if (current == Tab.Chat && model.chat.isNotEmpty()) {
+                                IconButton(onClick = { clearingChat = true }) { Icon(Icons.Outlined.DeleteSweep, "Hapus riwayat chat") }
+                            }
                             IconButton(onClick = { settings = true }) { Icon(Icons.Outlined.Settings, "Pengaturan") }
                         },
                         windowInsets = WindowInsets(0),
@@ -127,49 +140,66 @@ fun MainScreen(model: MainModel, openTab: Tab?, openClip: Long, onOpened: () -> 
             Tab.Todo -> TodoScreen(model, m, adding) { adding = false }
             Tab.Reminders -> RemindersScreen(model, m, adding) { adding = false }
             Tab.Notes -> NotesScreen(model, m, adding) { adding = false }
-            Tab.Clips -> ClipsScreen(model, m, focusClip) { focusClip = 0 }
         }
+    }
+    if (clearingChat) {
+        // Sama dengan Mac: semua pesan dihapus; kartu aksi yang menunggu ikut batal, yang sudah jalan tidak bisa di-undo lagi.
+        AlertDialog(
+            onDismissRequest = { clearingChat = false },
+            title = { Text("Hapus riwayat chat?") },
+            text = { Text("Semua pesan dengan asisten dihapus. Kartu aksi yang belum dikonfirmasi ikut batal, dan aksi yang sudah jalan tidak bisa di-undo lagi.") },
+            confirmButton = { TextButton(onClick = { clearingChat = false; model.clearChat() }) { Text("Hapus", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { clearingChat = false }) { Text("Batal") } },
+        )
     }
 }
 
 /**
- * Segmented control gaya Apple: jalur abu-abu membulat, segmen terpilih = "tombol" terang dengan bayangan tipis.
- * Tinggi 40dp (area ketuk ≥40), label satu baris.
+ * Segmented control gaya Apple, ikon saja: jalur abu-abu membulat, "tombol" terang dengan bayangan tipis
+ * yang bergeser ke tab terpilih (satu-satunya animasi, menjawab ketukan). Ikon terpilih terisi & beraksen,
+ * lainnya garis abu. Nama tab = label aksesibilitas (dan judul besar di bawahnya). Tinggi 44dp (area ketuk ≥40).
  */
 @Composable
 private fun TabSegments(current: Tab, onSelect: (Tab) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(
+    val n = Tab.entries.size
+    val pos by animateFloatAsState(current.ordinal.toFloat(), spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "segmen")
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .height(40.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(colors.surfaceVariant)
-            .padding(2.dp)
-            .selectableGroup(),
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surfaceContainerHighest)
+            .padding(3.dp),
     ) {
-        Tab.entries.forEach { t ->
-            val selected = t == current
-            val thumb by animateColorAsState(if (selected) colors.surface else Color.Transparent, label = "segmen")
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .shadow(if (selected) 1.dp else 0.dp, RoundedCornerShape(8.dp))
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(thumb)
-                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(t) }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    t.label,
-                    fontSize = 13.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        val seg = maxWidth / n
+        Box(
+            Modifier
+                .offset(x = seg * pos)
+                .width(seg)
+                .fillMaxHeight()
+                .shadow(1.dp, RoundedCornerShape(9.dp))
+                .clip(RoundedCornerShape(9.dp))
+                .background(colors.surface),
+        )
+        Row(Modifier.fillMaxSize().selectableGroup()) {
+            Tab.entries.forEach { t ->
+                val selected = t == current
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(9.dp))
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(t) })
+                        .semantics { contentDescription = t.label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (selected) t.selectedIcon else t.icon, null, Modifier.size(22.dp),
+                        tint = if (selected) colors.primary else colors.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

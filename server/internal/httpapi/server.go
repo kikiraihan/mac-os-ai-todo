@@ -57,7 +57,7 @@ type Server struct {
 	SystemLog *applog.Ring
 	// Release: rilis aplikasi Mac dari GitHub (release.go). nil = fitur mati.
 	Release *release.Service
-	// FCM: pengenal Firebase untuk aplikasi Android (clips.go). nil = Android memakai long-poll.
+	// FCM: pengenal Firebase untuk aplikasi Android (inbox.go). nil = Android memakai long-poll.
 	FCM *fcm.Client
 
 	loginLimit *limiter
@@ -157,7 +157,7 @@ func (s *Server) routes() {
 
 	s.memoryRoutes()
 	s.releaseRoutes()
-	s.clipRoutes()
+	s.inboxRoutes()
 	s.mcpRoutes()
 	s.oauthRoutes()
 

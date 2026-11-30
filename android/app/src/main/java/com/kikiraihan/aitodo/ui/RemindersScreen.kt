@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsPaused
@@ -22,7 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
@@ -51,27 +49,35 @@ import java.time.LocalDateTime
 @Composable
 fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: () -> Unit) {
     var showDone by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Reminder?>(null) }
     var deleting by remember { mutableStateOf<Reminder?>(null) }
-    val shown = model.reminders.filter { it.active != showDone }.sortedBy { it.nextFireAt.ifBlank { "9" } }
     val todoTitle = model.todos.associate { it.id to it.title }
+    val todoList = model.todos.associate { it.id to it.list }
+    val shown = model.reminders.filter { it.active != showDone }
+        .filter { r -> TextSearch.matches(listOf(r.title, r.message, r.scheduleText, r.todoId?.let(todoTitle::get).orEmpty()), query) }
+        .sortedBy { it.nextFireAt.ifBlank { "9" } }
+    // Hari = bunyi berikutnya (zona pengguna); kategori = kategori todo terkait.
+    val groups = sections(shown, model.reminderGroup, model.zone,
+        day = { r -> r.nextFireAt.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it).atZone(model.zone).toLocalDate().toString() }.getOrNull() }.orEmpty() },
+        category = { r -> r.todoId?.let(todoList::get).orEmpty() }, noDay = "Tanpa jadwal")
 
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             SegmentedButton(!showDone, { showDone = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Aktif") }
             SegmentedButton(showDone, { showDone = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Selesai & jeda") }
         }
+        SearchField(query, { query = it }, "Cari pengingat")
         if (!model.loaded) return@Column Empty("Memuat…")
-        if (shown.isEmpty()) return@Column Empty(if (showDone) "Tidak ada." else "Belum ada pengingat. Ketuk ＋, minta asisten, atau AI lain lewat MCP.")
+        if (shown.isEmpty()) return@Column Empty(if (query.isNotBlank()) "Tidak ada pengingat yang cocok dengan “${query.trim()}”." else if (showDone) "Tidak ada." else "Belum ada pengingat. Ketuk ＋, minta asisten, atau AI lain lewat MCP.")
         LazyColumn(Modifier.fillMaxSize()) {
-            items(shown, key = { it.id }) { r ->
+            sectioned(groups, key = { it.id }) { r ->
                 SwipeRow(
                     start = if (r.active) SwipeAction("Tunda 10 mnt", Icons.Outlined.Snooze, OkGreen) {
                         model.act("Ditunda 10 menit") { it.snooze(r.id, 10) }
                     } else null,
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = r },
                 ) { ReminderRow(model, r, r.todoId?.let(todoTitle::get), { editing = r }, { deleting = r }) }
-                HorizontalDivider()
             }
         }
     }

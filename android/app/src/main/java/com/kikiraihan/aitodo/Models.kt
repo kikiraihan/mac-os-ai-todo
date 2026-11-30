@@ -9,7 +9,21 @@ data class User(val id: Long, val username: String, val displayName: String) {
     val name get() = displayName.ifBlank { username }
 }
 
-data class Me(val user: User, val timezone: String, val hideContent: Boolean, val sessionId: Long, val version: String)
+data class Me(
+    val user: User,
+    val timezone: String,
+    val hideContent: Boolean,
+    val sessionId: Long,
+    val version: String,
+    /** Asisten AI di server (model yang boleh dipilih pengguna); null = server lama / asisten mati. */
+    val ai: AIInfo? = null,
+    /** Model bawaan pilihan pengguna (0 = ikuti bawaan server). */
+    val defaultModelId: Long = 0,
+)
+
+data class AIModel(val id: Long, val label: String, val free: Boolean)
+
+data class AIInfo(val enabled: Boolean, val defaultModelId: Long, val defaultModelLabel: String, val models: List<AIModel>)
 
 data class Todo(
     val id: Long,
@@ -49,8 +63,6 @@ data class Note(
     fun copyText(titleOnly: Boolean = false) = if (titleOnly || content.isBlank()) title else "$title\n\n$content"
 }
 
-data class Clip(val id: Long, val content: String, val device: String, val createdAt: String)
-
 /** Satu notifikasi dari kotak masuk server (GET /api/notifications). */
 data class InboxItem(
     val id: Long,
@@ -60,7 +72,6 @@ data class InboxItem(
     val tag: String,
     val todoId: Long,
     val reminderId: Long,
-    val clipId: Long,
     val text: String,
     val textTruncated: Boolean,
 )
@@ -98,6 +109,15 @@ object Parse {
         hideContent = o.optJSONObject("prefs")?.optBoolean("hideContent") ?: false,
         sessionId = o.long("sessionId"),
         version = o.str("version"),
+        ai = o.optJSONObject("ai")?.let(::aiInfo),
+        defaultModelId = o.optJSONObject("prefs")?.long("defaultModelId") ?: 0,
+    )
+
+    fun aiInfo(o: JSONObject) = AIInfo(
+        enabled = o.optBoolean("enabled"),
+        defaultModelId = o.long("defaultModelId"),
+        defaultModelLabel = o.str("defaultModelLabel"),
+        models = o.optJSONArray("models").mapObjects { m -> AIModel(m.long("id"), m.str("label").ifBlank { m.str("modelId") }, m.optBoolean("free")) },
     )
 
     fun todo(o: JSONObject) = Todo(
@@ -118,11 +138,9 @@ object Parse {
 
     fun note(o: JSONObject) = Note(o.long("id"), o.str("title"), o.str("content"), o.str("list"), o.optBoolean("pinned"), o.str("updatedAt"))
 
-    fun clip(o: JSONObject) = Clip(o.long("id"), o.str("content"), o.str("device"), o.str("createdAt"))
-
     fun inboxItem(o: JSONObject) = InboxItem(
         id = o.long("id"), kind = o.str("kind"), title = o.str("title"), body = o.str("body"), tag = o.str("tag"),
-        todoId = o.long("todoId"), reminderId = o.long("reminderId"), clipId = o.long("clipId"),
+        todoId = o.long("todoId"), reminderId = o.long("reminderId"),
         text = o.str("text"), textTruncated = o.optBoolean("textTruncated"),
     )
 

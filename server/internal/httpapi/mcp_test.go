@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"aitodo/server/internal/push"
 )
 
 type fakeWaker struct {
@@ -36,7 +38,7 @@ func deviceLogin(t *testing.T, h http.Handler, name string) *client {
 	return c
 }
 
-func TestClipsInboxAndFCM(t *testing.T) {
+func TestInboxAndFCM(t *testing.T) {
 	s, h := newTestServer(t)
 	waker := &fakeWaker{}
 	s.Push.FCM = waker
@@ -44,6 +46,10 @@ func TestClipsInboxAndFCM(t *testing.T) {
 	mkUser(t, s, "siti")
 	web := login(t, h, "budi")
 	phone := deviceLogin(t, h, "budi")
+	budi, err := s.DB.GetUserByUsername("budi")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// Awal: hanya nomor terakhir, tanpa isi.
 	code, out := phone.do("GET", "/api/notifications", nil, true)
@@ -58,14 +64,10 @@ func TestClipsInboxAndFCM(t *testing.T) {
 	if code, out := phone.do("POST", "/api/push/fcm", map[string]string{"token": "dGVzdA:APA91bH-token-panjang"}, true); code != 200 {
 		t.Fatalf("daftar FCM: %d %v", code, out)
 	}
-	if code, _ := web.do("POST", "/api/clips", map[string]string{"content": "   "}, true); code != 400 {
-		t.Fatal("kiriman kosong harus ditolak")
+	if _, err := s.Push.Notify(budi.ID, 0, push.Notification{Kind: "reminder", Title: "Telepon ibu", Body: "15:30",
+		Tag: "r-1", ReminderID: 1, Text: "Telepon ibu"}); err != nil {
+		t.Fatal(err)
 	}
-	code, out = web.do("POST", "/api/clips", map[string]string{"content": "ssh root@10.0.0.1\n"}, true)
-	if code != 200 {
-		t.Fatalf("kirim: %d %v", code, out)
-	}
-	clipID := int64(out["clip"].(map[string]any)["id"].(float64))
 	if len(waker.nids) != 1 {
 		t.Fatalf("FCM harus dibangunkan sekali, dapat %v", waker.nids)
 	}
@@ -76,38 +78,18 @@ func TestClipsInboxAndFCM(t *testing.T) {
 		t.Fatalf("inbox HP: %d %v", code, out)
 	}
 	n := items[0].(map[string]any)
-	if n["kind"] != "clip" || n["text"] != "ssh root@10.0.0.1\n" || int64(n["clipId"].(float64)) != clipID ||
-		int64(n["id"].(float64)) != waker.nids[0] || n["title"] != "Kiriman dari Browser" {
+	if n["kind"] != "reminder" || n["text"] != "Telepon ibu" || int64(n["id"].(float64)) != waker.nids[0] {
 		t.Fatalf("isi notifikasi: %v", n)
-	}
-	// Pengirim tidak mendapat notifikasi kirimannya sendiri.
-	_, out = web.do("GET", fmt.Sprintf("/api/notifications?after=%d", last), nil, true)
-	if len(out["items"].([]any)) != 0 {
-		t.Fatalf("pengirim ikut dapat: %v", out)
 	}
 	// Isolasi pengguna.
 	siti := login(t, h, "siti")
-	if code, _ := siti.do("GET", fmt.Sprintf("/api/clips/%d", clipID), nil, true); code != 404 {
-		t.Fatalf("kiriman pengguna lain: %d", code)
-	}
 	_, out = siti.do("GET", "/api/notifications?after=0", nil, true)
 	if len(out["items"].([]any)) != 0 {
 		t.Fatal("kotak masuk pengguna lain bocor")
 	}
-	code, out = phone.do("GET", "/api/clips", nil, true)
-	if code != 200 || len(out["clips"].([]any)) != 1 {
-		t.Fatalf("daftar kiriman: %d %v", code, out)
-	}
-	if code, _ := phone.do("DELETE", fmt.Sprintf("/api/clips/%d", clipID), nil, true); code != 200 {
-		t.Fatal("hapus kiriman")
-	}
-	// Batas jumlah: hanya 50 terbaru disimpan.
-	for i := 0; i < 55; i++ {
-		web.do("POST", "/api/clips", map[string]string{"content": fmt.Sprintf("isi %d", i)}, true)
-	}
-	_, out = phone.do("GET", "/api/clips", nil, true)
-	if len(out["clips"].([]any)) != 50 {
-		t.Fatalf("pangkas kiriman: %d", len(out["clips"].([]any)))
+	// Kiriman antarperangkat sudah dihapus.
+	if code, _ := web.do("POST", "/api/clips", map[string]string{"content": "x"}, true); code == 200 {
+		t.Fatal("/api/clips harus sudah tidak ada")
 	}
 }
 
@@ -193,7 +175,7 @@ func TestMCPManualToken(t *testing.T) {
 		t.Fatalf("initialize: %v", init)
 	}
 	names := toolNames(ro.rpc("tools/list", nil))
-	if !names["list_todos"] || names["create_todo"] || names["send_to_devices"] {
+	if !names["list_todos"] || names["create_todo"] {
 		t.Fatalf("token baca tidak boleh melihat tool tulis: %v", names)
 	}
 	if _, isErr, _ := ro.call("create_todo", map[string]any{"title": "x"}); !isErr {
@@ -220,7 +202,7 @@ func TestMCPManualToken(t *testing.T) {
 		t.Fatalf("notifikasi harus 202, dapat %d", code)
 	}
 	names = toolNames(rw.rpc("tools/list", nil))
-	for _, n := range []string{"create_todo", "create_reminder", "send_to_devices", "get_context"} {
+	for _, n := range []string{"create_todo", "create_reminder", "get_context"} {
 		if !names[n] {
 			t.Fatalf("tool %s hilang", n)
 		}
@@ -260,12 +242,8 @@ func TestMCPManualToken(t *testing.T) {
 	if _, isErr, text := rw.call("create_reminder", map[string]any{"title": "Minum air", "schedule": map[string]any{"kind": "daily", "time": "08:00"}}); isErr {
 		t.Fatalf("jadwal harian: %s", text)
 	}
-	if res, isErr, text := rw.call("send_to_devices", map[string]any{"text": "halo dari Claude"}); isErr || res["clip_id"] == nil {
-		t.Fatalf("send_to_devices: %s", text)
-	}
-	_, out = web.do("GET", "/api/clips", nil, true)
-	if c := out["clips"].([]any)[0].(map[string]any); c["content"] != "halo dari Claude" || c["device"] != "Claude Desktop" {
-		t.Fatalf("kiriman dari MCP: %v", c)
+	if names["send_to_devices"] {
+		t.Fatal("tool send_to_devices sudah dihapus")
 	}
 	// Origin asing ditolak (DNS rebinding).
 	evil := &mcpClient{t: t, h: h, token: rw.token, origin: "https://jahat.example"}

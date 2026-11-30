@@ -235,20 +235,11 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 	created_at TEXT NOT NULL
 );
 
--- Kiriman: teks yang dikirim dari satu perangkat ke perangkat lain (mis. Mac → HP),
--- seperti PasteLAN. Sementara: dipangkas otomatis (core.MaxClipsPerUser, ClipRetention).
-CREATE TABLE IF NOT EXISTS clips (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-	content TEXT NOT NULL,
-	device TEXT NOT NULL DEFAULT '',
-	session_id INTEGER NOT NULL DEFAULT 0,
-	created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_clips_user ON clips(user_id, id);
+-- Kiriman antarperangkat sudah dihapus (0.23.0); tabelnya dibuang.
+DROP TABLE IF EXISTS clips;
 
 -- Kotak masuk notifikasi: salinan setiap notifikasi yang dikirim server (pengingat,
--- tenggat, kiriman, ...). Dibaca aplikasi Android lewat long-poll bila FCM tidak
+-- tenggat, ...). Dibaca aplikasi Android lewat long-poll bila FCM tidak
 -- dipasang, dan untuk menghindari notifikasi ganda. Dipangkas setelah 2 hari.
 CREATE TABLE IF NOT EXISTS notifications (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

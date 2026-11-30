@@ -10,7 +10,7 @@ export async function copyTodo(x, titleOnly = false, what = 'detail') {
   if (await copyText(todoText(x, titleOnly))) toast(titleOnly || !x.notes ? 'Judul disalin' : `Judul & ${what} disalin`)
 }
 
-// Salin teks apa adanya (mis. kiriman). Mengembalikan true kalau berhasil; gagal = toast error.
+// Salin teks apa adanya (mis. URL / token MCP). Mengembalikan true kalau berhasil; gagal = toast error.
 export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text)

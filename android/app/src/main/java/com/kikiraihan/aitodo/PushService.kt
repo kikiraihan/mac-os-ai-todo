@@ -6,7 +6,7 @@ import kotlinx.coroutines.runBlocking
 
 /**
  * FCM hanya membawa nomor notifikasi ("nid") — judul, isi, dan teks Salin diambil langsung dari server
- * AI Todo, jadi isi todo/kiriman tidak lewat Google.
+ * AI Todo, jadi isi todo/pengingat tidak lewat Google.
  */
 class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {

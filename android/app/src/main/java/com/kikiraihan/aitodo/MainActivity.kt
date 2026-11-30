@@ -12,7 +12,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,7 +26,6 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val model: MainModel by viewModels()
     private var openTab by mutableStateOf<Tab?>(null)
-    private var openClip by mutableLongStateOf(0L)
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         lifecycleScope.launch { Push.setup(applicationContext) }
     }
@@ -40,7 +38,7 @@ class MainActivity : ComponentActivity() {
             AITodoTheme {
                 Surface(Modifier.fillMaxSize()) {
                     if (model.loggedIn) {
-                        MainScreen(model, openTab, openClip) { openTab = null; openClip = 0 }
+                        MainScreen(model, openTab) { openTab = null }
                     } else {
                         LoginScreen(model)
                     }
@@ -54,15 +52,13 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    /** Dibuka dari notifikasi: langsung ke tab yang sesuai (kiriman → disorot dengan tombol Salin besar). */
+    /** Dibuka dari notifikasi: langsung ke tab yang sesuai. */
     private fun handle(i: Intent?) {
         openTab = when (i?.getStringExtra("open")) {
-            "clip" -> Tab.Clips
             "reminder" -> Tab.Reminders
             "due", "brief", "nudge" -> Tab.Todo
             else -> null
         }
-        openClip = i?.getLongExtra("clipId", 0) ?: 0
     }
 
     override fun onStart() {

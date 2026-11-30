@@ -11,7 +11,6 @@ import com.kikiraihan.aitodo.Api
 import com.kikiraihan.aitodo.ApiException
 import com.kikiraihan.aitodo.Batch
 import com.kikiraihan.aitodo.ChatMessage
-import com.kikiraihan.aitodo.Clip
 import com.kikiraihan.aitodo.InboxSync
 import com.kikiraihan.aitodo.Me
 import com.kikiraihan.aitodo.Note
@@ -44,8 +43,6 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         private set
     var notes by mutableStateOf<List<Note>>(emptyList())
         private set
-    var clips by mutableStateOf<List<Clip>>(emptyList())
-        private set
     var chat by mutableStateOf<List<ChatMessage>>(emptyList())
         private set
     val batches = mutableStateMapOf<Long, Batch>()
@@ -55,6 +52,18 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         private set
     var chatBusy by mutableStateOf(false)
         private set
+    /** Pengelompokan daftar per tab (Pengaturan → Tampilan); bawaan tanpa kelompok. */
+    var todoGroup by mutableStateOf(Grouping.of(prefs.todoGroup))
+        private set
+    var reminderGroup by mutableStateOf(Grouping.of(prefs.reminderGroup))
+        private set
+    var noteGroup by mutableStateOf(Grouping.of(prefs.noteGroup))
+        private set
+
+    fun chooseTodoGroup(g: Grouping) { todoGroup = g; prefs.todoGroup = g.key }
+    fun chooseReminderGroup(g: Grouping) { reminderGroup = g; prefs.reminderGroup = g.key }
+    fun chooseNoteGroup(g: Grouping) { noteGroup = g; prefs.noteGroup = g.key }
+
     /** Pesan singkat (snackbar). */
     var message by mutableStateOf<String?>(null)
 
@@ -154,7 +163,6 @@ class MainModel(app: Application) : AndroidViewModel(app) {
                 todos = a.todos("all")
                 reminders = a.reminders()
                 notes = a.notes()
-                clips = a.clips()
                 loaded = true
                 online = true
             } catch (e: Exception) {
@@ -193,13 +201,17 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun batchAction(id: Long, action: String) = act(reload = true) { a -> batches[id] = a.batchAction(id, action) }
-
-    fun sendClip(text: String, done: () -> Unit = {}) = act { a ->
-        val n = a.sendClip(text)
-        say(if (n > 0) "Terkirim ke $n perangkat" else "Tersimpan — belum ada perangkat lain dengan notifikasi aktif")
-        done()
+    /** Hapus riwayat chat (sama dengan Mac → Hapus riwayat chat; dikonfirmasi di layar). */
+    fun clearChat() = act("Riwayat chat dihapus", reload = false) { a ->
+        a.clearChat()
+        chat = emptyList()
+        batches.clear()
     }
+
+    /** Model AI bawaan untuk chat (0 = ikuti bawaan server). */
+    fun setDefaultModel(id: Long) = act("Model AI disimpan") { a -> a.setDefaultModel(id) }
+
+    fun batchAction(id: Long, action: String) = act(reload = true) { a -> batches[id] = a.batchAction(id, action) }
 
     fun saveTodo(id: Long?, fields: JSONObject) = act(if (id == null) "Todo ditambahkan" else "Todo disimpan") { a ->
         if (id == null) a.createTodo(fields) else a.updateTodo(id, fields)
@@ -217,19 +229,18 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         prefs.clearSession()
         loggedIn = false
         me = null
-        todos = emptyList(); reminders = emptyList(); notes = emptyList(); clips = emptyList(); chat = emptyList()
+        todos = emptyList(); reminders = emptyList(); notes = emptyList(); chat = emptyList()
         batches.clear()
         loaded = false
         rev = 0
     }
 
     /** Data contoh untuk tes tampilan (Robolectric) — tidak dipakai aplikasi. */
-    internal fun demo(me: Me, todos: List<Todo>, reminders: List<Reminder>, notes: List<Note>, clips: List<Clip>, chat: List<ChatMessage>, batches: List<Batch>) {
+    internal fun demo(me: Me, todos: List<Todo>, reminders: List<Reminder>, notes: List<Note>, chat: List<ChatMessage>, batches: List<Batch>) {
         this.me = me
         this.todos = todos
         this.reminders = reminders
         this.notes = notes
-        this.clips = clips
         this.chat = chat
         batches.forEach { this.batches[it.id] = it }
         loggedIn = true

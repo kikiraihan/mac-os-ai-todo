@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Edit
@@ -21,7 +20,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +51,7 @@ import org.json.JSONObject
 @Composable
 fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: () -> Unit) {
     var filter by remember { mutableStateOf(model.prefs.todoFilter) }
+    var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Todo?>(null) }
     var deleting by remember { mutableStateOf<Todo?>(null) }
     val ctx = LocalContext.current
@@ -63,7 +62,9 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
         "today" -> model.todos.filter { !it.done && it.status == "open" && it.dueDate.isNotBlank() && it.dueDate <= today }
         "done" -> model.todos.filter { it.done }
         else -> model.todos.filter { it.status == "open" }
-    }.sortedWith(compareBy<Todo> { it.dueDate.ifBlank { "9999" } }.thenBy { it.dueTime.ifBlank { "99" } }.thenBy { it.id })
+    }.filter { TextSearch.matches(listOf(it.title, it.notes, it.list), query) }
+        .sortedWith(compareBy<Todo> { it.dueDate.ifBlank { "9999" } }.thenBy { it.dueTime.ifBlank { "99" } }.thenBy { it.id })
+    val groups = sections(shown, model.todoGroup, model.zone, day = { it.dueDate }, category = { it.list }, noDay = "Tanpa tenggat")
 
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -73,16 +74,17 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
                     shape = SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(label) }
             }
         }
+        SearchField(query, { query = it }, "Cari todo")
         if (!model.loaded) return@Column Empty("Memuat…")
         if (shown.isEmpty()) return@Column Empty(
-            when (filter) {
+            if (query.isNotBlank()) "Tidak ada todo yang cocok dengan “${query.trim()}”." else when (filter) {
                 "today" -> "Tidak ada todo untuk hari ini 🎉"
                 "done" -> "Belum ada yang selesai."
                 else -> "Belum ada todo. Ketuk ＋ atau minta asisten."
             },
         )
         LazyColumn(Modifier.fillMaxSize()) {
-            items(shown, key = { it.id }) { t ->
+            sectioned(groups, key = { it.id }) { t ->
                 SwipeRow(
                     start = SwipeAction(if (t.done) "Buka lagi" else "Selesai", Icons.Outlined.CheckCircle, OkGreen) { model.toggleTodo(t) },
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = t },
@@ -92,7 +94,6 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
                         onCopy = { Notifier.copy(ctx, t.copyText()); model.say(if (t.notes.isBlank()) "Judul disalin" else "Judul & detail disalin") },
                         onDelete = { deleting = t })
                 }
-                HorizontalDivider()
             }
         }
     }
@@ -135,7 +136,6 @@ private fun TodoRow(model: MainModel, t: Todo, hasReminder: Boolean, today: Stri
         Box {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Salin") }, onClick = { menu = false; onCopy() })
-                DropdownMenuItem(text = { Text("Kirim ke perangkat lain") }, onClick = { menu = false; model.sendClip(t.copyText()) })
                 DropdownMenuItem(text = { Text("Ubah…") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onEdit() })
                 DropdownMenuItem(text = { Text("Hapus…", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
             }

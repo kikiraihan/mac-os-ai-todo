@@ -5,17 +5,21 @@ minSdk 26 (Android 8), satu APK untuk server mana pun.
 
 ## Fitur
 
-- Tab **Asisten | Todo | Pengingat | Catatan | Kiriman** di atas, berupa segmented control seperti popover Mac
+- Tab **Asisten | Todo | Pengingat | Catatan** di atas, berupa segmented control seperti popover Mac
   (bawaan: Todo, tab terakhir diingat). Gestur geser
   seperti PWA di HP: kanan = aksi utama (selesai / tunda / sematkan / salin), kiri = hapus (dikonfirmasi);
-  setiap aksi juga ada lewat ketuk (lembar ubah) atau tekan lama (menu).
+  setiap aksi juga ada lewat ketuk (lembar ubah) atau tekan lama (menu). Aksi geser baru jalan kalau baris digeser
+  hampir mentok (85%) lalu dilepas — HP bergetar saat batas terlewati; geser sedikit / kibas cepat = kembali.
+- Menu atas ikon saja (nama tab tampil sebagai judul besar). **Cari** di Todo, Pengingat, dan Catatan (semua kata,
+  huruf besar/kecil & aksen diabaikan — sama dengan Mac).
+- Pengaturan → **Tampilan**: kelompokkan Todo / Pengingat / Catatan menurut Hari atau Kategori (bawaan: tanpa kelompok).
+  Pengingat: hari = bunyi berikutnya, kategori = kategori todo terkait. Catatan: hari = terakhir diubah.
+- Asisten: hapus riwayat chat (ikon 🗑 di header, dikonfirmasi). Pengaturan → **Asisten**: pilih model AI bawaan
+  (tersimpan di server, sama dengan Mac & web).
 - **Notifikasi dari server** dengan tombol langsung, tanpa membuka aplikasi:
-  - Kiriman → **Salin** (teks langsung masuk clipboard; Android 13+ menampilkan konfirmasi sistem)
-  - Todo / tenggat → **Selesai** & **Salin** ("Judul" + baris kosong + detail)
+  - Todo / tenggat → **Selesai** & **Salin** ("Judul" + baris kosong + detail; Android 13+ menampilkan konfirmasi sistem)
   - Pengingat → **Tunda 10 mnt**
-- **Kiriman**: kirim teks dari HP ke Mac / web (dan sebaliknya: Mac → klik kanan ikon → *Kirim clipboard ke HP*,
-  web → menu Kiriman, AI lain → tool MCP `send_to_devices`). Disimpan 7 hari (maks. 50).
-- **Bagikan → AI Todo** dari aplikasi lain: jadi Kiriman, todo hari ini, atau catatan.
+- **Bagikan → AI Todo** dari aplikasi lain: jadi todo hari ini atau catatan.
 - **Unduh dari web**: halaman masuk (browser Android) menawarkan aplikasi; setelah login, spanduk "Pasang aplikasi
   Android" di dashboard (hanya browser Android, bisa ditutup & diingat), bagian **Aplikasi Android** di Pengaturan,
   dan halaman `/aplikasi`. Tautan `/unduh/AITodo.apk` wajib login (belum login → halaman masuk → kembali ke `/aplikasi`).

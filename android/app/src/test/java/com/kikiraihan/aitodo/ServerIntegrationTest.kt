@@ -29,17 +29,6 @@ class ServerIntegrationTest {
         val start = phone.inbox(null)
         assertTrue(start.items.isEmpty())
 
-        // Mac mengirim kiriman → HP menerima notifikasi dengan teks Salin; Mac sendiri tidak.
-        val macStart = mac.inbox(null).last
-        assertEquals(0, mac.sendClip("kode OTP 123456")) // belum ada perangkat dengan Web Push / FCM
-        val got = phone.inbox(start.last)
-        val clip = got.items.single { it.kind == "clip" }
-        assertEquals("kode OTP 123456", clip.text)
-        assertEquals("Kiriman dari MacBook Tes", clip.title)
-        assertEquals(clip.clipId, phone.clips().first().id)
-        assertEquals("kode OTP 123456", phone.clip(clip.clipId).content)
-        assertTrue(mac.inbox(macStart).items.none { it.kind == "clip" })
-
         // Todo: tambah, selesai lewat aksi notifikasi, buka lagi, hapus.
         val t = phone.createTodo(JSONObject().put("title", "Tes Android").put("notes", "detail").put("dueDate", "2099-01-01").put("dueTime", "09:00"))
         assertEquals("Tes Android\n\ndetail", t.copyText())
