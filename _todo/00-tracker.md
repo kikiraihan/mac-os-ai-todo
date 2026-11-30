@@ -346,15 +346,19 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       `TextSearch`), geser baru jalan kalau hampir mentok (`SwipeRow` sendiri, 85%, getar), **kelompokkan** Tanpa / Hari /
       Kategori per tab (Pengaturan → Tampilan, bawaan tanpa), hapus riwayat chat + pilih model AI (Pengaturan → Asisten).
       Tes `ListToolsTest`
-- [ ] Gaya antarmuka mengikuti aplikasi Muse (permintaan pemilik) — halaman Play Store tidak bisa dibuka dari sesi agen;
-      tunggu screenshot / deskripsi dari pemilik
+- [x] Gaya antarmuka mengikuti aplikasi Muse — dikerjakan di 0.23.1 dari screenshot pemilik
 - [ ] Cek tampilan di HP sungguhan (layar 360dp: 4 ikon di atas, kolom cari, geser sampai mentok)
 
-## v0.23.1 — getaran saat geser (Android)
+## v0.23.1 — getaran saat geser, gaya Muse & perbaikan chat (Android)
 
 - [x] Geser cukup lewat 55% (`SWIPE_COMMIT`, sebelumnya 85%); kibasan cepat tetap tidak dihitung. Getaran: tik saat mulai
       digeser (20%), getar batas di 55%, tik saat batal (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan
-- [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif)
+- [x] Gaya **Muse** (dari screenshot pemilik): latar abu muda, kartu putih membulat berkelompok untuk daftar & Pengaturan,
+      tombol bulat (⚙ di samping menu ikon, kembali, hapus chat), judul Pengaturan di tengah, kolom cari & pesan berbentuk pil;
+      warna bar tidak berubah lagi saat judul mengecil
+- [x] Bug chat: pesan yang dikirim langsung tampil (sementara, diganti pesan server; gagal = teks kembali ke kotak pesan),
+      tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
+- [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
 ## Berikutnya
 

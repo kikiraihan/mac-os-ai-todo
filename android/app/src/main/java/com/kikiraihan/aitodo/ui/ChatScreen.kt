@@ -1,6 +1,22 @@
 package com.kikiraihan.aitodo.ui
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -19,57 +34,107 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.kikiraihan.aitodo.Batch
 
-/** Asisten: pesan pengguna di kanan, jawaban penuh lebar; kartu aksi dengan Ya / Batal / Batalkan (undo). */
+/**
+ * Asisten (gaya Muse): pesan pengguna = gelembung pil di kanan, jawaban asisten = teks langsung penuh lebar
+ * (tanpa gelembung); kartu aksi dengan Ya / Batal / Batalkan (undo). Pesan yang dikirim langsung tampil,
+ * lalu tiga titik "sedang mengetik" sampai jawaban datang. Kotak pesan berbentuk pil dengan tombol kirim bulat.
+ */
 @Composable
 fun ChatScreen(model: MainModel, modifier: Modifier) {
-    var text by remember { mutableStateOf("") }
     val list = rememberLazyListState()
     LaunchedEffect(Unit) { model.loadChat() }
-    LaunchedEffect(model.chat.size) { if (model.chat.isNotEmpty()) list.animateScrollToItem(model.chat.size - 1) }
+    // Item terakhir = titik mengetik saat menunggu, jadi ikut digulir ke sana.
+    val last = model.chat.size - 1 + if (model.chatBusy) 1 else 0
+    LaunchedEffect(model.chat.size, model.chatBusy) { if (last >= 0) list.animateScrollToItem(last) }
+    val c = MaterialTheme.colorScheme
 
     Column(modifier.fillMaxSize().imePadding()) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (model.chat.isEmpty()) item { Empty("Tulis apa yang perlu diingat, mis. “besok jam 9 bayar listrik”.") }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (model.chat.isEmpty() && !model.chatBusy) item { Empty("Tulis apa yang perlu diingat, mis. “besok jam 9 bayar listrik”.") }
             items(model.chat, key = { it.id }) { m ->
                 if (m.role == "user") {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                        Text(m.content, Modifier.widthIn(max = 300.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp))
+                    Box(Modifier.fillMaxWidth().padding(start = 48.dp), contentAlignment = Alignment.CenterEnd) {
+                        SelectionContainer {
+                            Text(m.content, Modifier.background(c.primaryContainer, RoundedCornerShape(20.dp))
+                                .padding(horizontal = 16.dp, vertical = 10.dp), color = c.onPrimaryContainer)
+                        }
                     }
                 } else {
                     Column {
-                        SelectionContainer { Text(m.content) }
+                        SelectionContainer { Text(m.content, style = MaterialTheme.typography.bodyLarge) }
                         model.batches[m.batchId]?.let { BatchCard(model, it) }
                     }
                 }
             }
-            if (model.chatBusy) item { CircularProgressIndicator(Modifier.padding(8.dp), strokeWidth = 2.dp) }
+            if (model.chatBusy) item(key = "mengetik") { TypingDots() }
         }
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Tanya atau suruh asisten…") }, maxLines = 5)
-            FilledIconButton(onClick = { model.sendChat(text.trim()); text = "" }, enabled = text.isNotBlank() && !model.chatBusy) {
-                Icon(Icons.AutoMirrored.Outlined.Send, "Kirim")
-            }
+        ChatInput(model)
+    }
+}
+
+/** Kotak pesan pil (kartu putih + garis tipis), tombol kirim bulat di dalamnya. Teks 16sp. */
+@Composable
+private fun ChatInput(model: MainModel) {
+    val c = MaterialTheme.colorScheme
+    val canSend = model.chatDraft.isNotBlank() && !model.chatBusy
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(26.dp)).background(c.surfaceContainerLowest)
+            .border(1.dp, c.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(26.dp))
+            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+            if (model.chatDraft.isEmpty()) Text("Tanya atau suruh asisten…", color = c.onSurfaceVariant, fontSize = 16.sp)
+            BasicTextField(
+                model.chatDraft, { model.chatDraft = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Pesan" },
+                textStyle = TextStyle(color = c.onSurface, fontSize = 16.sp), cursorBrush = SolidColor(c.primary), maxLines = 5,
+            )
+        }
+        FilledIconButton(
+            onClick = { val t = model.chatDraft.trim(); model.chatDraft = ""; model.sendChat(t) },
+            enabled = canSend, modifier = Modifier.size(40.dp),
+        ) { Icon(Icons.AutoMirrored.Outlined.Send, "Kirim", Modifier.size(20.dp)) }
+    }
+}
+
+/** Tiga titik yang berdenyut bergantian dalam gelembung kecil abu (asisten sedang menyusun jawaban). */
+@Composable
+private fun TypingDots() {
+    val c = MaterialTheme.colorScheme
+    val t = rememberInfiniteTransition(label = "mengetik")
+    Row(
+        Modifier.clip(RoundedCornerShape(18.dp)).background(c.surfaceContainerHigh).padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics { contentDescription = "Asisten sedang mengetik" },
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        repeat(3) { i ->
+            val a by t.animateFloat(
+                0.25f, 0.25f,
+                infiniteRepeatable(keyframes {
+                    durationMillis = 1200
+                    0.25f at i * 180
+                    1f at i * 180 + 300
+                    0.25f at i * 180 + 600
+                }),
+                label = "titik$i",
+            )
+            Box(Modifier.size(7.dp).alpha(a).background(c.onSurfaceVariant, CircleShape))
         }
     }
 }

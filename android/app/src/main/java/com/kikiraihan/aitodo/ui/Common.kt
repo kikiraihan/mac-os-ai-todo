@@ -5,6 +5,10 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -20,7 +24,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -67,7 +70,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -92,6 +94,7 @@ private val TealDark = Color(0xFF2DD4BF)
 @Composable
 fun AITodoTheme(content: @Composable () -> Unit) {
     // Semua warna "container" bawaan Material (ungu) diganti turunan teal, supaya hanya ada satu aksen.
+    // Gaya Muse: latar abu sangat muda, daftar & pengaturan di kartu putih (surfaceContainerLowest = warna kartu).
     val scheme = if (isSystemInDarkTheme()) {
         val soft = Color(0xFF134E4A)
         val onSoft = Color(0xFFCCFBF1)
@@ -99,7 +102,7 @@ fun AITodoTheme(content: @Composable () -> Unit) {
             primary = TealDark, onPrimary = Color(0xFF00201C), primaryContainer = soft, onPrimaryContainer = onSoft,
             secondary = TealDark, onSecondary = Color(0xFF00201C), secondaryContainer = soft, onSecondaryContainer = onSoft,
             tertiary = TealDark, tertiaryContainer = soft, onTertiaryContainer = onSoft,
-            background = Color(0xFF0F1419), surface = Color(0xFF0F1419),
+            background = Color(0xFF0F1419), surface = Color(0xFF0F1419), surfaceContainerLowest = Color(0xFF1A2129),
             surfaceContainer = Color(0xFF161D24), surfaceContainerHigh = Color(0xFF1D252E), surfaceContainerLow = Color(0xFF131A20),
             surfaceContainerHighest = Color(0xFF242D36), surfaceVariant = Color(0xFF242D36),
         )
@@ -110,7 +113,7 @@ fun AITodoTheme(content: @Composable () -> Unit) {
             primary = Teal, onPrimary = Color.White, primaryContainer = soft, onPrimaryContainer = onSoft,
             secondary = Teal, onSecondary = Color.White, secondaryContainer = soft, onSecondaryContainer = onSoft,
             tertiary = Teal, tertiaryContainer = soft, onTertiaryContainer = onSoft,
-            background = Color(0xFFF7F8FA), surface = Color(0xFFF7F8FA),
+            background = Color(0xFFF2F3F5), surface = Color(0xFFF2F3F5), surfaceContainerLowest = Color.White,
             surfaceContainer = Color(0xFFEEF1F4), surfaceContainerHigh = Color(0xFFE8ECEF), surfaceContainerLow = Color(0xFFF2F4F6),
             surfaceContainerHighest = Color(0xFFE3E8EC), surfaceVariant = Color(0xFFE3E8EC),
         )
@@ -272,7 +275,7 @@ fun SwipeRow(start: SwipeAction?, end: SwipeAction?, content: @Composable () -> 
         Box(
             Modifier
                 .offset { IntOffset(drag.roundToInt(), 0) }
-                .background(MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .draggable(
                     drags,
                     Orientation.Horizontal,
@@ -308,7 +311,7 @@ fun SearchField(query: String, onChange: (String) -> Unit, placeholder: String) 
     val focus = LocalFocusManager.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(40.dp)
-            .clip(RoundedCornerShape(20.dp)).background(c.surfaceContainerHigh).padding(start = 12.dp, end = 2.dp),
+            .clip(RoundedCornerShape(20.dp)).background(c.surfaceContainerLowest).padding(start = 12.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = c.onSurfaceVariant)
@@ -367,18 +370,69 @@ fun <T> sections(
     }
 }
 
-/** Isi LazyColumn per kelompok: judul kelompok kecil + baris + garis pemisah. */
+/**
+ * Isi LazyColumn per kelompok (gaya Muse / "inset grouped" iOS): judul kelompok kecil abu, lalu baris-baris dalam
+ * satu kartu putih membulat; garis pemisah menjorok, tidak ada garis setelah baris terakhir. Ruang di bawah untuk ＋.
+ */
 fun <T> LazyListScope.sectioned(list: List<Section<T>>, key: (T) -> Any, row: @Composable (T) -> Unit) {
     list.forEachIndexed { i, s ->
         if (s.title.isNotEmpty()) item(key = "kelompok-$i-${s.title}") { SectionHeader(s.title, s.items.size) }
-        items(s.items, key = key) { row(it); HorizontalDivider() }
+        else item(key = "jarak-$i") { Spacer(Modifier.height(8.dp)) }
+        itemsIndexed(s.items, key = { _, it -> key(it) }) { j, it ->
+            Column(Modifier.groupedCell(j, s.items.size)) {
+                row(it)
+                if (j < s.items.size - 1) GroupDivider()
+            }
+        }
     }
+    item(key = "ruang-bawah") { Spacer(Modifier.height(88.dp)) }
+}
+
+private val GroupRadius = 20.dp
+
+/** Satu baris di kartu berkelompok: sudut atas membulat di baris pertama, sudut bawah di baris terakhir. */
+@Composable
+fun Modifier.groupedCell(index: Int, count: Int): Modifier {
+    val top = if (index == 0) GroupRadius else 0.dp
+    val bottom = if (index == count - 1) GroupRadius else 0.dp
+    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    return this.padding(horizontal = 16.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+}
+
+@Composable
+fun GroupDivider() = HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+/** Kartu berkelompok untuk isi bebas (Pengaturan): judul kecil abu di atas, isi di kartu putih membulat. */
+@Composable
+fun GroupCard(title: String?, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!title.isNullOrBlank()) {
+            Text(title, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(GroupRadius)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) { content() }
+    }
+}
+
+/** Tombol ikon bulat putih bergaris tipis (gaya Muse) untuk header: kembali, pengaturan, hapus chat. */
+@Composable
+fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 4.dp).size(44.dp).clip(CircleShape).background(c.surfaceContainerLowest)
+            .border(1.dp, c.outlineVariant.copy(alpha = 0.6f), CircleShape),
+    ) { Icon(icon, label, Modifier.size(22.dp), tint = c.onSurface) }
 }
 
 @Composable
 fun SectionHeader(title: String, count: Int) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+    Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

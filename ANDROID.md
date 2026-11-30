@@ -11,7 +11,11 @@ minSdk 26 (Android 8), satu APK untuk server mana pun.
   setiap aksi juga ada lewat ketuk (lembar ubah) atau tekan lama (menu). Aksi geser baru jalan kalau baris digeser
   lewat 55% lebarnya lalu dilepas; geser sedikit / kibas cepat = kembali. Getaran membantu merasakan posisinya: tik saat
   mulai digeser, getar saat batas 55% tercapai, tik saat batal (digeser balik), getar konfirmasi saat aksi jalan.
-- Menu atas ikon saja (nama tab tampil sebagai judul besar). **Cari** di Todo, Pengingat, dan Catatan (semua kata,
+- Gaya mengikuti aplikasi Muse: latar abu muda, daftar & pengaturan di kartu putih membulat berkelompok, tombol bulat,
+  kolom cari & kotak pesan berbentuk pil.
+- Menu atas ikon saja (nama tab tampil sebagai judul besar), ⚙ di sampingnya.
+- Chat: pesan yang dikirim langsung tampil, lalu tiga titik "mengetik" sampai jawaban datang (jawaban asisten = teks
+  langsung tanpa gelembung). **Cari** di Todo, Pengingat, dan Catatan (semua kata,
   huruf besar/kecil & aksen diabaikan — sama dengan Mac).
 - Pengaturan → **Tampilan**: kelompokkan Todo / Pengingat / Catatan menurut Hari atau Kategori (bawaan: tanpa kelompok).
   Pengingat: hari = bunyi berikutnya, kategori = kategori todo terkait. Catatan: hari = terakhir diubah.
