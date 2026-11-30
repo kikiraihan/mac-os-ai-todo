@@ -350,6 +350,12 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tunggu screenshot / deskripsi dari pemilik
 - [ ] Cek tampilan di HP sungguhan (layar 360dp: 4 ikon di atas, kolom cari, geser sampai mentok)
 
+## v0.23.1 — getaran saat geser (Android)
+
+- [x] Geser cukup lewat 55% (`SWIPE_COMMIT`, sebelumnya 85%); kibasan cepat tetap tidak dihitung. Getaran: tik saat mulai
+      digeser (20%), getar batas di 55%, tik saat batal (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan
+- [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif)
+
 ## Berikutnya
 
 

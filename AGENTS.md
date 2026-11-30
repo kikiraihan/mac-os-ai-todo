@@ -88,8 +88,9 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
 - **Android** (`android/`): Material 3 bawaan + aksen teal yang sama (`ui/Common.kt`), mode gelap. Menu tab di **atas**
   berupa segmented control **ikon saja** gaya Mac (`TabSegments` di `MainScreen.kt`: Asisten | Todo | Pengingat | Catatan;
   bawaan Todo; nama tab = label aksesibilitas + judul besar di bawahnya), tombol utama ＋ bulat. Aksi baris =
-  geser (kanan = aksi utama, kiri = hapus dikonfirmasi) yang **baru jalan kalau digeser hampir mentok** (`SWIPE_COMMIT`
-  85%, getar saat lewat batas; kibasan cepat tidak dihitung) + jalan lain lewat ketuk / tekan lama. Tab Todo, Pengingat,
+  geser (kanan = aksi utama, kiri = hapus dikonfirmasi) yang **baru jalan kalau digeser lewat 55%** (`SWIPE_COMMIT`;
+  kibasan cepat tidak dihitung) dengan getaran sebagai penanda: tik saat mulai digeser, getar batas di 55%, tik saat batal
+  (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan + jalan lain lewat ketuk / tekan lama. Tab Todo, Pengingat,
   Catatan: kolom **cari** pil (`SearchField`, pencocokan `TextSearch` sama dengan Mac) selalu tampil di bawah filter;
   **kelompokkan** Tanpa (bawaan) / Hari / Kategori per tab di Pengaturan → Tampilan (`Grouping`, `sections`). Tab
   Asisten: hapus riwayat chat (ikon di header, dikonfirmasi); model AI bawaan dipilih di Pengaturan → Asisten. Tanggal & jam lewat

@@ -201,13 +201,21 @@ fun ConfirmDelete(what: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
 
 data class SwipeAction(val label: String, val icon: ImageVector, val color: Color, val run: () -> Unit)
 
-/** Bagian lebar baris yang harus digeser sebelum aksi jalan (hampir mentok). */
-const val SWIPE_COMMIT = 0.85f
+/** Bagian lebar baris yang harus digeser sebelum aksi jalan (sedikit di atas setengah). */
+const val SWIPE_COMMIT = 0.55f
+
+/** Batas lepas: aksi batal lagi kalau digeser balik di bawah ini (selisih dengan SWIPE_COMMIT = tidak bergetar bolak-balik). */
+const val SWIPE_RELEASE = 0.45f
+
+/** Tik ringan pertama ("mulai terasa") saat baris mulai digeser. */
+const val SWIPE_HINT = 0.2f
 
 /**
  * Baris dengan gestur geser (pola PWA di HP): kanan = aksi utama, kiri = aksi kedua (ubah / hapus).
- * Aksi baru jalan kalau baris digeser hampir mentok (SWIPE_COMMIT) lalu dilepas — geser sedikit atau
- * dikibas cepat tidak dihitung. Saat melewati batas: warna penuh + getar sekali; lepas sebelum itu = kembali.
+ * Aksi baru jalan kalau baris digeser lewat SWIPE_COMMIT (55%) lalu dilepas — geser sedikit atau dikibas cepat
+ * tidak dihitung. Getaran membantu merasakan posisinya: tik ringan saat mulai digeser (SWIPE_HINT), getar "batas
+ * tercapai" + warna penuh saat lewat 55%, tik saat batal (digeser balik di bawah SWIPE_RELEASE), dan getar
+ * konfirmasi saat dilepas & aksi jalan. Lepas sebelum batas = kembali.
  * Setiap aksi geser juga punya jalan lain lewat ketukan (lembar ubah / menu) dan aksi aksesibilitas.
  */
 @Composable
@@ -216,12 +224,23 @@ fun SwipeRow(start: SwipeAction?, end: SwipeAction?, content: @Composable () -> 
     var width by remember { mutableFloatStateOf(0f) }
     var drag by remember { mutableFloatStateOf(0f) }
     var armed by remember { mutableStateOf(false) }
+    var hinted by remember { mutableStateOf(false) }
     val drags = rememberDraggableState { d ->
         drag = (drag + d).coerceIn(if (end != null) -width else 0f, if (start != null) width else 0f)
-        val now = width > 0f && abs(drag) >= width * SWIPE_COMMIT
-        if (now != armed) {
-            armed = now
-            if (now) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (width <= 0f) return@rememberDraggableState
+        val f = abs(drag) / width
+        if (!hinted && f >= SWIPE_HINT) {
+            hinted = true
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+        } else if (hinted && f < SWIPE_HINT / 2) {
+            hinted = false
+        }
+        if (!armed && f >= SWIPE_COMMIT) {
+            armed = true
+            haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        } else if (armed && f < SWIPE_RELEASE) {
+            armed = false
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
         }
     }
     val a = if (drag > 0f) start else if (drag < 0f) end else null
@@ -260,6 +279,8 @@ fun SwipeRow(start: SwipeAction?, end: SwipeAction?, content: @Composable () -> 
                     onDragStopped = {
                         val run = if (armed) (if (drag > 0f) start else end) else null
                         armed = false
+                        hinted = false
+                        if (run != null) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         run?.run?.invoke()
                         animate(drag, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> drag = v }
                     },
