@@ -129,6 +129,7 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
             }
 
             GroupCard("Tampilan") {
+                NavStylePicker(model.navStyle, model::chooseNavStyle)
                 Text("Kelompokkan daftar menurut hari atau kategori. Bawaan: tanpa kelompok.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 GroupingPicker("Todo", model.todoGroup, model::chooseTodoGroup)
@@ -154,6 +155,22 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
                 TextButton(onClick = { model.logout(); onBack() }, Modifier.fillMaxWidth()) { Text("Keluar", color = MaterialTheme.colorScheme.error) }
             }
         }
+    }
+}
+
+/** Gaya menu tab: Hamburger (bawaan, seperti aplikasi Claude) | Atas | Bawah. */
+@Composable
+private fun NavStylePicker(value: NavStyle, onPick: (NavStyle) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Menu", style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val opts = NavStyle.entries
+            opts.forEachIndexed { i, s ->
+                SegmentedButton(value == s, { onPick(s) }, SegmentedButtonDefaults.itemShape(i, opts.size), icon = {}) { Text(s.label) }
+            }
+        }
+        Text("Hamburger: menu & pengaturan di laci samping (≡). Atas: ikon tab di atas. Bawah: tab di bawah layar.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

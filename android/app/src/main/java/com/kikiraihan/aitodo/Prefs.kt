@@ -66,6 +66,11 @@ class Prefs(context: Context) {
         get() = sp.getString("note_group", "none") ?: "none"
         set(v) = sp.edit().putString("note_group", v).apply()
 
+    /** Gaya menu tab: "drawer" (bawaan, hamburger seperti aplikasi Claude) | "top" | "bottom". */
+    var navStyle: String
+        get() = sp.getString("nav_style", "drawer") ?: "drawer"
+        set(v) = sp.edit().putString("nav_style", v).apply()
+
     var lastTab: Int
         get() = sp.getInt("last_tab", 1) // bawaan: tab Todo
         set(v) = sp.edit().putInt("last_tab", v).apply()

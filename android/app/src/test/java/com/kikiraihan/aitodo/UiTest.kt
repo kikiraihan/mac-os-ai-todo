@@ -8,11 +8,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.kikiraihan.aitodo.ui.AITodoTheme
 import com.kikiraihan.aitodo.ui.MainModel
 import com.kikiraihan.aitodo.ui.MainScreen
+import com.kikiraihan.aitodo.ui.NavStyle
 import com.kikiraihan.aitodo.ui.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -95,6 +98,22 @@ class UiTest {
             shot(name)
         }
         compose.onNodeWithText("Ya, lakukan").assertExists()
+
+        // Menu hamburger (bawaan): drawer gaya Claude, pilih tab dari sana.
+        compose.runOnIdle { tab.value = Tab.Todo }
+        compose.onNodeWithContentDescription("Buka menu").performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        shot("5-menu")
+        compose.onNodeWithText("Catatan").performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("Resep sambal").assertExists()
+
+        // Gaya menu lain dari Pengaturan → Tampilan.
+        compose.runOnIdle { m.chooseNavStyle(NavStyle.Top); tab.value = Tab.Todo }
+        shot("6-menu-atas")
+        compose.runOnIdle { m.chooseNavStyle(NavStyle.Bottom) }
+        shot("7-menu-bawah")
+        compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
     }
 
     @Test fun notificationActionsAndCopy() {

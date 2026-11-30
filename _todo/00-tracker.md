@@ -360,6 +360,13 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
+## v0.24.0 — menu hamburger gaya Claude (Android)
+
+- [x] Android: menu bawaan jadi **hamburger** (≡ → laci samping seperti aplikasi Claude: nama aplikasi, menu pil, profil + ⚙
+      di bawah); bisa diganti di Pengaturan → Tampilan → Menu: Hamburger | Atas (segmented ikon, gaya lama) | Bawah (NavigationBar)
+- [x] UiTest: screenshot laci terbuka (`5-menu`), gaya Atas & Bawah
+- [ ] Cek di HP sungguhan: buka/tutup laci (≡, ketuk luar, tombol kembali), terang & gelap
+
 ## Berikutnya
 
 

@@ -62,6 +62,11 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     var noteGroup by mutableStateOf(Grouping.of(prefs.noteGroup))
         private set
 
+    /** Gaya menu tab (Pengaturan → Tampilan). */
+    var navStyle by mutableStateOf(NavStyle.of(prefs.navStyle))
+        private set
+    fun chooseNavStyle(s: NavStyle) { navStyle = s; prefs.navStyle = s.key }
+
     fun chooseTodoGroup(g: Grouping) { todoGroup = g; prefs.todoGroup = g.key }
     fun chooseReminderGroup(g: Grouping) { reminderGroup = g; prefs.reminderGroup = g.key }
     fun chooseNoteGroup(g: Grouping) { noteGroup = g; prefs.noteGroup = g.key }
