@@ -25,6 +25,27 @@ struct Prefs: Codable {
     var hideContent: Bool
     var dueNotify: Bool
     var defaultModelId: Int64? = nil
+    // WhatsApp (nil = server lama): nomor tujuan, jam pesan rutin pagi & malam ("" = mati), pengingat ikut dikirim.
+    var waNumbers: [String]? = nil
+    var waMorningTime: String? = nil
+    var waEveningTime: String? = nil
+    var waReminders: Bool? = nil
+}
+
+/// Notifikasi WhatsApp aktif di server untuk akun ini (WAHA terpasang & username diizinkan).
+struct WhatsAppInfo: Codable { let enabled: Bool }
+
+/// Kolom nomor WhatsApp di Pengaturan Mac: beberapa nomor dipisah koma / titik koma / baris baru.
+/// Perapian sebenarnya (0812… → 62812…, maks. 5) dilakukan server.
+enum WhatsAppNumbers {
+    static let max = 5
+    static func split(_ text: String) -> [String] {
+        text.components(separatedBy: CharacterSet(charactersIn: ",;\n"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+    /// Nomor tersimpan (62812…) → teks kolom ("+62812…, +62857…").
+    static func join(_ numbers: [String]) -> String { numbers.map { "+" + $0 }.joined(separator: ", ") }
 }
 
 struct AIModelOption: Codable, Equatable {
@@ -48,6 +69,7 @@ struct Me: Codable {
     let prefs: Prefs
     let ai: AIInfo?
     let version: String?
+    var whatsapp: WhatsAppInfo? = nil
 }
 
 struct Todo: Codable, Equatable {
@@ -612,6 +634,19 @@ final class APIClient {
     /// Simpan model AI bawaan pilihan pengguna (0 = ikuti bawaan server).
     func setDefaultModel(_ modelId: Int64, _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
         send("PUT", "/me/prefs", body: ["defaultModelId": modelId], as: PrefsResult.self, completion: c)
+    }
+
+    /// Simpan pengaturan WhatsApp (web/Android/Mac sama: PUT /me/prefs). Nomor dirapikan server.
+    func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool,
+                      _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
+        send("PUT", "/me/prefs", body: ["waNumbers": numbers, "waMorningTime": morning, "waEveningTime": evening, "waReminders": reminders],
+             as: PrefsResult.self, completion: c)
+    }
+
+    struct WhatsAppTest: Decodable { let sent: Int }
+    /// Kirim pesan tes ke semua nomor WhatsApp tersimpan.
+    func testWhatsApp(_ c: @escaping (Result<WhatsAppTest, APIError>) -> Void) {
+        send("POST", "/whatsapp/test", as: WhatsAppTest.self, completion: c)
     }
 
     struct BatchResult: Decodable { let batch: BatchView }

@@ -59,7 +59,12 @@ android {
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     // Robolectric: layar Compose & notifikasi diuji di JVM (tanpa emulator).
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Robolectric mengunduh android-all (±100 MB) saat tes berjalan, di luar repositori Gradle: ambil dari salinan
+        // Maven Central milik Google juga, supaya tidak kena 429 dari Maven Central di runner CI.
+        unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2") }
+    }
     lint { abortOnError = false }
 }
 

@@ -22,6 +22,9 @@ minSdk 26 (Android 8), satu APK untuk server mana pun.
 - Pengaturan → **Tampilan**: kelompokkan Todo / Pengingat / Catatan menurut Hari atau Kategori (bawaan: tanpa kelompok).
   Pengingat: hari = bunyi berikutnya, kategori = kategori todo terkait. Catatan: hari = terakhir diubah.
   Switch **Kelompok bisa dilipat** (bawaan mati): ketuk judul kelompok untuk buka/tutup (panah ⌄ / ›); yang dilipat diingat.
+  Saat mencari, semua kelompok terbuka supaya hasilnya langsung terlihat.
+- Pengaturan → **WhatsApp** (muncul kalau server memasang WAHA untuk akun ini): nomor tujuan (maks. 5), jam pesan pagi
+  & malam (Matikan = mati), pengingat ikut dikirim, **Kirim tes** — sama dengan web & Mac.
 - Asisten: hapus riwayat chat (ikon 🗑 di header, dikonfirmasi). Pengaturan → **Asisten**: pilih model AI bawaan
   (tersimpan di server, sama dengan Mac & web).
 - **Notifikasi dari server** dengan tombol langsung, tanpa membuka aplikasi:

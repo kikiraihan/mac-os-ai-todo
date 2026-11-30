@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -62,6 +63,13 @@ class ServerIntegrationTest {
         assertTrue(events.first() is ChatStreamEvent.User)
         assertEquals(2, done.messages.size)
         assertEquals(400, (runCatching { phone.chatStream("   ").toList() }.exceptionOrNull() as ApiException).status)
+
+        // WhatsApp: server tes tanpa WAHA → tidak aktif, nomor ditolak, jam & pengingat tetap tersimpan.
+        assertNull(phone.me().whatsapp)
+        assertEquals(400, (runCatching { phone.saveWhatsApp(WhatsAppPrefs(listOf("0812 3456 7890"), "09:00", "21:00", true)) }
+            .exceptionOrNull() as ApiException).status)
+        assertEquals(WhatsAppPrefs(emptyList(), "08:30", "", false), phone.saveWhatsApp(WhatsAppPrefs(emptyList(), "08:30", "", false)))
+        assertEquals(501, (runCatching { phone.testWhatsApp() }.exceptionOrNull() as ApiException).status)
 
         // Token FCM hanya untuk token perangkat, bentuknya dicek server.
         phone.registerFcm("dGVzdA:APA91bH-token-android-panjang")

@@ -84,7 +84,7 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
             },
         )
         LazyColumn(Modifier.fillMaxSize()) {
-            sectioned(groups, key = { it.id }, folding = model.folding("todo")) { t ->
+            sectioned(groups, key = { it.id }, folding = model.folding("todo", searching = query.isNotBlank())) { t ->
                 SwipeRow(
                     start = SwipeAction(if (t.done) "Buka lagi" else "Selesai", Icons.Outlined.CheckCircle, OkGreen) { model.toggleTodo(t) },
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = t },

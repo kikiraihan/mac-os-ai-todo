@@ -191,6 +191,13 @@ class Api(val base: String, private val token: String?) {
     suspend fun clearChat() = delete("/chat")
     /** Model AI bawaan pilihan pengguna (0 = ikuti bawaan server); sama dengan Mac & web. */
     suspend fun setDefaultModel(id: Long) = put("/me/prefs", JSONObject().put("defaultModelId", id))
+    /** Simpan pengaturan WhatsApp (nomor dirapikan server: 0812… → 62812…); kembalikan versi tersimpan. */
+    suspend fun saveWhatsApp(w: WhatsAppPrefs) = Parse.whatsAppPrefs(
+        put("/me/prefs", JSONObject().put("waNumbers", JSONArray(w.numbers.filter { it.isNotBlank() })).put("waMorningTime", w.morning)
+            .put("waEveningTime", w.evening).put("waReminders", w.reminders)).getJSONObject("prefs"),
+    )
+    /** Kirim pesan tes ke semua nomor WhatsApp yang tersimpan; kembalikan jumlah yang terkirim. */
+    suspend fun testWhatsApp() = post("/whatsapp/test").optInt("sent")
     suspend fun batchAction(id: Long, action: String) = Parse.batch(post("/chat/batches/$id/$action").getJSONObject("batch"))
 
     // --- pembaruan aplikasi ------------------------------------------------------------
