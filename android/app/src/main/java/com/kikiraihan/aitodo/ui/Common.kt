@@ -1,6 +1,13 @@
 package com.kikiraihan.aitodo.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,34 +15,66 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kikiraihan.aitodo.Todo
+import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -43,6 +82,8 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 // Satu aksen teal (sama dengan web & Mac), warna sistem lainnya, mendukung mode gelap.
 private val Teal = Color(0xFF0F766E)
@@ -160,43 +201,166 @@ fun ConfirmDelete(what: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
 
 data class SwipeAction(val label: String, val icon: ImageVector, val color: Color, val run: () -> Unit)
 
+/** Bagian lebar baris yang harus digeser sebelum aksi jalan (hampir mentok). */
+const val SWIPE_COMMIT = 0.85f
+
 /**
  * Baris dengan gestur geser (pola PWA di HP): kanan = aksi utama, kiri = aksi kedua (ubah / hapus).
- * Setiap aksi geser juga punya jalan lain lewat ketukan (lembar ubah / menu).
+ * Aksi baru jalan kalau baris digeser hampir mentok (SWIPE_COMMIT) lalu dilepas — geser sedikit atau
+ * dikibas cepat tidak dihitung. Saat melewati batas: warna penuh + getar sekali; lepas sebelum itu = kembali.
+ * Setiap aksi geser juga punya jalan lain lewat ketukan (lembar ubah / menu) dan aksi aksesibilitas.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SwipeRow(start: SwipeAction?, end: SwipeAction?, content: @Composable () -> Unit) {
-    val state = rememberSwipeToDismissBoxState(
-        confirmValueChange = {
-            when (it) {
-                SwipeToDismissBoxValue.StartToEnd -> start?.run?.invoke()
-                SwipeToDismissBoxValue.EndToStart -> end?.run?.invoke()
-                else -> {}
+    val haptic = LocalHapticFeedback.current
+    var width by remember { mutableFloatStateOf(0f) }
+    var drag by remember { mutableFloatStateOf(0f) }
+    var armed by remember { mutableStateOf(false) }
+    val drags = rememberDraggableState { d ->
+        drag = (drag + d).coerceIn(if (end != null) -width else 0f, if (start != null) width else 0f)
+        val now = width > 0f && abs(drag) >= width * SWIPE_COMMIT
+        if (now != armed) {
+            armed = now
+            if (now) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+    val a = if (drag > 0f) start else if (drag < 0f) end else null
+    val progress = if (width > 0f) (abs(drag) / (width * SWIPE_COMMIT)).coerceIn(0f, 1f) else 0f
+    val iconScale by animateFloatAsState(if (armed) 1.25f else 1f, label = "ikon geser")
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .onSizeChanged { width = it.width.toFloat() }
+            .semantics {
+                customActions = listOfNotNull(
+                    start?.let { CustomAccessibilityAction(it.label) { it.run(); true } },
+                    end?.let { CustomAccessibilityAction(it.label) { it.run(); true } },
+                )
+            },
+    ) {
+        if (a != null) {
+            val bg = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, a.color, if (armed) 1f else progress * 0.45f)
+            val fg = if (armed) Color.White else a.color
+            Row(
+                Modifier.matchParentSize().background(bg).padding(horizontal = 24.dp),
+                horizontalArrangement = if (a == start) Arrangement.Start else Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(a.icon, null, Modifier.scale(iconScale), tint = fg)
+                Text("  ${a.label}", color = fg)
             }
-            false // baris tidak dibuang; data dimuat ulang dari server
-        },
-        positionalThreshold = { it * 0.4f },
-    )
-    LaunchedEffect(state.currentValue) { if (state.currentValue != SwipeToDismissBoxValue.Settled) state.reset() }
-    SwipeToDismissBox(
-        state = state,
-        enableDismissFromStartToEnd = start != null,
-        enableDismissFromEndToStart = end != null,
-        backgroundContent = {
-            val a = if (state.dismissDirection == SwipeToDismissBoxValue.StartToEnd) start else end
-            if (a != null) {
-                Row(
-                    Modifier.fillMaxSize().background(a.color).padding(horizontal = 20.dp),
-                    horizontalArrangement = if (a == start) Arrangement.Start else Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(a.icon, null, tint = Color.White)
-                    Text("  ${a.label}", color = Color.White)
-                }
+        }
+        Box(
+            Modifier
+                .offset { IntOffset(drag.roundToInt(), 0) }
+                .background(MaterialTheme.colorScheme.background)
+                .draggable(
+                    drags,
+                    Orientation.Horizontal,
+                    onDragStopped = {
+                        val run = if (armed) (if (drag > 0f) start else end) else null
+                        armed = false
+                        run?.run?.invoke()
+                        animate(drag, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> drag = v }
+                    },
+                ),
+        ) { content() }
+    }
+}
+
+/** Cari seperti di Mac (TextSearch di Client.swift): semua kata harus ada; huruf besar/kecil & aksen diabaikan. */
+object TextSearch {
+    private val marks = Regex("\\p{Mn}+")
+    fun normalize(s: String): String = Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(marks, "")
+    fun matches(fields: List<String>, query: String): Boolean {
+        val words = normalize(query).split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return true
+        val text = fields.joinToString("\n") { normalize(it) }
+        return words.all { text.contains(it) }
+    }
+}
+
+/** Kolom cari berbentuk pil (gaya search bar iOS): teks 16sp (tidak memicu zoom), ✕ mengosongkan. */
+@Composable
+fun SearchField(query: String, onChange: (String) -> Unit, placeholder: String) {
+    val c = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(40.dp)
+            .clip(RoundedCornerShape(20.dp)).background(c.surfaceContainerHigh).padding(start = 12.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = c.onSurfaceVariant)
+        Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) Text(placeholder, color = c.onSurfaceVariant, fontSize = 16.sp, maxLines = 1)
+            BasicTextField(
+                query, onChange, Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+                singleLine = true,
+                textStyle = TextStyle(color = c.onSurface, fontSize = 16.sp),
+                cursorBrush = SolidColor(c.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            )
+        }
+        if (query.isNotEmpty()) {
+            IconButton(onClick = { onChange("") }, Modifier.size(36.dp)) {
+                Icon(Icons.Outlined.Close, "Kosongkan pencarian", Modifier.size(18.dp), tint = c.onSurfaceVariant)
             }
-        },
-    ) { Box(Modifier.background(MaterialTheme.colorScheme.background)) { content() } }
+        }
+    }
+}
+
+/** Pengelompokan daftar (Pengaturan → Tampilan). Bawaan: tanpa kelompok. */
+enum class Grouping(val key: String, val label: String) {
+    None("none", "Tanpa kelompok"),
+    Day("day", "Hari"),
+    Category("category", "Kategori");
+
+    companion object {
+        fun of(key: String) = entries.firstOrNull { it.key == key } ?: None
+    }
+}
+
+data class Section<T>(val title: String, val items: List<T>)
+
+/**
+ * Bagi daftar menjadi kelompok. day = tanggal "yyyy-MM-dd" (kosong = tanpa tanggal, paling bawah),
+ * category = kategori (kosong = "Tanpa kategori", paling bawah). Urutan di dalam kelompok tetap.
+ */
+fun <T> sections(
+    items: List<T>, g: Grouping, zone: ZoneId,
+    day: (T) -> String, category: (T) -> String,
+    noDay: String, newestFirst: Boolean = false,
+): List<Section<T>> = when (g) {
+    Grouping.None -> listOf(Section("", items))
+    Grouping.Day -> {
+        val byDay = items.groupBy(day)
+        val keys = byDay.keys.filter { it.isNotBlank() }.let { if (newestFirst) it.sortedDescending() else it.sorted() } +
+            listOfNotNull(byDay.keys.firstOrNull { it.isBlank() })
+        keys.map { k -> Section(if (k.isBlank()) noDay else Dates.friendlyDate(k, zone), byDay.getValue(k)) }
+    }
+    Grouping.Category -> {
+        val byCat = items.groupBy { category(it).trim() }
+        val keys = byCat.keys.filter { it.isNotBlank() }.sortedBy { it.lowercase() } + listOfNotNull(byCat.keys.firstOrNull { it.isBlank() })
+        keys.map { k -> Section(k.ifBlank { "Tanpa kategori" }, byCat.getValue(k)) }
+    }
+}
+
+/** Isi LazyColumn per kelompok: judul kelompok kecil + baris + garis pemisah. */
+fun <T> LazyListScope.sectioned(list: List<Section<T>>, key: (T) -> Any, row: @Composable (T) -> Unit) {
+    list.forEachIndexed { i, s ->
+        if (s.title.isNotEmpty()) item(key = "kelompok-$i-${s.title}") { SectionHeader(s.title, s.items.size) }
+        items(s.items, key = key) { row(it); HorizontalDivider() }
+    }
+}
+
+@Composable
+fun SectionHeader(title: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable

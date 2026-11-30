@@ -10,16 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.kikiraihan.aitodo.Note
 import com.kikiraihan.aitodo.Notifier
 import org.json.JSONObject
+import java.time.Instant
 
 @Composable
 fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: () -> Unit) {
@@ -50,22 +48,22 @@ fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: 
     var editing by remember { mutableStateOf<Note?>(null) }
     var deleting by remember { mutableStateOf<Note?>(null) }
     val ctx = LocalContext.current
-    val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-    val shown = model.notes.filter { n ->
-        (!pinnedOnly || n.pinned) && words.all { w -> "${n.title}\n${n.content}\n${n.list}".lowercase().contains(w) }
-    }
+    val shown = model.notes.filter { n -> (!pinnedOnly || n.pinned) && TextSearch.matches(listOf(n.title, n.content, n.list), query) }
+    // Hari = terakhir diubah (terbaru dulu, zona pengguna).
+    val groups = sections(shown, model.noteGroup, model.zone,
+        day = { n -> runCatching { Instant.parse(n.updatedAt).atZone(model.zone).toLocalDate().toString() }.getOrDefault("") },
+        category = { it.list }, noDay = "Tanpa tanggal", newestFirst = true)
 
     Column(modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(selected = !pinnedOnly, onClick = { pinnedOnly = false }, label = { Text("Semua") })
             FilterChip(selected = pinnedOnly, onClick = { pinnedOnly = true }, label = { Text("Disematkan") })
         }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            placeholder = { Text("Cari") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true)
+        SearchField(query, { query = it }, "Cari catatan")
         if (!model.loaded) return@Column Empty("Memuat…")
-        if (shown.isEmpty()) return@Column Empty(if (query.isNotBlank()) "Tidak ada catatan yang cocok." else "Belum ada catatan. Ketuk ＋ untuk menyimpan teks atau link.")
+        if (shown.isEmpty()) return@Column Empty(if (query.isNotBlank()) "Tidak ada catatan yang cocok dengan “${query.trim()}”." else "Belum ada catatan. Ketuk ＋ untuk menyimpan teks atau link.")
         LazyColumn(Modifier.fillMaxSize()) {
-            items(shown, key = { it.id }) { n ->
+            sectioned(groups, key = { it.id }) { n ->
                 SwipeRow(
                     start = SwipeAction(if (n.pinned) "Lepas" else "Sematkan", Icons.Outlined.PushPin, OkGreen) { togglePin(model, n) },
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = n },
@@ -75,7 +73,6 @@ fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: 
                         model.say(if (n.content.isBlank()) "Judul disalin" else "Judul & isi disalin")
                     }, onDelete = { deleting = n })
                 }
-                HorizontalDivider()
             }
         }
     }

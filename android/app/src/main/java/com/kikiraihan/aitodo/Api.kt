@@ -135,6 +135,10 @@ class Api(val base: String, private val token: String?) {
         val msgs = listOfNotNull(o.optJSONObject("user")?.let(Parse::chatMessage), o.optJSONObject("assistant")?.let(Parse::chatMessage))
         return msgs to o.optJSONObject("batch")?.let(Parse::batch)
     }
+    /** Hapus seluruh riwayat chat (kartu aksi yang menunggu ikut batal; yang sudah jalan tidak bisa di-undo lagi). */
+    suspend fun clearChat() = delete("/chat")
+    /** Model AI bawaan pilihan pengguna (0 = ikuti bawaan server); sama dengan Mac & web. */
+    suspend fun setDefaultModel(id: Long) = put("/me/prefs", JSONObject().put("defaultModelId", id))
     suspend fun batchAction(id: Long, action: String) = Parse.batch(post("/chat/batches/$id/$action").getJSONObject("batch"))
 
     // --- pembaruan aplikasi ------------------------------------------------------------

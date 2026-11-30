@@ -52,6 +52,18 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         private set
     var chatBusy by mutableStateOf(false)
         private set
+    /** Pengelompokan daftar per tab (Pengaturan → Tampilan); bawaan tanpa kelompok. */
+    var todoGroup by mutableStateOf(Grouping.of(prefs.todoGroup))
+        private set
+    var reminderGroup by mutableStateOf(Grouping.of(prefs.reminderGroup))
+        private set
+    var noteGroup by mutableStateOf(Grouping.of(prefs.noteGroup))
+        private set
+
+    fun chooseTodoGroup(g: Grouping) { todoGroup = g; prefs.todoGroup = g.key }
+    fun chooseReminderGroup(g: Grouping) { reminderGroup = g; prefs.reminderGroup = g.key }
+    fun chooseNoteGroup(g: Grouping) { noteGroup = g; prefs.noteGroup = g.key }
+
     /** Pesan singkat (snackbar). */
     var message by mutableStateOf<String?>(null)
 
@@ -188,6 +200,16 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** Hapus riwayat chat (sama dengan Mac → Hapus riwayat chat; dikonfirmasi di layar). */
+    fun clearChat() = act("Riwayat chat dihapus", reload = false) { a ->
+        a.clearChat()
+        chat = emptyList()
+        batches.clear()
+    }
+
+    /** Model AI bawaan untuk chat (0 = ikuti bawaan server). */
+    fun setDefaultModel(id: Long) = act("Model AI disimpan") { a -> a.setDefaultModel(id) }
 
     fun batchAction(id: Long, action: String) = act(reload = true) { a -> batches[id] = a.batchAction(id, action) }
 

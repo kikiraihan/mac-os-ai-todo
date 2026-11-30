@@ -336,13 +336,19 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] Android: menu bawah (`NavigationBar`) diganti segmented control di atas gaya Mac (`TabSegments`), judul besar
       di bawahnya tetap mengecil saat digulir
 
-## v0.23.0 — Kiriman dihapus
+## v0.23.0 — Kiriman dihapus; Android: cari, kelompok, menu ikon, geser sampai mentok
 
 - [x] **Kiriman antarperangkat dihapus** (fitur proyek lain, PasteLAN — keputusan pemilik): server `/api/clips` +
       tabel `clips` (di-`DROP`), tool MCP `send_to_devices`, web `/kiriman`, Mac (notifikasi Salin kiriman, "Kirim
       clipboard ke HP", "Kirim ke HP", polling kotak masuk), Android (tab Kiriman, Bagikan → kirim ke perangkat lain,
       kanal notifikasi "Kiriman" dihapus). Kotak masuk notifikasi + FCM tetap (dipakai pengingat & tenggat di Android)
-- [ ] Cek tampilan di HP sungguhan (layar 360dp: 4 tab di atas)
+- [x] Android: menu atas ikon saja (tombol terpilih bergeser), **cari** di Todo / Pengingat / Catatan (`SearchField` +
+      `TextSearch`), geser baru jalan kalau hampir mentok (`SwipeRow` sendiri, 85%, getar), **kelompokkan** Tanpa / Hari /
+      Kategori per tab (Pengaturan → Tampilan, bawaan tanpa), hapus riwayat chat + pilih model AI (Pengaturan → Asisten).
+      Tes `ListToolsTest`
+- [ ] Gaya antarmuka mengikuti aplikasi Muse (permintaan pemilik) — halaman Play Store tidak bisa dibuka dari sesi agen;
+      tunggu screenshot / deskripsi dari pemilik
+- [ ] Cek tampilan di HP sungguhan (layar 360dp: 4 ikon di atas, kolom cari, geser sampai mentok)
 
 ## Berikutnya
 

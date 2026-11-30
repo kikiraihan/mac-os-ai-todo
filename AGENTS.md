@@ -86,9 +86,13 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   di balik filter/tab kecil dengan bawaan yang paling ringkas, dan ingat pilihan pengguna.
 
 - **Android** (`android/`): Material 3 bawaan + aksen teal yang sama (`ui/Common.kt`), mode gelap. Menu tab di **atas**
-  berupa segmented control gaya Mac (`TabSegments` di `MainScreen.kt`: Asisten | Todo | Pengingat | Catatan;
-  bawaan Todo), judul besar di bawahnya, tombol utama ＋ bulat. Aksi baris =
-  geser (kanan = aksi utama, kiri = hapus dikonfirmasi) + jalan lain lewat ketuk / tekan lama. Tanggal & jam lewat
+  berupa segmented control **ikon saja** gaya Mac (`TabSegments` di `MainScreen.kt`: Asisten | Todo | Pengingat | Catatan;
+  bawaan Todo; nama tab = label aksesibilitas + judul besar di bawahnya), tombol utama ＋ bulat. Aksi baris =
+  geser (kanan = aksi utama, kiri = hapus dikonfirmasi) yang **baru jalan kalau digeser hampir mentok** (`SWIPE_COMMIT`
+  85%, getar saat lewat batas; kibasan cepat tidak dihitung) + jalan lain lewat ketuk / tekan lama. Tab Todo, Pengingat,
+  Catatan: kolom **cari** pil (`SearchField`, pencocokan `TextSearch` sama dengan Mac) selalu tampil di bawah filter;
+  **kelompokkan** Tanpa (bawaan) / Hari / Kategori per tab di Pengaturan → Tampilan (`Grouping`, `sections`). Tab
+  Asisten: hapus riwayat chat (ikon di header, dikonfirmasi); model AI bawaan dipilih di Pengaturan → Asisten. Tanggal & jam lewat
   `DateDialog` / `TimeDialog`. Notifikasi dari kotak masuk server dengan tombol Salin / Selesai / Tunda
   (`Notifier.kt`, `ActionReceiver.kt`) — jangan membuat jadwal notifikasi sendiri di HP.
 - **Tidak ada fitur kirim teks antarperangkat** (Kiriman dihapus di 0.23.0 — itu fitur proyek lain, PasteLAN). Jangan

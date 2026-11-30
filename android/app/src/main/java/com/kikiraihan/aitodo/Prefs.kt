@@ -53,6 +53,19 @@ class Prefs(context: Context) {
         get() = sp.getString("todo_filter", "today") ?: "today"
         set(v) = sp.edit().putString("todo_filter", v).apply()
 
+    /** Pengelompokan daftar: "none" (bawaan) | "day" | "category". */
+    var todoGroup: String
+        get() = sp.getString("todo_group", "none") ?: "none"
+        set(v) = sp.edit().putString("todo_group", v).apply()
+
+    var reminderGroup: String
+        get() = sp.getString("reminder_group", "none") ?: "none"
+        set(v) = sp.edit().putString("reminder_group", v).apply()
+
+    var noteGroup: String
+        get() = sp.getString("note_group", "none") ?: "none"
+        set(v) = sp.edit().putString("note_group", v).apply()
+
     var lastTab: Int
         get() = sp.getInt("last_tab", 1) // bawaan: tab Todo
         set(v) = sp.edit().putInt("last_tab", v).apply()

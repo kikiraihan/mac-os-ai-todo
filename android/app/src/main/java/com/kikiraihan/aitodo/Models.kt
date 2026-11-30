@@ -9,7 +9,21 @@ data class User(val id: Long, val username: String, val displayName: String) {
     val name get() = displayName.ifBlank { username }
 }
 
-data class Me(val user: User, val timezone: String, val hideContent: Boolean, val sessionId: Long, val version: String)
+data class Me(
+    val user: User,
+    val timezone: String,
+    val hideContent: Boolean,
+    val sessionId: Long,
+    val version: String,
+    /** Asisten AI di server (model yang boleh dipilih pengguna); null = server lama / asisten mati. */
+    val ai: AIInfo? = null,
+    /** Model bawaan pilihan pengguna (0 = ikuti bawaan server). */
+    val defaultModelId: Long = 0,
+)
+
+data class AIModel(val id: Long, val label: String, val free: Boolean)
+
+data class AIInfo(val enabled: Boolean, val defaultModelId: Long, val defaultModelLabel: String, val models: List<AIModel>)
 
 data class Todo(
     val id: Long,
@@ -95,6 +109,15 @@ object Parse {
         hideContent = o.optJSONObject("prefs")?.optBoolean("hideContent") ?: false,
         sessionId = o.long("sessionId"),
         version = o.str("version"),
+        ai = o.optJSONObject("ai")?.let(::aiInfo),
+        defaultModelId = o.optJSONObject("prefs")?.long("defaultModelId") ?: 0,
+    )
+
+    fun aiInfo(o: JSONObject) = AIInfo(
+        enabled = o.optBoolean("enabled"),
+        defaultModelId = o.long("defaultModelId"),
+        defaultModelLabel = o.str("defaultModelLabel"),
+        models = o.optJSONArray("models").mapObjects { m -> AIModel(m.long("id"), m.str("label").ifBlank { m.str("modelId") }, m.optBoolean("free")) },
     )
 
     fun todo(o: JSONObject) = Todo(

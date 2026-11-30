@@ -20,6 +20,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -115,6 +123,18 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
 
+            Text("Tampilan", style = MaterialTheme.typography.titleMedium)
+            Text("Kelompokkan daftar menurut hari atau kategori. Bawaan: tanpa kelompok.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            GroupingPicker("Todo", model.todoGroup, model::chooseTodoGroup)
+            GroupingPicker("Pengingat", model.reminderGroup, model::chooseReminderGroup)
+            GroupingPicker("Catatan", model.noteGroup, model::chooseNoteGroup)
+            HorizontalDivider()
+
+            Text("Asisten", style = MaterialTheme.typography.titleMedium)
+            ModelPicker(model)
+            HorizontalDivider()
+
             Text("Pembaruan aplikasi", style = MaterialTheme.typography.titleMedium)
             Text("Versi ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             updateText?.let { Text(it) }
@@ -129,6 +149,51 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
             }
             HorizontalDivider()
             TextButton(onClick = { model.logout(); onBack() }) { Text("Keluar", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+/** Pilihan 3 opsi = segmented control (Tanpa | Hari | Kategori). */
+@Composable
+private fun GroupingPicker(label: String, value: Grouping, onPick: (Grouping) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val opts = listOf(Grouping.None to "Tanpa", Grouping.Day to "Hari", Grouping.Category to "Kategori")
+            opts.forEachIndexed { i, (g, l) ->
+                SegmentedButton(value == g, { onPick(g) }, SegmentedButtonDefaults.itemShape(i, opts.size), icon = {}) { Text(l) }
+            }
+        }
+    }
+}
+
+/** Model AI bawaan untuk chat (disimpan di server, sama dengan Mac & web). 0 = ikuti bawaan server. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModelPicker(model: MainModel) {
+    val ai = model.me?.ai
+    if (ai == null || !ai.enabled || ai.models.isEmpty()) {
+        Text("Asisten belum diatur di server.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val chosen = model.me?.defaultModelId ?: 0
+    val serverDefault = "Bawaan server" + if (ai.defaultModelLabel.isNotBlank()) " (${ai.defaultModelLabel})" else ""
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
+        OutlinedTextField(
+            value = ai.models.firstOrNull { it.id == chosen }?.label ?: serverDefault,
+            onValueChange = {}, readOnly = true, label = { Text("Model AI untuk chat") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(serverDefault) }, onClick = { open = false; if (chosen != 0L) model.setDefaultModel(0) })
+            ai.models.forEach { m ->
+                DropdownMenuItem(text = { Text(m.label + if (m.free) " · gratis" else "") }, onClick = {
+                    open = false
+                    if (m.id != chosen) model.setDefaultModel(m.id)
+                })
+            }
         }
     }
 }
