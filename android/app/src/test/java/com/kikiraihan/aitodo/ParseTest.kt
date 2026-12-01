@@ -1,5 +1,6 @@
 package com.kikiraihan.aitodo
 
+import com.kikiraihan.aitodo.ui.isClearCommand
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,5 +92,11 @@ class ParseTest {
         assertFalse(Versions.newer("v0.22.0", "0.22.0"))
         assertFalse(Versions.newer("0.9.9", "0.22.0"))
         assertTrue(Versions.newer("1.0.0", "0.99.99"))
+    }
+
+    @Test fun clearCommand() {
+        assertTrue(isClearCommand(" /Clear\n"))
+        assertFalse(isClearCommand("/clear semua"))
+        assertFalse(isClearCommand("clear"))
     }
 }

@@ -48,6 +48,13 @@ function scrollDown() {
 async function send(msg) {
   const body = (msg ?? text.value).trim()
   if (!body || sending.value) return
+  // Perintah /clear = hapus semua pesan (dikonfirmasi dulu), tidak dikirim ke asisten.
+  if (body.toLowerCase() === '/clear') {
+    text.value = ''
+    await clearAll()
+    nextTick(() => input.value?.focus())
+    return
+  }
   sending.value = true
   text.value = ''
   const tempId = `tmp-${Date.now()}`
@@ -164,7 +171,7 @@ async function older() {
         <button v-for="s in suggestions" :key="s" class="chip" type="button" :disabled="sending" @click="send(s)">{{ s }}</button>
       </div>
       <form class="input-row" @submit.prevent="send()">
-        <textarea ref="input" v-model="text" rows="1" maxlength="2000" :placeholder="touch ? 'Ketik pesan…' : 'Ketik pesan… (Enter baris baru, ⌘/Ctrl+Enter kirim)'"
+        <textarea ref="input" v-model="text" rows="1" maxlength="2000" :placeholder="touch ? 'Ketik pesan…' : 'Ketik pesan… (Enter baris baru, ⌘/Ctrl+Enter kirim, /clear hapus semua)'"
           enterkeyhint="enter" :disabled="sending" @keydown="onKey"></textarea>
         <button class="btn primary" :disabled="sending || !text.trim()" aria-label="Kirim"><Icon name="send" /></button>
       </form>

@@ -1556,6 +1556,7 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         input.focusRingType = .none
         input.font = .systemFont(ofSize: 13.5)
         input.placeholderString = "Tulis tugas atau tanya asisten…"
+        input.toolTip = "↩ kirim, ⇧↩ baris baru. Ketik /clear untuk menghapus semua pesan."
         // Multi-baris: ↩ kirim, ⇧↩ (atau ⌥↩) baris baru — lihat control(_:textView:doCommandBy:)
         input.usesSingleLineMode = false
         input.cell?.isScrollable = false
@@ -1929,6 +1930,11 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         guard !text.isEmpty, !busy, store.connected else { return }
         input.stringValue = ""
         resizeInput()
+        // Perintah /clear = hapus semua pesan (dikonfirmasi dulu), tidak dikirim ke asisten.
+        if ChatCommand.isClear(text) {
+            confirmClearHistory()
+            return
+        }
         addUser(text)
         busy = true
         setThinking(true)

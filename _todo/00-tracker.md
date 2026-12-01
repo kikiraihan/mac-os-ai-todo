@@ -360,6 +360,12 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
+## v0.30.0 — perintah /clear di chat
+
+- [x] Ketik `/clear` di kotak pesan chat (web, Mac, Android) = hapus semua pesan; tidak dikirim ke asisten, tetap lewat
+      konfirmasi yang sama dengan tombol hapus riwayat
+- [x] Tes `ChatCommand.isClear` di `Tests/ClientCheck`
+
 ## v0.29.0 — admin → WhatsApp → Akses pengguna
 
 - [x] Tab **Akses pengguna** di admin → WhatsApp: Semua pengguna | Pengguna terpilih (daftar akun + cari, pilih semua /

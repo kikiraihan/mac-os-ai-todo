@@ -123,7 +123,6 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
     var tab by remember { mutableIntStateOf(model.prefs.lastTab.coerceIn(0, Tab.entries.size - 1)) }
     var settings by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    var clearingChat by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
 
     LaunchedEffect(openTab) {
@@ -153,9 +152,9 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
         if (!model.online) Icon(Icons.Outlined.CloudOff, "Offline", Modifier.padding(horizontal = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (current == Tab.Chat && model.chat.isNotEmpty()) {
             if (style == NavStyle.Drawer) {
-                IconButton(onClick = { clearingChat = true }) { Icon(Icons.Outlined.DeleteSweep, "Hapus riwayat chat") }
+                IconButton(onClick = { model.confirmClearChat = true }) { Icon(Icons.Outlined.DeleteSweep, "Hapus riwayat chat") }
             } else {
-                RoundIconButton(Icons.Outlined.DeleteSweep, "Hapus riwayat chat") { clearingChat = true }
+                RoundIconButton(Icons.Outlined.DeleteSweep, "Hapus riwayat chat") { model.confirmClearChat = true }
             }
         }
     }
@@ -234,14 +233,14 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
     } else {
         content()
     }
-    if (clearingChat) {
+    if (model.confirmClearChat) {
         // Sama dengan Mac: semua pesan dihapus; kartu aksi yang menunggu ikut batal, yang sudah jalan tidak bisa di-undo lagi.
         AlertDialog(
-            onDismissRequest = { clearingChat = false },
+            onDismissRequest = { model.confirmClearChat = false },
             title = { Text("Hapus riwayat chat?") },
             text = { Text("Semua pesan dengan asisten dihapus. Kartu aksi yang belum dikonfirmasi ikut batal, dan aksi yang sudah jalan tidak bisa di-undo lagi.") },
-            confirmButton = { TextButton(onClick = { clearingChat = false; model.clearChat() }) { Text("Hapus", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { clearingChat = false }) { Text("Batal") } },
+            confirmButton = { TextButton(onClick = { model.confirmClearChat = false; model.clearChat() }) { Text("Hapus", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { model.confirmClearChat = false }) { Text("Batal") } },
         )
     }
 }

@@ -77,6 +77,8 @@ check(TextSearch.matches(sTodo, query: "payment split"), "cari di detail, urutan
 check(TextSearch.matches(sTodo, query: "kerja irish"), "cari kategori + judul")
 check(!TextSearch.matches(sTodo, query: "singapay biller"), "satu kata tidak ada → tidak cocok")
 check(TextSearch.matches(["Café Kopi"], query: "cafe"), "aksen diabaikan")
+check(ChatCommand.isClear(" /Clear\n"), "perintah /clear dikenali (spasi & huruf besar diabaikan)")
+check(!ChatCommand.isClear("/clear semua") && !ChatCommand.isClear("clear"), "selain /clear persis → pesan biasa")
 let sRem = Reminder(id: 2, todoId: 1, title: "Siapkan bahan", message: "slide demo", nextFireAt: "", active: true, scheduleText: "Tiap hari 08:00")
 check(TextSearch.matches(sRem, todoTitle: sTodo.title, query: "singapay"), "pengingat cocok lewat judul todo terkait")
 check(TextSearch.matches(sRem, query: "demo tiap"), "pengingat: cari pesan & jadwal")
