@@ -360,6 +360,13 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
+## v0.29.0 — admin → WhatsApp → Akses pengguna
+
+- [x] Tab **Akses pengguna** di admin → WhatsApp: Semua pengguna | Pengguna terpilih (daftar akun + cari, pilih semua /
+      kosongkan), berlaku langsung tanpa restart, tersimpan (`wa_access` + `wa_users`), "Kembali ke .env" (`WAHA_USERS`)
+- [x] Pengguna yang dicabut: bagian WhatsApp hilang dari pengaturannya, pesan berhenti, nomor tetap tersimpan
+- [x] Tes `TestAdminWhatsAppAccess` (dari .env → admin, restart, semua, daftar kosong, kembali ke .env, bukan admin)
+
 ## v0.28.0 — admin → WhatsApp: session pengirim, scan QR, kirim tes, log pesan
 
 - [x] Admin → WhatsApp (`/admin/whatsapp`): status koneksi WAHA, statistik 7 hari, daftar session + status/nomor, pilih

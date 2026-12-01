@@ -24,9 +24,14 @@ import (
 const (
 	settingWASession = "wa_session"        // session pengirim pilihan admin ("" = WAHA_SESSION)
 	settingWAOwned   = "wa_owned_sessions" // session yang dibuat dari admin AI Todo, dipisah koma
+	// Akses pengguna (admin → WhatsApp → Akses pengguna): "all" = semua pengguna, "list" = hanya settingWAUsers,
+	// "" = belum pernah diatur admin → ikut WAHA_USERS dari environment.
+	settingWAAccess = "wa_access"
+	settingWAUsers  = "wa_users" // username dipisah koma (huruf kecil)
 )
 
-// LoadWhatsAppSession: dipanggil saat server mulai — session pilihan admin menimpa WAHA_SESSION.
+// LoadWhatsAppSession: dipanggil saat server mulai — session & akses pengguna pilihan admin menimpa
+// WAHA_SESSION / WAHA_USERS.
 func (s *Server) LoadWhatsAppSession() {
 	if s.WA == nil {
 		return
@@ -34,6 +39,98 @@ func (s *Server) LoadWhatsAppSession() {
 	if v, _ := s.DB.GetSetting(settingWASession); whatsapp.ValidSession(v) {
 		s.WA.SetSession(v)
 	}
+	switch mode, _ := s.DB.GetSetting(settingWAAccess); mode {
+	case "all":
+		s.WA.SetUsers(true, nil)
+	case "list":
+		v, _ := s.DB.GetSetting(settingWAUsers)
+		s.WA.SetUsers(false, whatsapp.SplitUsers(v))
+	}
+}
+
+// waAccess: akses yang berlaku sekarang untuk halaman admin.
+func (s *Server) waAccess() map[string]any {
+	all, names := s.WA.Users()
+	mode, _ := s.DB.GetSetting(settingWAAccess)
+	source := "admin"
+	if mode == "" {
+		source = "env" // belum pernah diatur dari admin
+	}
+	envAll := s.WA.EnvUsers == nil
+	envNames := []string{}
+	for n := range s.WA.EnvUsers {
+		envNames = append(envNames, n)
+	}
+	slices.Sort(envNames)
+	return map[string]any{"all": all, "users": names, "source": source, "envAll": envAll, "envUsers": envNames}
+}
+
+// PUT /api/admin/whatsapp/access — {"mode": "all"} semua pengguna, {"mode": "list", "users": ["budi"]} hanya yang dipilih,
+// {"mode": "env"} kembali ke WAHA_USERS. Berlaku langsung (tanpa restart); pengguna yang dicabut tidak lagi menerima pesan
+// WhatsApp dan bagian WhatsApp di pengaturannya hilang (nomornya tetap tersimpan kalau nanti diizinkan lagi).
+func (s *Server) adminSetWhatsAppAccess(w http.ResponseWriter, r *http.Request) {
+	if !s.waReady(w) {
+		return
+	}
+	var in struct {
+		Mode  string   `json:"mode"`
+		Users []string `json:"users"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	switch in.Mode {
+	case "all":
+		if err := s.saveWAAccess("all", ""); err != nil {
+			fail(w, err)
+			return
+		}
+		s.WA.SetUsers(true, nil)
+	case "list":
+		names := whatsapp.SplitUsers(strings.Join(in.Users, ","))
+		if len(names) > 500 {
+			writeErr(w, http.StatusBadRequest, "maksimal 500 pengguna")
+			return
+		}
+		// hanya username yang memang ada
+		existing := map[string]bool{}
+		all, err := s.DB.ListUsers()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		for _, u := range all {
+			existing[strings.ToLower(u.Username)] = true
+		}
+		for _, n := range names {
+			if !existing[n] {
+				writeErr(w, http.StatusBadRequest, "pengguna tidak ditemukan: "+n)
+				return
+			}
+		}
+		if err := s.saveWAAccess("list", strings.Join(names, ",")); err != nil {
+			fail(w, err)
+			return
+		}
+		s.WA.SetUsers(false, names)
+	case "env":
+		if err := s.saveWAAccess("", ""); err != nil {
+			fail(w, err)
+			return
+		}
+		s.WA.ResetUsers()
+	default:
+		writeErr(w, http.StatusBadRequest, "mode harus all, list, atau env")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"access": s.waAccess()})
+}
+
+func (s *Server) saveWAAccess(mode, users string) error {
+	if err := s.DB.SetSetting(settingWAAccess, mode); err != nil {
+		return err
+	}
+	return s.DB.SetSetting(settingWAUsers, users)
 }
 
 // RecordWhatsApp: pencatat hasil kirim (whatsapp.Client.OnSent) → tabel wa_messages, nomor disamarkan.
@@ -92,13 +189,23 @@ func (s *Server) adminWhatsApp(w http.ResponseWriter, r *http.Request) {
 	out["hasKey"] = s.WA.HasKey()
 	out["session"] = s.WA.Session()
 	out["envSession"] = s.WA.EnvSession
-	out["allUsers"] = s.WA.Users == nil
-	users := []string{}
-	for u := range s.WA.Users {
-		users = append(users, u)
+	access := s.waAccess()
+	out["access"] = access
+	out["allUsers"] = access["all"]
+	out["users"] = access["users"]
+	// Daftar akun pengguna untuk dipilih (hanya username / nama — tidak ada data pribadi lain).
+	type userRow struct {
+		Username    string `json:"username"`
+		DisplayName string `json:"displayName"`
+		Disabled    bool   `json:"disabled"`
 	}
-	slices.Sort(users)
-	out["users"] = users
+	accounts := []userRow{}
+	if list, err := s.DB.ListUsers(); err == nil {
+		for _, u := range list {
+			accounts = append(accounts, userRow{Username: strings.ToLower(u.Username), DisplayName: u.DisplayName, Disabled: u.Disabled})
+		}
+	}
+	out["accounts"] = accounts
 	ctx, cancel := waCtx(r)
 	defer cancel()
 	list, err := s.WA.Sessions(ctx)
