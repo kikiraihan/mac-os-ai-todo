@@ -369,7 +369,12 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       lembar ubah; Pengaturan → Integrasi Meegle (sakelar + contoh perintah)
 - [x] Mac: Pengaturan → Umum → "Impor dari Meegle", label di baris todo, klik kanan → Buka di Meegle
 - [x] Panduan `docs/INTEGRASI.md` (meegle-cli + MCP)
-- [ ] Pemilik: coba alur nyata (Claude Code + meegle-cli + token MCP baca & tulis)
+- [x] **Sinkron otomatis dari Mac** tanpa AI: aplikasi Mac menjalankan `meegle mywork todo` (login session meegle-cli) saat
+      terhubung, tiap 15 menit, ↻ / ⌘R / tombol Sinkronkan → `POST /api/integrations/meegle/sync` (output mentah, dibaca toleran
+      di `internal/meegle`; format asing → 422 berisi nama field saja). Status terakhir di Pengaturan Mac & web
+- [ ] Pemilik: coba di Mac dengan akun Meegle asli — kalau muncul "format output meegle-cli tidak dikenali", kirim daftar
+      field dari log server (`meegle: … field: …`) supaya pembacanya disesuaikan
+- [ ] Pemilik: coba juga alur lewat AI (Claude Code + meegle-cli + token MCP baca & tulis)
 - [ ] Berikutnya: impor otomatis di server (OpenAPI Meegle), sinkron status dua arah, Lark Tasks, label di Android
 
 ## v0.30.0 — perintah /clear di chat

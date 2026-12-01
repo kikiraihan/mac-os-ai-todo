@@ -107,3 +107,53 @@ func TestMCPSyncExternalTodos(t *testing.T) {
 		t.Fatalf("todo budi bocor: %v", out)
 	}
 }
+
+// Sinkron otomatis dari aplikasi Mac: output mentah meegle-cli → todo.
+func TestMeegleSyncEndpoint(t *testing.T) {
+	s, h := newTestServer(t)
+	mkUser(t, s, "budi")
+	web := login(t, h, "budi")
+	page := map[string]any{"list": []any{
+		map[string]any{"work_item_info": map[string]any{"work_item_id": 501, "work_item_name": "Review PR", "work_item_type_key": "story",
+			"project_simple_name": "web"}, "updated_at": 1},
+	}}
+	body := map[string]any{"host": "meegle.com", "todo": []any{page}}
+	if code, _ := web.do("POST", "/api/integrations/meegle/sync", body, true); code != 400 {
+		t.Fatalf("belum diaktifkan harus 400, dapat %d", code)
+	}
+	web.do("PUT", "/api/me/prefs", map[string]any{"meegle": true}, true)
+	code, out := web.do("POST", "/api/integrations/meegle/sync", body, true)
+	if code != 200 || out["summary"] != "1 baru" {
+		t.Fatalf("sinkron: %d %v", code, out)
+	}
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	td := out["todos"].([]any)[0].(map[string]any)
+	ext := td["external"].([]any)[0].(map[string]any)
+	if td["title"] != "Review PR" || ext["url"] != "https://meegle.com/web/story/detail/501" || ext["key"] != "#501" {
+		t.Fatalf("todo: %v", td)
+	}
+	// Status terakhir terlihat di prefs.
+	_, out = web.do("GET", "/api/me", nil, true)
+	if p := out["prefs"].(map[string]any); p["meegleLastSummary"] != "1 baru" || p["meegleLastSync"] == "" {
+		t.Fatalf("prefs: %v", p)
+	}
+	// Sinkron lagi tanpa perubahan di Meegle (updated_at sama) → todo tidak disentuh.
+	if _, out = web.do("POST", "/api/integrations/meegle/sync", body, true); out["summary"] != "tidak ada perubahan" {
+		t.Fatalf("tanpa perubahan: %v", out)
+	}
+	// Selesai di Meegle (muncul di halaman done, updated_at baru) → todo selesai.
+	page["list"].([]any)[0].(map[string]any)["updated_at"] = 2
+	body = map[string]any{"host": "meegle.com", "done": []any{page}}
+	if _, out = web.do("POST", "/api/integrations/meegle/sync", body, true); out["summary"] != "1 selesai" {
+		t.Fatalf("selesai: %v", out)
+	}
+	// Format asing → 422 dengan nama field saja.
+	code, out = web.do("POST", "/api/integrations/meegle/sync", map[string]any{"todo": []any{map[string]any{"list": []any{map[string]any{"x": 1}}}}}, true)
+	if code != 422 || out["keys"] == nil {
+		t.Fatalf("format asing: %d %v", code, out)
+	}
+	// Host tidak valid ditolak.
+	if code, _ := web.do("POST", "/api/integrations/meegle/sync", map[string]any{"host": "https://x", "todo": []any{page}}, true); code != 400 {
+		t.Fatalf("host tidak valid: %d", code)
+	}
+}

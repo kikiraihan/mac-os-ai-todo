@@ -408,13 +408,19 @@ onMounted(() => {
 
     <section class="card">
       <h3>Integrasi Meegle</h3>
-      <p class="muted small">Impor work item Meegle (Lark Project) yang ditugaskan kepadamu menjadi todo, satu arah. Yang mengambil
-        datanya AI-mu sendiri (mis. Claude Code dengan <b>meegle-cli</b>, login akun Meegle-mu) lalu mengirimnya lewat MCP di atas —
+      <p class="muted small">Work item Meegle (Lark Project) yang ditugaskan kepadamu otomatis masuk jadi todo, satu arah. Datanya
+        diambil <b>aplikasi Mac</b> lewat <b>meegle-cli</b> dengan login akun Meegle-mu (saat terhubung, tiap 15 menit, dan ↻) —
         server AI Todo tidak menyimpan login Meegle.</p>
-      <label class="check"><input v-model="meegleOn" type="checkbox" @change="saveMeegle" /> Izinkan AI mengimpor dari Meegle</label>
+      <label class="check"><input v-model="meegleOn" type="checkbox" @change="saveMeegle" /> Impor dari Meegle</label>
       <template v-if="meegleOn">
+        <p class="hint">
+          <template v-if="state.prefs?.meegleLastSync">Sinkron terakhir {{ timeAgo(state.prefs.meegleLastSync) }} ·
+            {{ state.prefs.meegleLastSummary }}.</template>
+          <template v-else>Belum pernah sinkron — pasang meegle-cli di Mac (<code>npx @lark-project/meegle@latest install</code>)
+            lalu buka aplikasi AI Todo di Mac.</template>
+        </p>
         <p class="hint">Judul & tenggat mengikuti Meegle; detail, kategori, prioritas, dan pengingat tetap milikmu. Selesai di Meegle =
-          todo selesai. Todo yang kamu hapus tidak diimpor lagi. Contoh perintah untuk AI:</p>
+          todo selesai. Todo yang kamu hapus tidak diimpor lagi. Tanpa Mac, minta AI lain (MCP) mengimpor, mis.:</p>
         <div class="token plain">
           <code>{{ meeglePrompt }}</code>
           <button class="btn sm" @click="copyPlain(meeglePrompt, 'Perintah')">Salin</button>

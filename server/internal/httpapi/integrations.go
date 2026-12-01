@@ -1,0 +1,138 @@
+package httpapi
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"aitodo/server/internal/core"
+	"aitodo/server/internal/db"
+	"aitodo/server/internal/meegle"
+	"aitodo/server/internal/scheduler"
+)
+
+// Sinkron otomatis Meegle dari aplikasi Mac: Mac menjalankan meegle-cli (login pengguna sendiri)
+// dan mengirim output mentahnya; server membaca (internal/meegle) lalu mengimpor lewat
+// core.UpsertExternalTodo — aturan sama dengan tool MCP sync_external_todos. Server tetap tidak
+// menyimpan login Meegle.
+
+const (
+	meegleSyncPath     = "/api/integrations/meegle/sync"
+	meegleMaxBody      = 4 << 20 // beberapa halaman × 50 item output CLI
+	meegleMaxPages     = 20
+	meegleMaxItems     = 500
+	meegleSyncsPerHour = 30
+)
+
+func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Host string            `json:"host"`
+		Todo []json.RawMessage `json:"todo"`
+		Done []json.RawMessage `json:"done"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	u := userOf(r)
+	m, err := s.DB.GetUserSettings(u.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !scheduler.PrefsFrom(m).Meegle {
+		writeErr(w, http.StatusBadRequest, "integrasi Meegle belum diaktifkan (Pengaturan → Integrasi Meegle)")
+		return
+	}
+	in.Host = strings.ToLower(strings.TrimSpace(in.Host))
+	if in.Host != "" && !meegle.ValidHost(in.Host) {
+		writeErr(w, http.StatusBadRequest, "host Meegle tidak valid")
+		return
+	}
+	if len(in.Todo)+len(in.Done) == 0 || len(in.Todo) > meegleMaxPages || len(in.Done) > meegleMaxPages {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("kirim 1–%d halaman todo/done", meegleMaxPages))
+		return
+	}
+	if !s.chatLimit.allow(fmt.Sprintf("meegle:%d", u.ID), meegleSyncsPerHour, time.Hour) {
+		writeErr(w, http.StatusTooManyRequests, "terlalu sering sinkron Meegle, coba lagi nanti")
+		return
+	}
+	loc := s.loc(u)
+	// Halaman todo dulu, lalu done (item yang sama di keduanya = selesai).
+	byID := map[string]core.ExternalItem{}
+	var order []string
+	var unknown *meegle.Unknown
+	pages := 0
+	for i, raws := range [][]json.RawMessage{in.Todo, in.Done} {
+		for _, raw := range raws {
+			items, unk := meegle.Parse(raw, in.Host, loc, i == 1)
+			if unk != nil && unknown == nil {
+				unknown = unk
+			}
+			pages++
+			for _, it := range items {
+				if _, seen := byID[it.ExternalID]; !seen {
+					order = append(order, it.ExternalID)
+				}
+				byID[it.ExternalID] = it
+			}
+		}
+	}
+	if len(order) == 0 && unknown != nil {
+		// Metadata saja: nama field, bukan isinya.
+		log.Printf("meegle: pengguna %d format output tidak dikenali, field: %s", u.ID, strings.Join(unknown.Keys, ","))
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"error": "format output meegle-cli tidak dikenali — laporkan ke pengembang AI Todo", "keys": unknown.Keys})
+		return
+	}
+	if len(order) > meegleMaxItems {
+		order = order[:meegleMaxItems]
+	}
+	counts := map[string]int{}
+	err = s.DB.Tx(func(tx *sql.Tx) error {
+		c := &core.Ctx{Q: tx, UserID: u.ID, Loc: loc, Source: core.ProviderMeegle}
+		for _, id := range order {
+			res, err := core.UpsertExternalTodo(c, core.ProviderMeegle, byID[id])
+			var ve *core.ValidationError
+			if errors.As(err, &ve) {
+				counts["error"]++
+				continue
+			} else if err != nil {
+				return err
+			}
+			counts[res.Action]++
+		}
+		return nil
+	})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	summary := meegleSummary(counts)
+	now := db.Now()
+	s.DB.SetUserSetting(u.ID, scheduler.KeyMeegleLastSync, now)
+	s.DB.SetUserSetting(u.ID, scheduler.KeyMeegleLastSummary, summary)
+	log.Printf("meegle: pengguna %d sinkron %d halaman, %d item: %v", u.ID, pages, len(order), counts)
+	s.Hub.Bump(u.ID)
+	writeJSON(w, http.StatusOK, map[string]any{"counts": counts, "items": len(order), "summary": summary, "lastSync": now})
+}
+
+// meegleSummary: ringkasan pendek untuk Pengaturan, mis. "2 baru · 1 diperbarui".
+func meegleSummary(c map[string]int) string {
+	var parts []string
+	for _, p := range []struct{ key, label string }{
+		{core.ExtCreated, "baru"}, {core.ExtUpdated, "diperbarui"}, {core.ExtCompleted, "selesai"}, {"error", "gagal"},
+	} {
+		if c[p.key] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", c[p.key], p.label))
+		}
+	}
+	if len(parts) == 0 {
+		return "tidak ada perubahan"
+	}
+	return strings.Join(parts, " · ")
+}

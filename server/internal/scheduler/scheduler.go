@@ -39,8 +39,11 @@ const (
 	keyLastWAMorning = "last_wa_morning_date"
 
 	// Integrasi Meegle (impor work item lewat MCP, lihat docs/INTEGRASI.md). "1" = aktif.
-	KeyMeegle        = "integration_meegle"
-	keyLastWAEvening = "last_wa_evening_date"
+	KeyMeegle = "integration_meegle"
+	// Hasil sinkron otomatis terakhir dari aplikasi Mac (hanya dibaca klien).
+	KeyMeegleLastSync    = "meegle_last_sync"    // RFC3339 UTC
+	KeyMeegleLastSummary = "meegle_last_summary" // mis. "2 baru · 1 diperbarui"
+	keyLastWAEvening     = "last_wa_evening_date"
 
 	DefaultBriefTime     = "06:30"
 	DefaultNudgeTime     = "19:00"
@@ -62,6 +65,9 @@ type UserPrefs struct {
 	WAReminders   bool     `json:"waReminders"`
 	// Meegle: pengguna mengizinkan AI (lewat MCP) mengimpor work item Meegle menjadi todo.
 	Meegle bool `json:"meegle"`
+	// Sinkron otomatis terakhir (dari aplikasi Mac lewat meegle-cli); tidak bisa diubah lewat PUT /me/prefs.
+	MeegleLastSync    string `json:"meegleLastSync"`
+	MeegleLastSummary string `json:"meegleLastSummary"`
 }
 
 func PrefsFrom(m map[string]string) UserPrefs {
@@ -88,6 +94,7 @@ func PrefsFrom(m map[string]string) UserPrefs {
 	p.HideContent = m[KeyHideContent] == "1"
 	p.DueNotify = m[KeyDueNotify] != "0"
 	p.Meegle = m[KeyMeegle] == "1"
+	p.MeegleLastSync, p.MeegleLastSummary = m[KeyMeegleLastSync], m[KeyMeegleLastSummary]
 	if v := strings.TrimSpace(m[KeyDefaultModelID]); v != "" {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil && id > 0 {
 			p.DefaultModelID = id
