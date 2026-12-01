@@ -200,11 +200,11 @@ func main() {
 	} else if wa != nil {
 		srv.WA = wa
 		wa.OnSent = srv.RecordWhatsApp // log pesan (admin → WhatsApp), tanpa isi pesan
-		srv.LoadWhatsAppSession()      // session pilihan admin menimpa WAHA_SESSION
+		srv.LoadWhatsAppSession()      // session & akses pengguna pilihan admin menimpa WAHA_SESSION / WAHA_USERS
 		go wa.Run(ctx)
 		who := "semua pengguna"
-		if wa.Users != nil {
-			who = strconv.Itoa(len(wa.Users)) + " pengguna (WAHA_USERS)"
+		if all, names := wa.Users(); !all {
+			who = strconv.Itoa(len(names)) + " pengguna"
 		}
 		log.Printf("WhatsApp (WAHA) aktif untuk %s", who)
 	}

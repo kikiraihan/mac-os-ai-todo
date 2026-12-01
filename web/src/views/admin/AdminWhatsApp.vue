@@ -20,7 +20,8 @@ const test = ref({ number: '', text: '' })
 
 function readTab() {
   try {
-    return localStorage.getItem('admin-wa-tab') === 'log' ? 'log' : 'koneksi'
+    const t = localStorage.getItem('admin-wa-tab')
+    return ['koneksi', 'akses', 'log'].includes(t) ? t : 'koneksi'
   } catch {
     return 'koneksi'
   }
@@ -50,6 +51,7 @@ async function load() {
   loading.value = true
   try {
     info.value = await get('/admin/whatsapp')
+    if (!accessDirty.value) resetAccessForm()
   } catch (e) {
     toast(errorText(e), 'error')
   } finally {
@@ -140,6 +142,63 @@ async function sendTest() {
   }
 }
 
+// --- Akses pengguna --------------------------------------------------------------------
+// Siapa yang boleh memakai WhatsApp. Bawaan dari WAHA_USERS (.env); setelah diatur di sini, pilihan admin yang berlaku.
+const access = ref({ all: true, users: new Set() })
+const accessDirty = ref(false)
+const userQuery = ref('')
+
+function resetAccessForm() {
+  const a = info.value?.access
+  if (!a) return
+  access.value = { all: a.all, users: new Set(a.users) }
+  accessDirty.value = false
+}
+function setAll(all) {
+  access.value = { ...access.value, all }
+  accessDirty.value = true
+}
+function toggleUser(name) {
+  const users = new Set(access.value.users)
+  users.has(name) ? users.delete(name) : users.add(name)
+  access.value = { ...access.value, users }
+  accessDirty.value = true
+}
+function selectShown(on) {
+  const users = new Set(access.value.users)
+  for (const u of shownAccounts.value) on ? users.add(u.username) : users.delete(u.username)
+  access.value = { ...access.value, users }
+  accessDirty.value = true
+}
+const shownAccounts = computed(() => {
+  const q = userQuery.value.trim().toLowerCase()
+  const list = info.value?.accounts || []
+  return q ? list.filter((u) => u.username.includes(q) || (u.displayName || '').toLowerCase().includes(q)) : list
+})
+const envText = computed(() => {
+  const a = info.value?.access
+  if (!a) return ''
+  return a.envAll ? 'semua pengguna' : a.envUsers.length ? a.envUsers.join(', ') : 'tidak ada'
+})
+
+async function saveAccess(mode) {
+  if (mode === 'env' && !confirm(`Kembali ke WAHA_USERS dari .env (${envText.value})?`)) return
+  if (mode === 'list' && access.value.users.size === 0 &&
+    !confirm('Tidak ada pengguna yang dipilih — semua pengguna berhenti menerima WhatsApp. Lanjutkan?')) return
+  busy.value = 'access'
+  try {
+    const body = mode === 'list' ? { mode, users: [...access.value.users] } : { mode }
+    const res = await put('/admin/whatsapp/access', body)
+    info.value = { ...info.value, access: res.access, allUsers: res.access.all, users: res.access.users }
+    resetAccessForm()
+    toast(res.access.all ? 'Semua pengguna boleh memakai WhatsApp' : `${res.access.users.length} pengguna boleh memakai WhatsApp`)
+  } catch (e) {
+    toast(errorText(e), 'error')
+  } finally {
+    busy.value = ''
+  }
+}
+
 // --- Log pesan -------------------------------------------------------------------------
 const list = ref(null) // { items, total, page, size, retentionDays }
 const f = ref({ q: '', kind: '', status: '' })
@@ -210,6 +269,7 @@ onUnmounted(stopQR)
 
     <div class="seg tabs" role="tablist" aria-label="Bagian">
       <button role="tab" :class="{ on: tab === 'koneksi' }" :aria-selected="tab === 'koneksi'" @click="setTab('koneksi')">Koneksi & session</button>
+      <button role="tab" :class="{ on: tab === 'akses' }" :aria-selected="tab === 'akses'" @click="setTab('akses')">Akses pengguna</button>
       <button role="tab" :class="{ on: tab === 'log' }" :aria-selected="tab === 'log'" @click="setTab('log')">Log pesan</button>
     </div>
 
@@ -237,7 +297,9 @@ onUnmounted(stopQR)
             <dt>API key</dt><dd>{{ info.hasKey ? 'Terpasang' : 'Kosong' }} <span class="muted">(WAHA_API_KEY, hanya di .env)</span></dd>
             <dt>Session bawaan</dt><dd class="mono">{{ info.envSession }} <span class="muted">(WAHA_SESSION)</span></dd>
             <dt>Boleh dipakai</dt>
-            <dd>{{ info.allUsers ? 'semua pengguna' : info.users.join(', ') }} <span class="muted">(WAHA_USERS)</span></dd>
+            <dd>{{ info.allUsers ? 'semua pengguna' : info.users.join(', ') || 'tidak ada' }}
+              <span class="muted">({{ info.access?.source === 'admin' ? 'diatur di admin' : 'WAHA_USERS' }})</span>
+              <a href="#" class="small" @click.prevent="setTab('akses')">Atur</a></dd>
           </dl>
           <p v-if="info.error" class="small err-msg">WAHA tidak bisa dihubungi: {{ info.error }}</p>
         </section>
@@ -316,6 +378,52 @@ onUnmounted(stopQR)
       <div v-else class="empty">Memuat…</div>
     </template>
 
+    <template v-else-if="tab === 'akses'">
+      <div v-if="info && !info.configured" class="card">
+        <p class="muted small">Atur koneksi WAHA dulu (tab Koneksi & session).</p>
+      </div>
+      <section v-else-if="info" class="card">
+        <h3>Siapa yang boleh memakai WhatsApp</h3>
+        <p class="muted small">Hanya pengguna yang diizinkan yang melihat bagian WhatsApp di pengaturannya (web, Android, Mac) dan
+          menerima pesan rutin & pengingat lewat WhatsApp. Pengguna yang dicabut langsung berhenti menerima pesan; nomornya tetap
+          tersimpan kalau nanti diizinkan lagi.</p>
+        <p class="small">
+          <span class="tag" :class="info.access.source === 'admin' ? 'accent' : ''">
+            {{ info.access.source === 'admin' ? 'Diatur di admin' : 'Dari .env (WAHA_USERS)' }}</span>
+          <span class="muted"> · WAHA_USERS di .env: {{ envText }}</span>
+        </p>
+        <div class="seg access-seg" role="radiogroup" aria-label="Akses WhatsApp">
+          <button role="radio" :class="{ on: access.all }" :aria-checked="access.all" @click="setAll(true)">Semua pengguna</button>
+          <button role="radio" :class="{ on: !access.all }" :aria-checked="!access.all" @click="setAll(false)">Pengguna terpilih</button>
+        </div>
+        <template v-if="!access.all">
+          <div class="row user-tools">
+            <input v-model="userQuery" type="search" class="grow" placeholder="Cari username / nama…" aria-label="Cari pengguna" />
+            <button class="btn sm" type="button" @click="selectShown(true)">Pilih semua</button>
+            <button class="btn sm" type="button" @click="selectShown(false)">Kosongkan</button>
+          </div>
+          <p class="small muted">{{ access.users.size }} dari {{ info.accounts.length }} pengguna dipilih</p>
+          <div v-if="!shownAccounts.length" class="empty">Tidak ada pengguna yang cocok.</div>
+          <ul class="user-list">
+            <li v-for="u in shownAccounts" :key="u.username">
+              <label class="check">
+                <input type="checkbox" :checked="access.users.has(u.username)" @change="toggleUser(u.username)" />
+                <b>{{ u.username }}</b>
+                <span v-if="u.displayName && u.displayName !== u.username" class="muted">{{ u.displayName }}</span>
+                <span v-if="u.disabled" class="tag">Nonaktif</span>
+              </label>
+            </li>
+          </ul>
+        </template>
+        <div class="actions">
+          <button v-if="info.access.source === 'admin'" class="btn" :disabled="!!busy" @click="saveAccess('env')">Kembali ke .env</button>
+          <button v-if="accessDirty" class="btn" :disabled="!!busy" @click="resetAccessForm">Batal</button>
+          <button class="btn primary" :disabled="!!busy || !accessDirty" @click="saveAccess(access.all ? 'all' : 'list')">Simpan</button>
+        </div>
+      </section>
+      <div v-else class="empty">Memuat…</div>
+    </template>
+
     <template v-else>
       <p class="muted small">Setiap percobaan kirim WhatsApp: pesan rutin pagi/malam, pengingat, dan tes. Isi pesan <b>tidak</b> disimpan
         (berisi todo pengguna) dan nomor disamarkan.
@@ -381,7 +489,7 @@ onUnmounted(stopQR)
   max-width: 1100px;
 }
 .tabs {
-  max-width: 360px;
+  max-width: 480px;
   margin-bottom: 16px;
 }
 .mono {
@@ -438,6 +546,34 @@ onUnmounted(stopQR)
   background: #fff;
   padding: 8px;
   border-radius: 8px;
+}
+.access-seg {
+  max-width: 360px;
+  margin: 12px 0;
+}
+.user-tools {
+  margin-bottom: 4px;
+}
+.user-tools .grow {
+  min-width: 220px; /* HP: kolom cari satu baris penuh, tombol turun ke bawahnya */
+}
+.user-list {
+  list-style: none;
+  margin: 8px 0 12px;
+  padding: 0;
+  max-height: 420px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+.user-list li {
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.user-list .check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
 }
 .filters {
   display: flex;

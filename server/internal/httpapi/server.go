@@ -162,6 +162,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/admin/system-logs", s.admin(s.adminSystemLogs))
 	m.HandleFunc("GET /api/admin/whatsapp", s.admin(s.adminWhatsApp))
 	m.HandleFunc("PUT /api/admin/whatsapp/session", s.admin(s.adminSetWhatsAppSession))
+	m.HandleFunc("PUT /api/admin/whatsapp/access", s.admin(s.adminSetWhatsAppAccess))
 	m.HandleFunc("POST /api/admin/whatsapp/sessions", s.admin(s.adminCreateWhatsAppSession))
 	m.HandleFunc("GET /api/admin/whatsapp/sessions/{name}", s.admin(s.adminWhatsAppSession))
 	m.HandleFunc("POST /api/admin/whatsapp/sessions/{name}/{action}", s.admin(s.adminWhatsAppSessionAction))

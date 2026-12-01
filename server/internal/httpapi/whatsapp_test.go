@@ -203,3 +203,77 @@ func TestAdminWhatsApp(t *testing.T) {
 		t.Fatalf("kosongkan log: %d %v", code, out)
 	}
 }
+
+func TestAdminWhatsAppAccess(t *testing.T) {
+	s, h := newTestServer(t)
+	mkAdmin(t, s, "root")
+	a := adminLogin(t, h, "root")
+	mkUser(t, s, "budi")
+	mkUser(t, s, "ani")
+	budi := login(t, h, "budi")
+	ani := login(t, h, "ani")
+	waha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/sessions" {
+			io.WriteString(w, `[]`)
+			return
+		}
+		io.WriteString(w, `{}`)
+	}))
+	defer waha.Close()
+	s.WA, _ = whatsapp.New(waha.URL, "", "", "budi") // WAHA_USERS=budi
+
+	enabled := func(c *client) bool {
+		_, me := c.do("GET", "/api/me", nil, true)
+		return me["whatsapp"].(map[string]any)["enabled"] == true
+	}
+	_, out := a.do("GET", "/api/admin/whatsapp", nil, true)
+	acc := out["access"].(map[string]any)
+	if acc["source"] != "env" || acc["all"] != false || len(acc["users"].([]any)) != 1 || len(out["accounts"].([]any)) != 2 {
+		t.Fatalf("awal (dari .env): %v / %v", acc, out["accounts"])
+	}
+	if !enabled(budi) || enabled(ani) {
+		t.Fatal("WAHA_USERS=budi")
+	}
+
+	// Pilih pengguna dari admin → langsung berlaku, tanpa restart.
+	if code, out := a.do("PUT", "/api/admin/whatsapp/access", map[string]any{"mode": "list", "users": []string{"Ani"}}, true); code != 200 ||
+		out["access"].(map[string]any)["source"] != "admin" {
+		t.Fatalf("pilih: %d %v", code, out)
+	}
+	if enabled(budi) || !enabled(ani) {
+		t.Fatal("akses baru belum berlaku")
+	}
+	if code, _ := budi.do("PUT", "/api/me/prefs", map[string]any{"waNumbers": []string{"081234567890"}}, true); code != 400 {
+		t.Fatalf("pengguna yang dicabut tidak boleh menyimpan nomor: %d", code)
+	}
+	if code, _ := a.do("PUT", "/api/admin/whatsapp/access", map[string]any{"mode": "list", "users": []string{"hantu"}}, true); code != 400 {
+		t.Fatalf("username tidak ada: %d", code)
+	}
+	if code, _ := a.do("PUT", "/api/admin/whatsapp/access", map[string]any{"mode": "semua"}, true); code != 400 {
+		t.Fatalf("mode tidak dikenal: %d", code)
+	}
+	// Bertahan setelah server mulai ulang.
+	s.WA, _ = whatsapp.New(waha.URL, "", "", "budi")
+	s.LoadWhatsAppSession()
+	if enabled(budi) || !enabled(ani) {
+		t.Fatal("akses dari admin hilang setelah restart")
+	}
+
+	// Semua pengguna, lalu daftar kosong (tidak ada yang boleh), lalu kembali ke .env.
+	a.do("PUT", "/api/admin/whatsapp/access", map[string]any{"mode": "all"}, true)
+	if !enabled(budi) || !enabled(ani) {
+		t.Fatal("semua pengguna")
+	}
+	a.do("PUT", "/api/admin/whatsapp/access", map[string]any{"mode": "list", "users": []string{}}, true)
+	if enabled(budi) || enabled(ani) {
+		t.Fatal("daftar kosong = tidak ada yang boleh")
+	}
+	_, out = a.do("PUT", "/api/admin/whatsapp/access", map[string]any{"mode": "env"}, true)
+	if out["access"].(map[string]any)["source"] != "env" || !enabled(budi) || enabled(ani) {
+		t.Fatalf("kembali ke .env: %v", out)
+	}
+	// Bukan admin → ditolak.
+	if code, _ := budi.do("PUT", "/api/admin/whatsapp/access", map[string]any{"mode": "all"}, true); code != 401 {
+		t.Fatalf("pengguna biasa: %d", code)
+	}
+}

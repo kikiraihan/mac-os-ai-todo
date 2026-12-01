@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,8 +31,8 @@ type Client struct {
 	base   string
 	apiKey string
 	http   *http.Client
-	// Users: username yang boleh memakai WhatsApp (WAHA_USERS); kosong = semua pengguna.
-	Users map[string]bool
+	// EnvUsers: username dari WAHA_USERS (nil = semua pengguna). Admin bisa menggantinya (SetUsers).
+	EnvUsers map[string]bool
 	// EnvSession: session dari WAHA_SESSION (bawaan). Admin bisa menggantinya (SetSession).
 	EnvSession string
 	// OnSent dipanggil setiap selesai mencoba mengirim satu pesan (admin → WhatsApp → Log pesan).
@@ -39,6 +40,7 @@ type Client struct {
 
 	mu      sync.RWMutex
 	session string
+	users   map[string]bool // yang berlaku sekarang; nil = semua pengguna
 	queue   chan job
 }
 
@@ -79,14 +81,13 @@ func New(baseURL, apiKey, session, users string) (*Client, error) {
 		}},
 		queue: make(chan job, 256),
 	}
-	for _, name := range strings.Split(users, ",") {
-		if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
-			if c.Users == nil {
-				c.Users = map[string]bool{}
-			}
-			c.Users[name] = true
+	if names := SplitUsers(users); len(names) > 0 {
+		c.EnvUsers = map[string]bool{}
+		for _, n := range names {
+			c.EnvUsers[n] = true
 		}
 	}
+	c.users = c.EnvUsers
 	return c, nil
 }
 
@@ -118,9 +119,66 @@ var sessionName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 // ValidSession: nama session aman dipakai di URL WAHA (huruf, angka, _ dan -).
 func ValidSession(name string) bool { return sessionName.MatchString(name) }
 
+// SplitUsers: "Budi, ani" → ["budi", "ani"] (huruf kecil, tanpa kosong & duplikat).
+func SplitUsers(s string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, n := range strings.Split(s, ",") {
+		if n = strings.ToLower(strings.TrimSpace(n)); n != "" && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // Allowed: pengguna ini boleh memakai notifikasi WhatsApp.
 func (c *Client) Allowed(username string) bool {
-	return c != nil && (c.Users == nil || c.Users[strings.ToLower(username)])
+	if c == nil {
+		return false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.users == nil || c.users[strings.ToLower(username)]
+}
+
+// Users: akses yang berlaku sekarang — all = semua pengguna, selain itu daftar username (urut abjad).
+func (c *Client) Users() (all bool, names []string) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.users == nil {
+		return true, []string{}
+	}
+	names = []string{}
+	for n := range c.users {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return false, names
+}
+
+// SetUsers mengganti siapa yang boleh memakai WhatsApp (admin → WhatsApp → Akses pengguna), tanpa restart.
+// all = semua pengguna; selain itu hanya names (boleh kosong = tidak ada yang boleh).
+func (c *Client) SetUsers(all bool, names []string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if all {
+		c.users = nil
+		return
+	}
+	c.users = map[string]bool{}
+	for _, n := range names {
+		if n = strings.ToLower(strings.TrimSpace(n)); n != "" {
+			c.users[n] = true
+		}
+	}
+}
+
+// ResetUsers: kembali ke WAHA_USERS dari environment.
+func (c *Client) ResetUsers() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.users = c.EnvUsers
 }
 
 // Run mengirim antrean pesan satu per satu (dipanggil sekali sebagai goroutine) supaya penjadwal
