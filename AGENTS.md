@@ -77,6 +77,9 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   server lama (404/405). Teks stream hanya pratinjau — kartu aksi & tambahan "Perlu konfirmasimu" baru ada di `done`.
 - Popover Mac: tab **Chat | Todo | Pengingat | Catatan**; filter "Selesai" selalu paling ujung (✓ di sana = batalkan selesai).
   Daftar todo dikelompokkan menurut Waktu (bawaan) atau Kategori — klik kanan filter / Pengaturan → Umum.
+  **Kelompok bisa dilipat** (Pengaturan → Umum, bawaan mati, sama dengan Android): klik judul kelompok di tab Todo,
+  Pengingat (Semua) & Catatan untuk buka/tutup (`GroupHeader`, logika `GroupFolding` di Client.swift, diingat di
+  `LocalPrefs.collapsedGroups`); saat mencari semua kelompok terbuka.
   Pengingat milik todo = ikon 🔔 di baris todo; tab Pengingat (Hari ini | Semua | Selesai) hanya pengingat tanpa
   todo, kecuali filter Semua = semua pengingat aktif per hari (termasuk milik todo); kelola lengkap di
   Pengaturan → Pengingat.

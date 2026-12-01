@@ -360,6 +360,13 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
+## v0.27.0 — Mac: kelompok bisa dilipat
+
+- [x] Popover Mac: judul kelompok di tab Todo, Pengingat (Semua) & Catatan bisa diklik untuk buka/tutup (⌄ / ›), sama dengan
+      Android; Pengaturan → Umum → "Kelompok bisa dilipat" (bawaan mati); yang dilipat diingat; saat mencari semua terbuka
+- [x] Logika `GroupFolding` (Client.swift) diuji di ClientCheck
+- [ ] Cek di Mac sungguhan: klik judul, kursor tangan, VoiceOver, terang & gelap
+
 ## v0.26.0 — pengaturan WhatsApp di Android & Mac, cari membuka kelompok terlipat
 
 - [x] Android: Pengaturan → WhatsApp (nomor tujuan, jam pagi/malam lewat `TimeDialog`, pengingat, Kirim tes)

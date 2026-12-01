@@ -35,6 +35,21 @@ struct Prefs: Codable {
 /// Notifikasi WhatsApp aktif di server untuk akun ini (WAHA terpasang & username diizinkan).
 struct WhatsAppInfo: Codable { let enabled: Bool }
 
+/// Kelompok yang bisa dilipat di popover (Pengaturan → Umum → "Kelompok bisa dilipat", sama dengan Android).
+/// Kunci = "tab:judul" (mis. "todo:Kantor", "reminder:Besok", "note:Disematkan"), disimpan lokal di Mac ini.
+enum GroupFolding {
+    static func key(_ tab: String, _ title: String) -> String { tab + ":" + title }
+
+    /// nil = judul kelompok biasa (fitur mati, atau sedang mencari: semua terbuka supaya hasil terlihat);
+    /// true = terlipat, false = terbuka.
+    static func state(enabled: Bool, searching: Bool, collapsed: Set<String>, key: String) -> Bool? {
+        guard enabled, !searching else { return nil }
+        return collapsed.contains(key)
+    }
+
+    static func toggled(_ collapsed: Set<String>, _ key: String) -> Set<String> { collapsed.symmetricDifference([key]) }
+}
+
 /// Kolom nomor WhatsApp di Pengaturan Mac: beberapa nomor dipisah koma / titik koma / baris baru.
 /// Perapian sebenarnya (0812… → 62812…, maks. 5) dilakukan server.
 enum WhatsAppNumbers {
