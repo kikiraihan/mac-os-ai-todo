@@ -38,7 +38,7 @@ func (s *Scheduler) waReminder(u db.User, p UserPrefs, r db.Reminder, n push.Not
 		return
 	}
 	if p.HideContent {
-		s.WA.Queue(p.WANumbers, "🔔 Ada pengingat. Buka AI Todo untuk melihatnya."+s.link(n.URL))
+		s.WA.Queue(u.ID, "reminder", p.WANumbers, "🔔 Ada pengingat. Buka AI Todo untuk melihatnya."+s.link(n.URL))
 		return
 	}
 	text := "🔔 *" + waEscape(r.Title) + "*"
@@ -50,7 +50,7 @@ func (s *Scheduler) waReminder(u db.User, p UserPrefs, r db.Reminder, n push.Not
 			text += "\nTodo: " + t.Title
 		}
 	}
-	s.WA.Queue(p.WANumbers, text+s.link(n.URL))
+	s.WA.Queue(u.ID, "reminder", p.WANumbers, text+s.link(n.URL))
 }
 
 // waMorning: pesan rutin pagi — semua todo yang belum selesai, per kategori.

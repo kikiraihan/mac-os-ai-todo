@@ -41,7 +41,7 @@ func (s *Server) whatsappTest(w http.ResponseWriter, r *http.Request) {
 	var failed []string
 	for _, n := range p.WANumbers {
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
-		err := s.WA.SendText(ctx, n, text)
+		err := s.WA.Send(ctx, u.ID, "test", n, text)
 		cancel()
 		if err != nil {
 			failed = append(failed, whatsapp.Mask(n)+": "+err.Error())

@@ -27,6 +27,7 @@ const router = createRouter({
     { path: '/admin/model', name: 'admin-models', component: () => import('./views/admin/AdminModels.vue'), meta: { admin: true, title: 'Model AI' } },
     { path: '/admin/asisten', name: 'admin-assistant', component: () => import('./views/admin/AdminAssistant.vue'), meta: { admin: true, title: 'Asisten' } },
     { path: '/admin/ai-call-log', name: 'admin-ai-calls', component: () => import('./views/admin/AdminAICalls.vue'), meta: { admin: true, title: 'AI Call Log' } },
+    { path: '/admin/whatsapp', name: 'admin-whatsapp', component: () => import('./views/admin/AdminWhatsApp.vue'), meta: { admin: true, title: 'WhatsApp' } },
     { path: '/admin/system-log', name: 'admin-system-log', component: () => import('./views/admin/AdminSystemLogs.vue'), meta: { admin: true, title: 'System Log' } },
     { path: '/admin/akun', name: 'admin-accounts', component: () => import('./views/admin/AdminAccounts.vue'), meta: { admin: true, title: 'Akun admin' } },
     { path: '/admin/:pathMatch(.*)*', redirect: '/admin' },

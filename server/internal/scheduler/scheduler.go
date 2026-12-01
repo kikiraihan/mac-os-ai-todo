@@ -106,7 +106,8 @@ type Scheduler struct {
 // WhatsApp: pengirim pesan WhatsApp (whatsapp.Client; diganti tiruan di tes).
 type WhatsApp interface {
 	Allowed(username string) bool
-	Queue(to []string, text string)
+	// Queue: kirim lewat antrean; userID & kind ("morning" | "evening" | "reminder") untuk log pesan admin.
+	Queue(userID int64, kind string, to []string, text string)
 }
 
 func (s *Scheduler) Run(ctx context.Context) {
@@ -299,14 +300,14 @@ func (s *Scheduler) daily(now time.Time, u db.User, p UserPrefs) {
 	if ready(p.WAMorningTime) && settings[keyLastWAMorning] != today {
 		if ok, _ := s.DB.ClaimUserSetting(u.ID, keyLastWAMorning, settings[keyLastWAMorning], today); ok {
 			if text, send := s.waMorning(u, p, local); send {
-				s.WA.Queue(p.WANumbers, text)
+				s.WA.Queue(u.ID, "morning", p.WANumbers, text)
 			}
 		}
 	}
 	if ready(p.WAEveningTime) && settings[keyLastWAEvening] != today {
 		if ok, _ := s.DB.ClaimUserSetting(u.ID, keyLastWAEvening, settings[keyLastWAEvening], today); ok {
 			if text, send := s.waEvening(u, p, local); send {
-				s.WA.Queue(p.WANumbers, text)
+				s.WA.Queue(u.ID, "evening", p.WANumbers, text)
 			}
 		}
 	}

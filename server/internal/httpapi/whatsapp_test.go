@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -74,5 +75,131 @@ func TestWhatsAppPrefsAndTest(t *testing.T) {
 	s.WA, _ = whatsapp.New(waha.URL, "k", "", "ani")
 	if code, _ := c.do("POST", "/api/whatsapp/test", nil, true); code != http.StatusNotImplemented {
 		t.Fatalf("WAHA_USERS: %d", code)
+	}
+}
+
+func TestAdminWhatsApp(t *testing.T) {
+	s, h := newTestServer(t)
+	mkAdmin(t, s, "root")
+	a := adminLogin(t, h, "root")
+	mkUser(t, s, "budi")
+	u := login(t, h, "budi")
+
+	// Tanpa WAHA: halaman bilang belum diatur, aksi 501.
+	if code, out := a.do("GET", "/api/admin/whatsapp", nil, true); code != 200 || out["configured"] != false {
+		t.Fatalf("%d %v", code, out)
+	}
+	if code, _ := a.do("POST", "/api/admin/whatsapp/test", map[string]string{"number": "0812345678901"}, true); code != 501 {
+		t.Fatalf("tes tanpa WAHA: %d", code)
+	}
+	// Bukan admin → ditolak.
+	if code, _ := u.do("GET", "/api/admin/whatsapp", nil, true); code != 401 {
+		t.Fatalf("pengguna biasa: %d", code)
+	}
+
+	var sent []map[string]any
+	waha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/sessions" && r.Method == http.MethodGet:
+			io.WriteString(w, `[{"name":"default","status":"WORKING","me":{"id":"628111@c.us","pushName":"Katili"}},{"name":"aitodo","status":"SCAN_QR_CODE"}]`)
+		case r.URL.Path == "/api/sessions/aitodo":
+			io.WriteString(w, `{"name":"aitodo","status":"SCAN_QR_CODE"}`)
+		case r.URL.Path == "/api/aitodo/auth/qr":
+			io.WriteString(w, `{"mimetype":"image/png","data":"iVBOR"}`)
+		case r.URL.Path == "/api/sessions/aitodo/start":
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Path == "/api/sessions" && r.Method == http.MethodPost:
+			io.WriteString(w, `{}`)
+		case r.URL.Path == "/api/sendText":
+			var b map[string]any
+			json.NewDecoder(r.Body).Decode(&b)
+			sent = append(sent, b)
+			io.WriteString(w, `{"id":"x"}`)
+		case r.Method == http.MethodPost || r.Method == http.MethodDelete:
+			io.WriteString(w, `{}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer waha.Close()
+	s.WA, _ = whatsapp.New(waha.URL, "k", "default", "")
+	s.WA.OnSent = s.RecordWhatsApp
+
+	_, out := a.do("GET", "/api/admin/whatsapp", nil, true)
+	if out["configured"] != true || out["session"] != "default" || out["hasKey"] != true || len(out["sessions"].([]any)) != 2 {
+		t.Fatalf("ringkasan: %v", out)
+	}
+	if _, has := out["apiKey"]; has {
+		t.Fatal("API key tidak boleh dikirim ke klien")
+	}
+
+	// Buat session milik AI Todo (belum ada di WAHA → dibuat & dinyalakan), lihat QR-nya.
+	if code, out := a.do("POST", "/api/admin/whatsapp/sessions", map[string]string{"name": "../x"}, true); code != 400 {
+		t.Fatalf("nama session: %d %v", code, out)
+	}
+	if code, _ := a.do("POST", "/api/admin/whatsapp/sessions", map[string]string{"name": "aitodo"}, true); code != 409 {
+		t.Fatalf("session yang sudah ada: %d", code) // "aitodo" sudah ada di WAHA tiruan
+	}
+	s.DB.SetSetting(settingWAOwned, "aitodo") // anggap dibuat dari sini
+	if code, out := a.do("GET", "/api/admin/whatsapp/sessions/aitodo", nil, true); code != 200 || out["qr"] != "data:image/png;base64,iVBOR" {
+		t.Fatalf("QR: %d %v", code, out)
+	}
+	// Session katilidev hanya bisa dilihat & dipilih, tidak bisa dihentikan / logout / dihapus.
+	if code, _ := a.do("POST", "/api/admin/whatsapp/sessions/default/logout", nil, true); code != 403 {
+		t.Fatalf("logout session katilidev: %d", code)
+	}
+	if code, _ := a.do("DELETE", "/api/admin/whatsapp/sessions/default", nil, true); code != 403 {
+		t.Fatalf("hapus session katilidev: %d", code)
+	}
+	if code, _ := a.do("POST", "/api/admin/whatsapp/sessions/aitodo/restart", nil, true); code != 200 {
+		t.Fatalf("restart session milik sendiri: %d", code)
+	}
+
+	// Pilih session pengirim → dipakai kirim & tersimpan.
+	if code, out := a.do("PUT", "/api/admin/whatsapp/session", map[string]string{"session": "aitodo"}, true); code != 200 || out["session"] != "aitodo" {
+		t.Fatalf("pilih session: %d %v", code, out)
+	}
+	if v, _ := s.DB.GetSetting(settingWAOwned); v != "aitodo" {
+		t.Fatal(v)
+	}
+	if code, _ := a.do("DELETE", "/api/admin/whatsapp/sessions/aitodo", nil, true); code != 409 {
+		t.Fatalf("hapus session yang sedang dipakai: %d", code)
+	}
+	if code, out := a.do("POST", "/api/admin/whatsapp/test", map[string]string{"number": "0812-3456-7890", "text": "halo admin"}, true); code != 200 ||
+		out["to"] != "62812•••890" {
+		t.Fatalf("tes admin: %d %v", code, out)
+	}
+	if len(sent) != 1 || sent[0]["session"] != "aitodo" || sent[0]["chatId"] != "6281234567890@c.us" {
+		t.Fatalf("terkirim: %v", sent)
+	}
+
+	// Tes dari pengguna ikut tercatat; log tanpa isi pesan & nomor tersamar.
+	u.do("PUT", "/api/me/prefs", map[string]any{"waNumbers": []string{"0857-1111-2222"}}, true)
+	if code, _ := u.do("POST", "/api/whatsapp/test", nil, true); code != 200 {
+		t.Fatalf("tes pengguna: %d", code)
+	}
+	code, out := a.do("GET", "/api/admin/whatsapp/messages", nil, true)
+	items := out["items"].([]any)
+	if code != 200 || len(items) != 2 || out["total"] != float64(2) {
+		t.Fatalf("log: %d %v", code, out)
+	}
+	first := items[0].(map[string]any)
+	if first["kind"] != "test" || first["username"] != "budi" || first["recipient"] != "62857•••222" || first["ok"] != true {
+		t.Fatalf("baris log: %v", first)
+	}
+	for _, it := range items {
+		raw, _ := json.Marshal(it)
+		if strings.Contains(string(raw), "halo admin") || strings.Contains(string(raw), "6281234567890") {
+			t.Fatalf("log tidak boleh berisi isi pesan / nomor lengkap: %s", raw)
+		}
+	}
+	if _, out := a.do("GET", "/api/admin/whatsapp/messages?kind=admin", nil, true); out["total"] != float64(1) {
+		t.Fatalf("filter jenis: %v", out)
+	}
+	if _, out := a.do("GET", "/api/admin/whatsapp", nil, true); out["sent7d"] != float64(2) {
+		t.Fatalf("statistik: %v", out)
+	}
+	if code, out := a.do("POST", "/api/admin/whatsapp/messages/delete", map[string]any{"all": true}, true); code != 200 || out["deleted"] != float64(2) {
+		t.Fatalf("kosongkan log: %d %v", code, out)
 	}
 }

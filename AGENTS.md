@@ -145,6 +145,11 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   menghormati "sembunyikan isi". Isi pesan memang lewat WhatsApp — beda dengan FCM. Diatur di web, Android (Pengaturan →
   WhatsApp) & Mac (Pengaturan → tab WhatsApp, `WhatsAppPage`), semuanya lewat `PUT /api/me/prefs` (`waNumbers`, `waMorningTime`,
   `waEveningTime`, `waReminders`) + `POST /api/whatsapp/test`; bagian itu hanya muncul kalau `/api/me` → `whatsapp.enabled`.
+  **Admin → WhatsApp** (`/admin/whatsapp`, `httpapi/admin_whatsapp.go`, pola WahaSettings + Simulator katilidev): status
+  koneksi, session pengirim pilihan admin (setting `wa_session`, menimpa `WAHA_SESSION`; alamat & key tetap env), buat
+  session + scan QR, kirim tes, dan log pesan `wa_messages` — **tanpa isi pesan, nomor disamarkan** (`whatsapp.Mask`),
+  karena isinya todo pengguna. Session yang **bukan** buatan AI Todo (`wa_owned_sessions`, mis. milik katilidev) hanya
+  boleh dilihat & dipilih: stop / restart / logout / hapus ditolak 403 — jangan dilonggarkan tanpa izin pemilik.
 - **Notifikasi**: semua lewat `push.Service.Notify` (kotak masuk + Web Push + FCM); WhatsApp tambahan dari penjadwal. Pesan FCM hanya berisi nomor
   notifikasi — isi tidak boleh dikirim lewat Google. `FCM_CREDENTIALS` hanya dari environment (sama seperti API key AI).
 - Semua `/api/` wajib header `X-AITodo: 1`; cookie `HttpOnly + Secure + SameSite=Strict`; CSP
