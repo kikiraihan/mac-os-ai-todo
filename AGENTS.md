@@ -75,6 +75,9 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   Indikator "berpikir/mengetik" hanya tampil selama belum ada teks sama sekali; setelah itu teks langsung tampil dengan
   kursor ▍ berkedip, lalu diganti jawaban akhir (`done`) beserta kartu aksinya. Klien jatuh ke `POST /api/chat` kalau
   server lama (404/405). Teks stream hanya pratinjau — kartu aksi & tambahan "Perlu konfirmasimu" baru ada di `done`.
+- **Perintah chat** (web, Mac, Android): ketik `/clear` (huruf besar/kecil & spasi diabaikan) = hapus semua pesan, tidak
+  dikirim ke asisten; tetap lewat konfirmasi yang sama dengan tombol hapus riwayat (`ChatCommand` di Client.swift,
+  `isClearCommand` di Android, `send()` di `ChatView.vue`). Perintah baru = tambah di ketiganya.
 - Popover Mac: tab **Chat | Todo | Pengingat | Catatan**; filter "Selesai" selalu paling ujung (✓ di sana = batalkan selesai).
   Daftar todo dikelompokkan menurut Waktu (bawaan) atau Kategori — klik kanan filter / Pengaturan → Umum.
   **Kelompok bisa dilipat** (Pengaturan → Umum, bawaan mati, sama dengan Android): klik judul kelompok di tab Todo,
@@ -159,7 +162,7 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   tampilan memakai zona pengguna (`web/src/dates.js`).
 - Jangan menyalin password contoh dari `.env.example`; server menolak berjalan dengannya.
 - Pembaruan PWA diatur `web/src/update.js` (service worker mode `prompt`, registrasi lewat
-  `virtual:pwa-register`). Jangan kembali ke `injectRegister: 'script'` / `autoUpdate`; `sw.js` & `index.html`
+  `virtual:pwa-register`; muat ulang otomatis dibatasi `AUTO_GUARD_MS` supaya tidak loop — jangan dihapus). Jangan kembali ke `injectRegister: 'script'` / `autoUpdate`; `sw.js` & `index.html`
   harus tetap `Cache-Control: no-cache` (`internal/webui`).
 
 ## Versi

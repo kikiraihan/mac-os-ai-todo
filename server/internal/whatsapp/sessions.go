@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // Pengelolaan session WAHA (admin → WhatsApp), mengikuti WahaService katilidev:
@@ -27,6 +28,20 @@ type Session struct {
 
 // ErrNotFound: session belum dibuat di WAHA.
 var ErrNotFound = errors.New("session belum ada di WAHA")
+
+// ErrCoreOnlyDefault: WAHA Core (versi gratis) hanya mendukung SATU session bernama "default";
+// membuat / menyalakan session lain ditolak WAHA (HTTP 422). Session tambahan butuh WAHA Plus.
+var ErrCoreOnlyDefault = errors.New(`WAHA di server ini versi Core: hanya bisa satu session bernama "default" ` +
+	`(dipakai bersama). Pilih "default" di daftar lalu klik Pakai, atau pakai WAHA Plus untuk session terpisah`)
+
+// coreOnlyDefault mengenali penolakan WAHA Core ("WAHA Core support only 'default' session…").
+func coreOnlyDefault(status int, raw []byte) bool {
+	if status != http.StatusUnprocessableEntity && status != http.StatusBadRequest {
+		return false
+	}
+	m := strings.ToLower(string(raw))
+	return strings.Contains(m, "only 'default'") || strings.Contains(m, "plus version")
+}
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
 	var rd io.Reader
@@ -53,6 +68,9 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if resp.StatusCode == http.StatusNotFound {
 		return ErrNotFound
+	}
+	if coreOnlyDefault(resp.StatusCode, raw) {
+		return ErrCoreOnlyDefault
 	}
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("WAHA HTTP %d%s", resp.StatusCode, errorDetail(raw))
@@ -98,7 +116,7 @@ func (c *Client) QR(ctx context.Context, name string) (string, error) {
 		Mimetype string `json:"mimetype"`
 		Data     string `json:"data"`
 	}
-	if err := c.do(ctx, http.MethodGet, "/api/"+esc(name)+"/auth/qr", nil, &out); err != nil {
+	if err := c.do(ctx, http.MethodGet, "/api/"+esc(name)+"/auth/qr?format=image", nil, &out); err != nil {
 		return "", err
 	}
 	if out.Data == "" {

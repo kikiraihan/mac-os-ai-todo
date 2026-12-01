@@ -229,6 +229,11 @@ class MainModel(app: Application) : AndroidViewModel(app) {
      */
     fun sendChat(text: String) {
         if (text.isBlank() || chatBusy) return
+        // Perintah /clear = hapus semua pesan (dikonfirmasi dulu di MainScreen), tidak dikirim ke asisten.
+        if (isClearCommand(text)) {
+            confirmClearChat = true
+            return
+        }
         chatBusy = true
         chatLive = ""
         val pending = ChatMessage(-System.nanoTime(), "user", text, 0)
@@ -263,6 +268,9 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** Dialog konfirmasi hapus riwayat chat (tombol di header atau perintah /clear). */
+    var confirmClearChat by mutableStateOf(false)
 
     /** Hapus riwayat chat (sama dengan Mac → Hapus riwayat chat; dikonfirmasi di layar). */
     fun clearChat() = act("Riwayat chat dihapus", reload = false) { a ->
@@ -331,3 +339,6 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
     }
 }
+
+/** Perintah `/clear` di kotak pesan chat (sama dengan Mac `ChatCommand.isClear` & web). */
+fun isClearCommand(text: String): Boolean = text.trim().lowercase() == "/clear"

@@ -167,6 +167,16 @@ func (s *Server) waReady(w http.ResponseWriter) bool {
 	return true
 }
 
+// writeWAErr: penolakan WAHA Core (hanya session "default") = 422 dengan penjelasan; selain itu 502
+// (WAHA tidak terjangkau / membalas error).
+func writeWAErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, whatsapp.ErrCoreOnlyDefault) {
+		writeErr(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	writeErr(w, http.StatusBadGateway, err.Error())
+}
+
 func waCtx(r *http.Request) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(r.Context(), 20*time.Second)
 }
@@ -247,6 +257,8 @@ func (s *Server) adminWhatsAppSession(w http.ResponseWriter, r *http.Request) {
 	if info.Status == "SCAN_QR_CODE" {
 		if qr, err := s.WA.QR(ctx, name); err == nil && qr != "" {
 			out["qr"] = qr
+		} else if err != nil {
+			out["qrError"] = err.Error() // tampil di kartu QR, bukan diam-diam "Menunggu QR…"
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -298,11 +310,11 @@ func (s *Server) adminCreateWhatsAppSession(w http.ResponseWriter, r *http.Reque
 		writeErr(w, http.StatusConflict, "session \""+in.Name+"\" sudah ada di WAHA — pilih saja dari daftar")
 		return
 	} else if !errors.Is(err, whatsapp.ErrNotFound) {
-		writeErr(w, http.StatusBadGateway, err.Error())
+		writeWAErr(w, err)
 		return
 	}
 	if err := s.WA.StartSession(ctx, in.Name); err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
+		writeWAErr(w, err)
 		return
 	}
 	owned := s.waOwned()
@@ -358,7 +370,7 @@ func (s *Server) adminWhatsAppSessionAction(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
+		writeWAErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

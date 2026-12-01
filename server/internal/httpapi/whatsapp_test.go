@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -108,6 +109,9 @@ func TestAdminWhatsApp(t *testing.T) {
 			io.WriteString(w, `{"mimetype":"image/png","data":"iVBOR"}`)
 		case r.URL.Path == "/api/sessions/aitodo/start":
 			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Path == "/api/sessions/kedua/start": // WAHA Core: hanya session "default"
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			io.WriteString(w, `{"statusCode":422,"message":"WAHA Core support only 'default' session. You tried to use 'kedua' session. If you want to run more then one WhatsApp account - please get WAHA PLUS version."}`)
 		case r.URL.Path == "/api/sessions" && r.Method == http.MethodPost:
 			io.WriteString(w, `{}`)
 		case r.URL.Path == "/api/sendText":
@@ -139,6 +143,14 @@ func TestAdminWhatsApp(t *testing.T) {
 	}
 	if code, _ := a.do("POST", "/api/admin/whatsapp/sessions", map[string]string{"name": "aitodo"}, true); code != 409 {
 		t.Fatalf("session yang sudah ada: %d", code) // "aitodo" sudah ada di WAHA tiruan
+	}
+	// WAHA Core menolak session selain "default" → 422 dengan penjelasan (bukan 502), tidak dicatat sebagai milik AI Todo.
+	if code, out := a.do("POST", "/api/admin/whatsapp/sessions", map[string]string{"name": "kedua"}, true); code != 422 ||
+		!strings.Contains(fmt.Sprint(out["error"]), "Core") {
+		t.Fatalf("WAHA Core: %d %v", code, out)
+	}
+	if v, _ := s.DB.GetSetting(settingWAOwned); v != "" {
+		t.Fatalf("session gagal tidak boleh tercatat: %q", v)
 	}
 	s.DB.SetSetting(settingWAOwned, "aitodo") // anggap dibuat dari sini
 	if code, out := a.do("GET", "/api/admin/whatsapp/sessions/aitodo", nil, true); code != 200 || out["qr"] != "data:image/png;base64,iVBOR" {

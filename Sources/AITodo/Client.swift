@@ -848,6 +848,17 @@ enum ManualOrder {
     }
 }
 
+// MARK: - Perintah chat
+
+/// Perintah garis miring di kotak pesan chat (tidak dikirim ke asisten).
+/// `/clear` = hapus semua pesan (tetap lewat konfirmasi, sama dengan tombol hapus riwayat).
+/// Sama dengan web (`ChatView.vue`) & Android (`MainModel.isClearCommand`).
+enum ChatCommand {
+    static func isClear(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "/clear"
+    }
+}
+
 // MARK: - Cari di popover (tab Todo & Pengingat)
 
 /// Pencocokan kata kunci: dipecah per spasi, setiap kata harus ada di salah satu kolom
