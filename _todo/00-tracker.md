@@ -365,6 +365,13 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] Ketik `/clear` di kotak pesan chat (web, Mac, Android) = hapus semua pesan; tidak dikirim ke asisten, tetap lewat
       konfirmasi yang sama dengan tombol hapus riwayat
 - [x] Tes `ChatCommand.isClear` di `Tests/ClientCheck`
+- [x] Bug web (pengguna & admin) muat ulang terus: `update.js` memuat ulang otomatis setiap ada service worker baru yang
+      menunggu; kalau SW itu tidak mau aktif, tiap muat ulang menemukannya lagi → loop. Sekarang maks. sekali per 2 menit per
+      tab (`AUTO_GUARD_MS`, sessionStorage), sisanya pesan + tombol Perbarui. Diuji dengan Playwright (SW dibuat macet)
+- [x] Admin → WhatsApp: buat session baru di WAHA Core (hanya boleh "default") dulu jadi 502 tanpa penjelasan → sekarang 422
+      + pesan jelas (pilih "default" lalu Pakai, atau WAHA Plus); kartu QR hanya dibuka kalau session benar-benar dibuat;
+      error ambil QR ditampilkan (`qrError`); QR diminta `?format=image`
+- [ ] Pemilik: pastikan pesan error 502 yang muncul di produksi (kalau bukan soal WAHA Core, kirim teksnya)
 
 ## v0.29.0 — admin → WhatsApp → Akses pengguna
 

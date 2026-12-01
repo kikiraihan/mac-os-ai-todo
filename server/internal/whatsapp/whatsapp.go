@@ -270,6 +270,16 @@ func errorDetail(raw []byte) string {
 		return ""
 	}
 	for _, m := range []any{v.Message, v.Error} {
+		// Validasi NestJS (WAHA) bisa berupa daftar pesan: gabungkan.
+		if list, ok := m.([]any); ok {
+			var parts []string
+			for _, it := range list {
+				if s, ok := it.(string); ok && s != "" {
+					parts = append(parts, s)
+				}
+			}
+			m = strings.Join(parts, "; ")
+		}
 		if s, ok := m.(string); ok && s != "" {
 			if len(s) > 200 {
 				s = s[:200]

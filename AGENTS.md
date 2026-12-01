@@ -162,7 +162,7 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   tampilan memakai zona pengguna (`web/src/dates.js`).
 - Jangan menyalin password contoh dari `.env.example`; server menolak berjalan dengannya.
 - Pembaruan PWA diatur `web/src/update.js` (service worker mode `prompt`, registrasi lewat
-  `virtual:pwa-register`). Jangan kembali ke `injectRegister: 'script'` / `autoUpdate`; `sw.js` & `index.html`
+  `virtual:pwa-register`; muat ulang otomatis dibatasi `AUTO_GUARD_MS` supaya tidak loop — jangan dihapus). Jangan kembali ke `injectRegister: 'script'` / `autoUpdate`; `sw.js` & `index.html`
   harus tetap `Cache-Control: no-cache` (`internal/webui`).
 
 ## Versi

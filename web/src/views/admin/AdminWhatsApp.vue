@@ -59,14 +59,17 @@ async function load() {
   }
 }
 
+// Mengembalikan true kalau aksi berhasil (mis. kartu QR hanya dibuka setelah session benar-benar dibuat).
 async function act(name, fn, done) {
   busy.value = name
   try {
     await fn()
     if (done) toast(done)
     await load()
+    return true
   } catch (e) {
     toast(errorText(e), 'error')
+    return false
   } finally {
     busy.value = ''
   }
@@ -79,8 +82,8 @@ const resetSession = () =>
 
 async function createSession() {
   const name = newName.value.trim()
-  await act('create', () => post('/admin/whatsapp/sessions', { name }), `Session “${name}” dibuat — scan QR untuk memasangkan nomor`)
-  if (!busy.value) openQR(name)
+  const ok = await act('create', () => post('/admin/whatsapp/sessions', { name }), `Session “${name}” dibuat — scan QR untuk memasangkan nomor`)
+  if (ok) openQR(name)
 }
 
 async function sessionAction(s, action) {
@@ -101,7 +104,7 @@ async function pollQR() {
   if (!qr.value) return
   try {
     const res = await get(`/admin/whatsapp/sessions/${encodeURIComponent(qr.value.name)}`)
-    qr.value = { name: qr.value.name, status: res.session.status, qr: res.qr || null, me: res.session.me }
+    qr.value = { name: qr.value.name, status: res.session.status, qr: res.qr || null, me: res.session.me, error: res.qrError || '' }
     if (res.session.status === 'WORKING') {
       stopQR()
       toast(`Nomor terhubung ke session “${res.session.name}”`)

@@ -8,7 +8,7 @@
 // Sekarang:
 // - Pembaruan dicek saat aplikasi dibuka, setiap kembali dari latar belakang, dan tiap jam.
 // - Versi baru yang ditemukan sesaat setelah aplikasi dibuka langsung dipasang (muat ulang otomatis),
-//   kecuali sedang mengetik. Selain itu: pesan singkat + tombol "Perbarui sekarang" di Pengaturan.
+//   kecuali sedang mengetik atau baru saja muat ulang otomatis (pengaman loop, lihat AUTO_GUARD_MS). Selain itu: pesan singkat + tombol "Perbarui sekarang" di Pengaturan.
 // - Versi server (/api/health) dibandingkan dengan versi aplikasi ini, jadi Pengaturan tahu kalau
 //   tampilan masih versi lama walau service worker belum menemukan pembaruannya.
 import { reactive } from 'vue'
@@ -50,6 +50,31 @@ export function serverNewer() {
   return !!update.serverVersion && cmp(update.serverVersion, appVersion) > 0
 }
 
+// Pengaman loop: muat ulang OTOMATIS paling banyak sekali per AUTO_GUARD_MS per tab. Kalau service worker
+// baru tidak mau aktif (mis. Safari/iOS, atau tertahan tab lain), setiap muat ulang menemukan "versi baru"
+// yang sama lagi dalam jendela FRESH_MS → muat ulang lagi → halaman (web & admin) refresh tanpa henti.
+// Dicatat di sessionStorage (bertahan saat muat ulang, hanya untuk tab ini); setelah itu cukup pesan +
+// tombol "Perbarui sekarang" di Pengaturan.
+const AUTO_GUARD_MS = 2 * 60 * 1000
+const AUTO_KEY = 'aitodo:autoUpdateAt'
+
+function autoReloadedRecently() {
+  try {
+    const t = parseInt(sessionStorage.getItem(AUTO_KEY) || '0', 10)
+    return Date.now() - t < AUTO_GUARD_MS
+  } catch {
+    return true // tanpa sessionStorage: jangan ambil risiko loop
+  }
+}
+
+function markAutoReload() {
+  try {
+    sessionStorage.setItem(AUTO_KEY, String(Date.now()))
+  } catch {
+    // abaikan
+  }
+}
+
 // Sedang mengetik (mis. pesan chat)? Jangan muat ulang otomatis supaya isian tidak hilang.
 function typing() {
   const el = document.activeElement
@@ -64,8 +89,10 @@ export function initUpdates() {
       immediate: true,
       onNeedRefresh() {
         update.available = true
-        if (Date.now() - openedAt < FRESH_MS && !typing()) applyUpdate()
-        else toast('Versi baru tersedia — Pengaturan → Perbarui sekarang')
+        if (Date.now() - openedAt < FRESH_MS && !typing() && !autoReloadedRecently()) {
+          markAutoReload()
+          applyUpdate()
+        } else toast('Versi baru tersedia — Pengaturan → Perbarui sekarang')
       },
       onRegisteredSW(_url, reg) {
         registration = reg || null
