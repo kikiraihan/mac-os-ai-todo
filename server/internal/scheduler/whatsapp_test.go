@@ -20,7 +20,7 @@ type fakeWA struct {
 }
 
 func (f *fakeWA) Allowed(username string) bool { return !f.deny }
-func (f *fakeWA) Queue(to []string, text string) {
+func (f *fakeWA) Queue(userID int64, kind string, to []string, text string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.to = append(f.to, to)

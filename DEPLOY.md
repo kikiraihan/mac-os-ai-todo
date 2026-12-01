@@ -149,6 +149,10 @@ Docker katilidev supaya bisa memanggil `http://katilidev-waha:3000` — port WAH
    ```
 4. `make up` lalu cek log: `WhatsApp (WAHA) aktif untuk ...`. Pengguna mengisi nomor di web → Pengaturan →
    WhatsApp → **Kirim tes**.
+5. Selanjutnya dikelola dari **admin → WhatsApp** (`/admin/whatsapp`): status koneksi, pilih session pengirim (menimpa
+   `WAHA_SESSION`), buat session sendiri untuk AI Todo + scan QR (nomor pengirim terpisah dari katilidev), kirim tes,
+   dan **log pesan** (tanpa isi pesan, nomor disamarkan, disimpan 30 hari). Session katilidev hanya bisa dipilih —
+   stop / logout / hapus hanya untuk session yang dibuat dari admin AI Todo.
 
 Jangan mengubah apa pun di project katilidev (container, `.env`, session WAHA). Kalau katilidev di-deploy ulang,
 jaringannya tetap sama; kalau container AI Todo gagal start dengan `network ... not found`, katilidev sedang mati —

@@ -199,6 +199,8 @@ func main() {
 		log.Printf("PERINGATAN: %v — WhatsApp dimatikan", err)
 	} else if wa != nil {
 		srv.WA = wa
+		wa.OnSent = srv.RecordWhatsApp // log pesan (admin → WhatsApp), tanpa isi pesan
+		srv.LoadWhatsAppSession()      // session pilihan admin menimpa WAHA_SESSION
 		go wa.Run(ctx)
 		who := "semua pengguna"
 		if wa.Users != nil {
@@ -394,6 +396,9 @@ func housekeeping(ctx context.Context, d *db.DB, aiCallRetentionDays int) {
 			if err := d.PruneAICalls(time.Now().AddDate(0, 0, -aiCallRetentionDays)); err != nil {
 				log.Printf("housekeeping: ai call log: %v", err)
 			}
+		}
+		if err := d.PruneWAMessages(time.Now().AddDate(0, 0, -httpapi.WAMessageRetentionDays)); err != nil {
+			log.Printf("housekeeping: log pesan whatsapp: %v", err)
 		}
 		select {
 		case <-ctx.Done():

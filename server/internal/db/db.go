@@ -225,6 +225,22 @@ CREATE TABLE IF NOT EXISTS ai_calls (
 );
 CREATE INDEX IF NOT EXISTS idx_ai_calls_created ON ai_calls(created_at);
 
+-- Log pesan WhatsApp (WAHA): metadata saja — tanpa isi pesan (isinya judul todo pengguna) dan nomor
+-- disamarkan, supaya admin bisa memantau pengiriman tanpa membaca data pengguna.
+CREATE TABLE IF NOT EXISTS wa_messages (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	kind TEXT NOT NULL DEFAULT '',
+	recipient TEXT NOT NULL DEFAULT '',
+	session TEXT NOT NULL DEFAULT '',
+	ok INTEGER NOT NULL DEFAULT 0,
+	error TEXT NOT NULL DEFAULT '',
+	chars INTEGER NOT NULL DEFAULT 0,
+	latency_ms INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wa_messages_created ON wa_messages(created_at);
+
 CREATE TABLE IF NOT EXISTS push_subscriptions (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -86,6 +86,7 @@ onMounted(() => load().catch((e) => toast(errorText(e), 'error')))
       <RouterLink v-if="state.me" to="/" class="more-link"><Icon name="swap" :size="18" /> Ke mode pengguna ({{ state.me.username }})</RouterLink>
       <RouterLink v-else to="/masuk" class="more-link"><Icon name="swap" :size="18" /> Masuk sebagai pengguna</RouterLink>
       <RouterLink to="/admin/asisten" class="more-link"><Icon name="spark" :size="18" /> Asisten</RouterLink>
+      <RouterLink to="/admin/whatsapp" class="more-link"><Icon name="send" :size="18" /> WhatsApp</RouterLink>
       <RouterLink to="/admin/ai-call-log" class="more-link"><Icon name="list" :size="18" /> AI Call Log</RouterLink>
       <RouterLink to="/admin/system-log" class="more-link"><Icon name="alert" :size="18" /> System Log</RouterLink>
     </nav>

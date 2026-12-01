@@ -360,6 +360,15 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
+## v0.28.0 — admin → WhatsApp: session pengirim, scan QR, kirim tes, log pesan
+
+- [x] Admin → WhatsApp (`/admin/whatsapp`): status koneksi WAHA, statistik 7 hari, daftar session + status/nomor, pilih
+      session pengirim (menimpa `WAHA_SESSION`), buat session baru + scan QR (dimuat ulang tiap 5 detik), kirim tes
+- [x] Session milik katilidev hanya bisa dipilih; stop/restart/logout/hapus hanya session buatan AI Todo (403 selain itu)
+- [x] Log pesan `wa_messages` (pagi/malam/pengingat/tes pengguna/tes admin): status, error, session, nomor tersamar,
+      tanpa isi pesan; filter, hapus terpilih/kosongkan, otomatis dihapus setelah 30 hari
+- [ ] Cek di VPS: daftar session katilidev tampil, buat session `aitodo` + scan QR, pindah session, log terisi
+
 ## v0.27.0 — Mac: kelompok bisa dilipat
 
 - [x] Popover Mac: judul kelompok di tab Todo, Pengingat (Semua) & Catatan bisa diklik untuk buka/tutup (⌄ / ›), sama dengan

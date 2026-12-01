@@ -16,7 +16,9 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -25,19 +27,37 @@ const MaxNumbers = 5
 
 // Client: klien WAHA. nil = fitur WhatsApp mati.
 type Client struct {
-	base    string
-	apiKey  string
-	session string
-	http    *http.Client
+	base   string
+	apiKey string
+	http   *http.Client
 	// Users: username yang boleh memakai WhatsApp (WAHA_USERS); kosong = semua pengguna.
 	Users map[string]bool
+	// EnvSession: session dari WAHA_SESSION (bawaan). Admin bisa menggantinya (SetSession).
+	EnvSession string
+	// OnSent dipanggil setiap selesai mencoba mengirim satu pesan (admin → WhatsApp → Log pesan).
+	OnSent func(Result)
 
-	queue chan job
+	mu      sync.RWMutex
+	session string
+	queue   chan job
+}
+
+// Result: hasil satu percobaan kirim — tanpa isi pesan (hanya panjangnya).
+type Result struct {
+	UserID  int64
+	Kind    string // morning | evening | reminder | test | admin
+	To      string // nomor lengkap; pencatat menyamarkannya (Mask)
+	Session string
+	Chars   int
+	Latency time.Duration
+	Err     error
 }
 
 type job struct {
-	to   []string
-	text string
+	userID int64
+	kind   string
+	to     []string
+	text   string
 }
 
 // New membuat klien dari konfigurasi env. baseURL kosong → (nil, nil): fitur mati.
@@ -53,7 +73,7 @@ func New(baseURL, apiKey, session, users string) (*Client, error) {
 	if strings.TrimSpace(session) == "" {
 		session = "default"
 	}
-	c := &Client{base: baseURL, apiKey: strings.TrimSpace(apiKey), session: strings.TrimSpace(session),
+	c := &Client{base: baseURL, apiKey: strings.TrimSpace(apiKey), session: strings.TrimSpace(session), EnvSession: strings.TrimSpace(session),
 		http: &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errors.New("redirect tidak diikuti")
 		}},
@@ -70,6 +90,34 @@ func New(baseURL, apiKey, session, users string) (*Client, error) {
 	return c, nil
 }
 
+// BaseURL: alamat WAHA (dari WAHA_BASE_URL; bukan rahasia, ditampilkan di admin).
+func (c *Client) BaseURL() string { return c.base }
+
+// HasKey: WAHA_API_KEY terisi (nilainya tidak pernah ditampilkan).
+func (c *Client) HasKey() bool { return c.apiKey != "" }
+
+// Session: session WAHA yang dipakai mengirim sekarang.
+func (c *Client) Session() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.session
+}
+
+// SetSession mengganti session pengirim (admin → WhatsApp). "" = kembali ke WAHA_SESSION.
+func (c *Client) SetSession(name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if name = strings.TrimSpace(name); name == "" {
+		name = c.EnvSession
+	}
+	c.session = name
+}
+
+var sessionName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// ValidSession: nama session aman dipakai di URL WAHA (huruf, angka, _ dan -).
+func ValidSession(name string) bool { return sessionName.MatchString(name) }
+
 // Allowed: pengguna ini boleh memakai notifikasi WhatsApp.
 func (c *Client) Allowed(username string) bool {
 	return c != nil && (c.Users == nil || c.Users[strings.ToLower(username)])
@@ -85,7 +133,7 @@ func (c *Client) Run(ctx context.Context) {
 		case j := <-c.queue:
 			for _, to := range j.to {
 				sctx, cancel := context.WithTimeout(ctx, 25*time.Second)
-				if err := c.SendText(sctx, to, j.text); err != nil {
+				if err := c.Send(sctx, j.userID, j.kind, to, j.text); err != nil {
 					log.Printf("whatsapp: kirim ke %s gagal: %v", Mask(to), err)
 				}
 				cancel()
@@ -95,20 +143,44 @@ func (c *Client) Run(ctx context.Context) {
 }
 
 // Queue menaruh pesan di antrean kirim (tidak menunggu). Antrean penuh → pesan dibuang (dicatat).
-func (c *Client) Queue(to []string, text string) {
+// userID & kind hanya untuk log pesan.
+func (c *Client) Queue(userID int64, kind string, to []string, text string) {
 	if c == nil || len(to) == 0 || strings.TrimSpace(text) == "" {
 		return
 	}
 	select {
-	case c.queue <- job{to: append([]string(nil), to...), text: text}:
+	case c.queue <- job{userID: userID, kind: kind, to: append([]string(nil), to...), text: text}:
 	default:
 		log.Printf("whatsapp: antrean penuh, pesan dibuang")
+		for _, to := range to {
+			c.record(Result{UserID: userID, Kind: kind, To: to, Session: c.Session(), Chars: len([]rune(text)),
+				Err: errors.New("antrean penuh, pesan dibuang")})
+		}
 	}
 }
 
-// SendText mengirim satu pesan teks ke satu nomor (format internasional tanpa +, mis. 6281234567890).
+// Send mengirim satu pesan lalu mencatat hasilnya (OnSent).
+func (c *Client) Send(ctx context.Context, userID int64, kind, phone, text string) error {
+	session := c.Session()
+	start := time.Now()
+	err := c.sendText(ctx, session, phone, text)
+	c.record(Result{UserID: userID, Kind: kind, To: phone, Session: session, Chars: len([]rune(text)), Latency: time.Since(start), Err: err})
+	return err
+}
+
+func (c *Client) record(r Result) {
+	if c.OnSent != nil {
+		c.OnSent(r)
+	}
+}
+
+// SendText mengirim satu pesan teks ke satu nomor (format internasional tanpa +, mis. 6281234567890) tanpa mencatat.
 func (c *Client) SendText(ctx context.Context, phone, text string) error {
-	body, _ := json.Marshal(map[string]any{"session": c.session, "chatId": phone + "@c.us", "text": text})
+	return c.sendText(ctx, c.Session(), phone, text)
+}
+
+func (c *Client) sendText(ctx context.Context, session, phone, text string) error {
+	body, _ := json.Marshal(map[string]any{"session": session, "chatId": phone + "@c.us", "text": text})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/api/sendText", bytes.NewReader(body))
 	if err != nil {
 		return err
