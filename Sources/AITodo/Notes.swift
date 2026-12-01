@@ -392,11 +392,15 @@ final class NotesPane: NSView, NSGestureRecognizerDelegate, NSTextFieldDelegate,
         guard !notes.isEmpty, left > 0 else { return }
         let rows = Array(notes.prefix(left))
         left -= rows.count
-        let h = UI.label("\(title)  \(notes.count)", size: 12, weight: .semibold, color: .secondaryLabelColor)
-        let wrap = NSView()
-        wrap.addSubview(h)
-        UI.pin(h, to: wrap, top: 10, bottom: 2)
-        addListRow(wrap)
+        // Bisa dilipat (Pengaturan → Umum), kecuali saat mencari: semua terbuka supaya hasilnya terlihat.
+        let key = GroupFolding.key("note", title)
+        let collapsed = GroupFolding.state(enabled: LocalPrefs.collapsibleGroups, searching: searching,
+                                           collapsed: LocalPrefs.collapsedGroups, key: key)
+        addListRow(GroupHeader(title, count: notes.count, collapsed: collapsed) { [weak self] in
+            LocalPrefs.collapsedGroups = GroupFolding.toggled(LocalPrefs.collapsedGroups, key)
+            self?.rebuild()
+        })
+        if collapsed == true { return }
         for n in rows {
             if let editor, editor.note.id == n.id { addListRow(editor); continue }
             addListRow(noteRow(n, inPinned: title == "Disematkan"))

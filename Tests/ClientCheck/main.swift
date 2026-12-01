@@ -38,6 +38,17 @@ let placed = ManualOrder.place([3, 1], in: [9, 1, 7, 3, 8], keep: [1, 3, 7, 9])
 check(placed == [9, 7, 3, 1], "simpan urutan kelompok: kelompok lain tetap, id yang hilang dibuang (\(placed))")
 check(ManualOrder.reset([3, 1], in: [9, 3, 1]) == [9], "kembalikan kelompok ke urutan bawaan")
 
+// Kelompok bisa dilipat di popover (Pengaturan → Umum), sama dengan Android
+let foldKey = GroupFolding.key("todo", "Kantor")
+check(foldKey == "todo:Kantor", "kunci kelompok = tab:judul")
+check(GroupFolding.state(enabled: false, searching: false, collapsed: [foldKey], key: foldKey) == nil, "fitur mati → judul biasa (tidak bisa dilipat)")
+check(GroupFolding.state(enabled: true, searching: false, collapsed: [foldKey], key: foldKey) == true, "kelompok terlipat")
+check(GroupFolding.state(enabled: true, searching: false, collapsed: [], key: foldKey) == false, "kelompok terbuka")
+check(GroupFolding.state(enabled: true, searching: true, collapsed: [foldKey], key: foldKey) == nil, "sedang mencari → semua kelompok terbuka")
+check(GroupFolding.toggled(GroupFolding.toggled([], foldKey), foldKey).isEmpty && GroupFolding.toggled([], foldKey) == [foldKey],
+      "klik judul = lipat / buka")
+check(GroupFolding.key("note", "Kantor") != foldKey, "kelompok bernama sama di tab lain dilipat terpisah")
+
 // Pintasan papan ketik (Pengaturan → Pintasan): bawaan, simpan, validasi, pencocokan
 let defKeys = Shortcuts.resolve([:])
 check(defKeys[.toggleChat]?.display == "⌥⌘T" && defKeys[.newItem]?.display == "⌘N" && defKeys[.nextTab]?.display == "⌃⇥",

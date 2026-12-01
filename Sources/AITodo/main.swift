@@ -144,6 +144,18 @@ enum LocalPrefs {
         set { d.set(newValue.map(Int.init), forKey: "reminderOrder") }
     }
 
+    /// Judul kelompok di tab Todo, Pengingat & Catatan bisa diklik untuk dilipat (Pengaturan → Umum). Bawaan mati.
+    static var collapsibleGroups: Bool {
+        get { flag("collapsibleGroups", default: false) }
+        set { d.set(newValue, forKey: "collapsibleGroups") }
+    }
+
+    /// Kelompok yang sedang dilipat (kunci `GroupFolding.key`), diingat walau fiturnya dimatikan lalu dinyalakan lagi.
+    static var collapsedGroups: Set<String> {
+        get { Set(d.stringArray(forKey: "collapsedGroups") ?? []) }
+        set { d.set(newValue.sorted(), forKey: "collapsedGroups") }
+    }
+
     /// Carousel contoh pertanyaan di atas kotak input chat (bawaan nyala; disembunyikan lewat klik kanan / Pengaturan).
     static var showSuggestions: Bool {
         get { flag("showSuggestions", default: true) }
@@ -2735,11 +2747,11 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         }
         for g in days {
             let name = Clock.friendly(g.day, now: Date(), store.tz)
-            addHeader(name.prefix(1).uppercased() + name.dropFirst(), count: g.list.count)
-            rows(g.list, showDay: false)
+            if !addHeader(name.prefix(1).uppercased() + name.dropFirst(), count: g.list.count, fold: "reminder") {
+                rows(g.list, showDay: false)
+            }
         }
-        if !noDate.isEmpty {
-            addHeader("Tanpa jadwal", count: noDate.count)
+        if !noDate.isEmpty, !addHeader("Tanpa jadwal", count: noDate.count, fold: "reminder") {
             rows(noDate, showDay: true)
         }
         if all.count > PopoverController.maxAllRows {
@@ -2870,19 +2882,26 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         return l
     }
 
-    private func addHeader(_ title: String, count: Int?, color: NSColor = .secondaryLabelColor) {
-        let h = UI.label(count.map { "\(title)  \($0)" } ?? title, size: 12, weight: .semibold, color: color)
-        let wrap = NSView()
-        h.translatesAutoresizingMaskIntoConstraints = false
-        wrap.addSubview(h)
-        UI.pin(h, to: wrap, top: 10, bottom: 2)
-        addListRow(wrap)
+    /// Judul kelompok. tab ("todo" / "reminder") diisi = bisa dilipat bila Pengaturan → Umum → "Kelompok bisa dilipat"
+    /// nyala dan tidak sedang mencari. Kembalikan true kalau kelompok ini terlipat (barisnya jangan ditampilkan).
+    @discardableResult
+    private func addHeader(_ title: String, count: Int?, color: NSColor = .secondaryLabelColor, fold tab: String? = nil) -> Bool {
+        let key = tab.map { GroupFolding.key($0, title) }
+        let collapsed = key.flatMap {
+            GroupFolding.state(enabled: LocalPrefs.collapsibleGroups, searching: searching, collapsed: LocalPrefs.collapsedGroups, key: $0)
+        }
+        addListRow(GroupHeader(title, count: count, color: color, collapsed: collapsed) { [weak self] in
+            guard let key else { return }
+            LocalPrefs.collapsedGroups = GroupFolding.toggled(LocalPrefs.collapsedGroups, key)
+            self?.rebuildList()
+        })
+        return collapsed == true
     }
 
     /// showDate: false di bawah judul tanggal (Hari ini, Besok, …) supaya tanggal tidak diulang di tiap baris.
     private func section(_ title: String, _ todos: [Todo], color: NSColor = .secondaryLabelColor, showDate: Bool = true) {
         guard !todos.isEmpty else { return }
-        addHeader(title, count: todos.count, color: color)
+        if addHeader(title, count: todos.count, color: color, fold: "todo") { return } // terlipat
         var items: [(id: Int64, view: NSView)] = []
         // Urutan manual (⌃ + seret) berlaku di dalam tiap kelompok; todo tanpa urutan tetap di posisi bawaannya
         for t in ManualOrder.apply(todos, order: LocalPrefs.todoOrder, id: \.id) {
@@ -4182,6 +4201,50 @@ final class WhatsAppPage: FormPage {
                 }
             }
         }
+    }
+}
+
+/// Judul kelompok di daftar popover (Todo, Pengingat, Catatan): "Judul  3".
+/// collapsed ≠ nil = bisa dilipat: klik di mana saja pada judul untuk buka/tutup, panah ⌄ (terbuka) / › (terlipat)
+/// di kanan — sama dengan Android. collapsed = nil → judul biasa (fitur mati atau sedang mencari).
+final class GroupHeader: NSView {
+    private let onToggle: (() -> Void)?
+
+    init(_ title: String, count: Int?, color: NSColor = .secondaryLabelColor, collapsed: Bool?, onToggle: @escaping () -> Void) {
+        self.onToggle = collapsed == nil ? nil : onToggle
+        super.init(frame: .zero)
+        let text = count.map { "\(title)  \($0)" } ?? title
+        let label = UI.label(text, size: 12, weight: .semibold, color: color)
+        var views: [NSView] = [label]
+        if let collapsed {
+            let chevron = NSImageView(image: UI.symbol(collapsed ? "chevron.right" : "chevron.down", 10, weight: .semibold) ?? NSImage())
+            chevron.contentTintColor = .tertiaryLabelColor
+            views += [NSView(), chevron]
+            toolTip = collapsed ? "Klik untuk membuka kelompok" : "Klik untuk melipat kelompok"
+            setAccessibilityElement(true)
+            setAccessibilityRole(.button)
+            setAccessibilityLabel(text + (collapsed ? ", terlipat" : ", terbuka"))
+        }
+        let row = UI.stack(views, vertical: false, spacing: 6)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        UI.pin(row, to: self, top: 10, bottom: 2)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    // mouseDown harus ditangani di sini supaya mouseUp sampai ke judul ini.
+    override func mouseDown(with event: NSEvent) { if onToggle == nil { super.mouseDown(with: event) } }
+    override func mouseUp(with event: NSEvent) {
+        guard let onToggle else { return super.mouseUp(with: event) }
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onToggle() }
+    }
+    override func accessibilityPerformPress() -> Bool {
+        onToggle?()
+        return onToggle != nil
+    }
+    override func resetCursorRects() {
+        if onToggle != nil { addCursorRect(bounds, cursor: .pointingHand) }
     }
 }
 
@@ -5647,6 +5710,7 @@ final class SettingsWindow: NSObject {
     private lazy var notifySwitch = Form.toggle(self, #selector(notifyChanged(_:)))
     private lazy var loginSwitch = Form.toggle(self, #selector(loginChanged(_:)))
     private lazy var suggestSwitch = Form.toggle(self, #selector(suggestChanged(_:)))
+    private lazy var foldSwitch = Form.toggle(self, #selector(foldChanged(_:)))
     /// Model AI bawaan pilihan pengguna (override bawaan server; disinkronkan lewat /api/me/prefs).
     private lazy var defaultModelPopup: NSPopUpButton = {
         let p = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -5720,6 +5784,8 @@ final class SettingsWindow: NSObject {
             Form.section("Menu bar", [
                 Form.row("Tampilkan jumlah todo", "Angka todo hari ini + terlambat di samping ikon ✓.", badgeSwitch),
                 Form.row("Kelompokkan todo", "Daftar di tab Todo: per waktu (tanggal) atau per kategori. Juga lewat klik kanan filter.", groupControl),
+                Form.row("Kelompok bisa dilipat", "Klik judul kelompok di tab Todo, Pengingat & Catatan untuk buka/tutup. " +
+                         "Saat mencari, semua kelompok terbuka.", foldSwitch),
             ]),
             Form.section("Asisten AI", [
                 Form.row("Model bawaan", "Dipakai otomatis saat mulai chat di Mac maupun web. Tetap bisa diganti langsung di kotak chat.", defaultModelPopup),
@@ -5777,6 +5843,7 @@ final class SettingsWindow: NSObject {
         shortcutFields.forEach { $0.refresh() }
         notifySwitch.state = LocalPrefs.notifications ? .on : .off
         suggestSwitch.state = LocalPrefs.showSuggestions ? .on : .off
+        foldSwitch.state = LocalPrefs.collapsibleGroups ? .on : .off
         groupControl.selectedSegment = LocalPrefs.todoGroup
         loginSwitch.state = SMAppService.mainApp.status == .enabled ? .on : .off
         rebuildDefaultModelPopup()
@@ -5886,6 +5953,7 @@ final class SettingsWindow: NSObject {
     @objc func badgeChanged(_ s: NSSwitch) { if (s.state == .on) != LocalPrefs.showBadge { app.toggleBadge() } }
     @objc func suggestChanged(_ s: NSSwitch) { if (s.state == .on) != LocalPrefs.showSuggestions { app.toggleSuggestions() } }
     @objc func groupChanged(_ c: NSSegmentedControl) { app.setTodoGroup(c.selectedSegment) }
+    @objc func foldChanged(_ s: NSSwitch) { app.setCollapsibleGroups(s.state == .on) }
     @objc func notifyChanged(_ s: NSSwitch) { if (s.state == .on) != LocalPrefs.notifications { app.toggleNotifications() } }
     @objc func loginChanged(_ s: NSSwitch) {
         app.toggleLogin()
@@ -6611,6 +6679,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Pengelompokan daftar tab Todo (0 = Waktu, 1 = Kategori): klik kanan filter di popover, atau Pengaturan → Umum.
+    /// Pengaturan → Umum → "Kelompok bisa dilipat": mati = judul kelompok biasa, semua terbuka.
+    func setCollapsibleGroups(_ on: Bool) {
+        guard on != LocalPrefs.collapsibleGroups else { return }
+        LocalPrefs.collapsibleGroups = on
+        stateChanged()
+    }
+
     func setTodoGroup(_ g: Int) {
         guard g != LocalPrefs.todoGroup else { return }
         LocalPrefs.todoGroup = g
