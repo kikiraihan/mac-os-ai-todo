@@ -20,6 +20,9 @@ const remind = ref(false)
 const busy = ref(false)
 const error = ref('')
 
+// Todo hasil impor (mis. Meegle): judul & tenggat ikut diperbarui dari sana.
+const external = (t?.external || []).map((e) => ({ ...e, name: ({ meegle: 'Meegle' })[e.provider] || e.provider }))
+
 const lists = computed(() => [...new Set(state.todos.map((x) => x.list).filter(Boolean))].sort())
 
 // Hapus dari lembar ubah (di HP juga bisa lewat geser kiri di daftar).
@@ -76,6 +79,10 @@ async function save() {
   <Modal :title="t ? 'Ubah todo' : 'Todo baru'" @close="emit('close')">
     <form id="todo-form" @submit.prevent="save">
       <div v-if="error" class="error">{{ error }}</div>
+      <p v-for="e in external" :key="e.provider + e.key" class="hint">
+        Dari {{ e.name }}{{ e.key ? ` ${e.key}` : '' }} — judul & tenggat mengikuti {{ e.name }}.
+        <a v-if="e.url" :href="e.url" target="_blank" rel="noopener noreferrer">Buka di {{ e.name }}</a>
+      </p>
       <label class="field"><span>Judul</span>
         <input v-model="title" type="text" maxlength="200" required autofocus placeholder="mis. Bayar listrik" />
       </label>

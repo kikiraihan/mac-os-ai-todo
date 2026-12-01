@@ -17,6 +17,7 @@ import (
 	"aitodo/server/internal/core"
 	"aitodo/server/internal/db"
 	"aitodo/server/internal/schedule"
+	"aitodo/server/internal/scheduler"
 )
 
 // MCP (Model Context Protocol) — AI lain (Claude, dsb.) bisa membaca & menambah
@@ -373,7 +374,28 @@ var mcpTools = []mcpTool{
 	writeTool("append_to_note", "Tambah ke catatan", "Append text to an existing note without replacing it.", obj([]string{"id", "content"}, map[string]any{
 		"id": integer("Note id"), "content": str("Text to append"),
 	})),
+	writeTool("sync_external_todos", "Impor dari Meegle", "One-way import of work items from an external service (currently Meegle / Lark Project, "+
+		"read by you e.g. with meegle-cli) into todos. Idempotent per external_id: new items become todos, known items update the todo's "+
+		"title & due date (only when updated_at changed), items done there complete the todo. Items already done and todos the user deleted "+
+		"are skipped. notes/list/priority are used only when the todo is created. The user must enable the integration first "+
+		"(AI Todo Settings → Integrasi). Max 100 items per call.", obj([]string{"provider", "items"}, map[string]any{
+		"provider": enum("External service", core.ProviderMeegle),
+		"items": map[string]any{"type": "array", "maxItems": mcpMaxSyncItems, "items": obj([]string{"external_id", "title"}, map[string]any{
+			"external_id": str("Stable id of the item in the external service (e.g. Meegle work item id)"),
+			"key":         str("Short human id shown to the user, e.g. \"STORY-123\" (optional)"),
+			"url":         str("https link to open the item (optional)"),
+			"title":       str("Item name"),
+			"notes":       str("Short plain-text summary, used only when the todo is created (optional)"),
+			"due_date":    str("Due/planned finish date YYYY-MM-DD (local); empty string clears it; omit to leave unchanged"),
+			"priority":    enum("Priority, used only when the todo is created", "low", "normal", "high"),
+			"list":        str("Category, used only when the todo is created (default \"Meegle\")"),
+			"done":        map[string]any{"type": "boolean", "description": "True if the item is finished/closed there"},
+			"updated_at":  str("Item's last-updated timestamp in the external service (recommended: unchanged items are skipped)"),
+		})},
+	})),
 }
+
+const mcpMaxSyncItems = 100
 
 // --- eksekusi tool ---------------------------------------------------------------------
 
@@ -469,6 +491,8 @@ type mcpTodo struct {
 	List     string `json:"list,omitempty"`
 	DueDate  string `json:"due_date,omitempty"`
 	DueTime  string `json:"due_time,omitempty"`
+	// External: item luar yang diimpor menjadi todo ini (mis. Meegle).
+	External []db.ExternalRef `json:"external,omitempty"`
 }
 
 func viewTodo(t db.Todo) mcpTodo {
@@ -476,7 +500,8 @@ func viewTodo(t db.Todo) mcpTodo {
 	if p == "normal" {
 		p = ""
 	}
-	return mcpTodo{ID: t.ID, Title: t.Title, Notes: t.Notes, Status: t.Status, Priority: p, List: t.List, DueDate: t.DueDate, DueTime: t.DueTime}
+	return mcpTodo{ID: t.ID, Title: t.Title, Notes: t.Notes, Status: t.Status, Priority: p, List: t.List, DueDate: t.DueDate, DueTime: t.DueTime,
+		External: t.External}
 }
 
 type mcpReminder struct {
@@ -573,12 +598,17 @@ func (c *mcpCall) run(name string, raw json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		refs, err := db.ExternalRefs(c.s.DB, uid)
+		if err != nil {
+			return nil, err
+		}
 		n := limitOf(a.Limit, 50)
 		out := []mcpTodo{}
 		for i, t := range todos {
 			if i == n {
 				break
 			}
+			t.External = refs[t.ID]
 			out = append(out, viewTodo(t))
 		}
 		return map[string]any{"todos": out, "total": len(todos)}, nil
@@ -681,6 +711,46 @@ func (c *mcpCall) run(name string, raw json.RawMessage) (any, error) {
 		return c.mutate(func(cc *core.Ctx) (any, error) {
 			r, err := core.CreateReminder(cc, in)
 			return map[string]any{"reminder": c.viewReminder(r)}, err
+		})
+
+	case "sync_external_todos":
+		var a struct {
+			Provider string              `json:"provider"`
+			Items    []core.ExternalItem `json:"items"`
+		}
+		if err := strict(raw, &a); err != nil {
+			return nil, err
+		}
+		name, ok := core.ExternalProviders[a.Provider]
+		if !ok {
+			return nil, badArgs("provider tidak dikenal")
+		}
+		if len(a.Items) == 0 || len(a.Items) > mcpMaxSyncItems {
+			return nil, badArgs("items harus berisi 1–%d item", mcpMaxSyncItems)
+		}
+		m, err := c.s.DB.GetUserSettings(uid)
+		if err != nil {
+			return nil, err
+		}
+		if !scheduler.PrefsFrom(m).Meegle {
+			return nil, badArgs("integrasi %s belum diaktifkan pengguna (AI Todo → Pengaturan → Integrasi)", name)
+		}
+		return c.mutate(func(cc *core.Ctx) (any, error) {
+			results := []core.ExternalResult{}
+			counts := map[string]int{}
+			for _, it := range a.Items {
+				r, err := core.UpsertExternalTodo(cc, a.Provider, it)
+				var ve *core.ValidationError
+				if errors.As(err, &ve) {
+					// Satu item tidak valid tidak menggagalkan yang lain (item itu belum menulis apa pun).
+					r = core.ExternalResult{ExternalID: it.ExternalID, Action: "error", Reason: ve.Msg}
+				} else if err != nil {
+					return nil, err
+				}
+				counts[r.Action]++
+				results = append(results, r)
+			}
+			return map[string]any{"summary": counts, "results": results}, nil
 		})
 
 	case "snooze_reminder":

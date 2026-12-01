@@ -119,6 +119,11 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   Asisten: hapus riwayat chat (ikon di header, dikonfirmasi); model AI bawaan dipilih di Pengaturan → Asisten. Tanggal & jam lewat
   `DateDialog` / `TimeDialog`. Notifikasi dari kotak masuk server dengan tombol Salin / Selesai / Tunda
   (`Notifier.kt`, `ActionReceiver.kt`) — jangan membuat jadwal notifikasi sendiri di HP.
+- **Integrasi Meegle** ([`docs/INTEGRASI.md`](docs/INTEGRASI.md)): impor **satu arah** work item → todo lewat tool MCP
+  `sync_external_todos`; datanya dibaca AI pengguna sendiri (Claude Code + `meegle-cli`), server tidak menyimpan login Meegle.
+  Hanya jalan kalau pengguna mengaktifkannya (web → Pengaturan → Integrasi Meegle / Mac → Pengaturan → Umum, pref `meegle`).
+  Link di tabel `external_links` (bukan kolom `todos`); judul & tenggat milik Meegle, detail/kategori/prioritas milik pengguna,
+  todo yang dihapus tidak diimpor ulang. Label "Meegle KEY" + "Buka di Meegle" (hanya https).
 - **Tidak ada fitur kirim teks antarperangkat** (Kiriman dihapus di 0.23.0 — itu fitur proyek lain, PasteLAN). Jangan
   ditambahkan lagi tanpa izin pemilik.
 - **Tawaran aplikasi Android di web** (`components/AndroidAppCard.vue`, `src/androidApp.js`): spanduk di dashboard hanya

@@ -17,6 +17,7 @@ dan PWA seperti pengingat biasa.
 | `create_reminder`, `snooze_reminder` | tulis | pengingat sekali (`at`) atau berulang (`schedule`) |
 | `list_notes` | baca | catatan (cari, disematkan) |
 | `create_note`, `append_to_note` | tulis | simpan catatan / tambah isi |
+| `sync_external_todos` | tulis | impor satu arah work item Meegle jadi todo (harus diaktifkan pengguna) — lihat [INTEGRASI.md](INTEGRASI.md) |
 
 Sengaja **tidak ada**: tool hapus, akses chat asisten, Ingatan AI, pengaturan, atau data pengguna lain.
 

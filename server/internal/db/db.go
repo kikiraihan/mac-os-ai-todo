@@ -119,6 +119,25 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 CREATE INDEX IF NOT EXISTS idx_notes_user ON notes(user_id, pinned, updated_at);
 
+-- Peta todo ⇄ item di layanan luar (mis. work item Meegle), diisi lewat MCP
+-- (sync_external_todos). Sengaja tanpa FK ke todos: hapus todo lalu undo
+-- mengembalikan id yang sama, jadi link-nya ikut hidup lagi; todo yang sudah
+-- tidak ada membuat item luar itu dilewati (tidak diimpor ulang).
+CREATE TABLE IF NOT EXISTS external_links (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	todo_id INTEGER NOT NULL,
+	provider TEXT NOT NULL,
+	external_id TEXT NOT NULL,
+	external_key TEXT NOT NULL DEFAULT '',
+	url TEXT NOT NULL DEFAULT '',
+	remote_updated_at TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	UNIQUE (user_id, provider, external_id)
+);
+CREATE INDEX IF NOT EXISTS idx_external_links_todo ON external_links(user_id, todo_id);
+
 CREATE TABLE IF NOT EXISTS reminders (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

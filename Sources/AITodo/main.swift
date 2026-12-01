@@ -237,6 +237,26 @@ final class Store {
     }
 
     /// Simpan pengaturan WhatsApp (Pengaturan → WhatsApp), sama dengan web & Android.
+    /// Integrasi Meegle (Pengaturan → Umum), disimpan di server.
+    func setMeegle(_ on: Bool, _ done: @escaping (APIError?) -> Void) {
+        api.setMeegle(on) { [weak self] r in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch r {
+                case .success(let res):
+                    if let cur = self.me {
+                        self.me = Me(user: cur.user, timezone: cur.timezone, prefs: res.prefs, ai: cur.ai, version: cur.version,
+                                     whatsapp: cur.whatsapp)
+                    }
+                    self.onChange?()
+                    done(nil)
+                case .failure(let e):
+                    done(e)
+                }
+            }
+        }
+    }
+
     func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool, _ done: @escaping (APIError?) -> Void) {
         api.saveWhatsApp(numbers: numbers, morning: morning, evening: evening, reminders: reminders) { [weak self] r in
             DispatchQueue.main.async {
@@ -2945,6 +2965,8 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
             if !due.isEmpty { meta.append(due) }
         }
         if !t.list.isEmpty && !groupByCategory { meta.append(t.list) } // kategori sudah jadi judul kelompok
+        // Todo hasil impor (mis. Meegle): label ringkas; buka item-nya lewat klik kanan → Buka di Meegle
+        for e in t.external ?? [] { meta.append(e.label) }
         let titleText = UI.text(t.title, width: PopoverController.contentWidth - 30, size: 13)
         titleText.isSelectable = false // klik teks = salin, bukan memilih teks
         var texts: [NSView] = [titleText]
@@ -3007,9 +3029,20 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         add("Ubah…", #selector(editMenuItem(_:)))
         add("Salin", #selector(copyMenuItem(_:)))
         if !t.notes.isEmpty { add("Salin judul saja", #selector(copyTitleMenuItem(_:)), alternate: true) }
+        for e in t.external ?? [] {
+            guard let link = e.link else { continue }
+            let item = NSMenuItem(title: "Buka di \(e.name)", action: #selector(openExternalMenuItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = link
+            m.addItem(item)
+        }
         m.addItem(.separator())
         add("Tandai selesai", #selector(completeMenuItem(_:)))
         return m
+    }
+
+    @objc private func openExternalMenuItem(_ item: NSMenuItem) {
+        if let u = item.representedObject as? URL { NSWorkspace.shared.open(u) }
     }
 
     // MARK: Detail & salin
@@ -5717,6 +5750,8 @@ final class SettingsWindow: NSObject {
     private lazy var loginSwitch = Form.toggle(self, #selector(loginChanged(_:)))
     private lazy var suggestSwitch = Form.toggle(self, #selector(suggestChanged(_:)))
     private lazy var foldSwitch = Form.toggle(self, #selector(foldChanged(_:)))
+    /// Integrasi Meegle: izinkan AI (lewat MCP) mengimpor work item Meegle (disimpan di server, sama dengan web).
+    private lazy var meegleSwitch = Form.toggle(self, #selector(meegleChanged(_:)))
     /// Model AI bawaan pilihan pengguna (override bawaan server; disinkronkan lewat /api/me/prefs).
     private lazy var defaultModelPopup: NSPopUpButton = {
         let p = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -5796,6 +5831,8 @@ final class SettingsWindow: NSObject {
             Form.section("Asisten AI", [
                 Form.row("Model bawaan", "Dipakai otomatis saat mulai chat di Mac maupun web. Tetap bisa diganti langsung di kotak chat.", defaultModelPopup),
                 Form.row("Contoh pertanyaan", "Tombol cepat di atas kotak chat, mis. “Apa saja todo hari ini?”.", suggestSwitch),
+                Form.row("Impor dari Meegle", "AI-mu (mis. Claude Code + meegle-cli) boleh mengimpor work item Meegle jadi todo lewat MCP. " +
+                         "Judul & tenggat mengikuti Meegle. Panduan: web → Pengaturan → Integrasi Meegle.", meegleSwitch),
             ]),
             Form.section("Notifikasi", [
                 Form.row("Notifikasi di Mac ini", "Pengingat & tenggat dari server dijadwalkan di Mac, jadi tetap muncul walau sedang offline. " +
@@ -5850,6 +5887,8 @@ final class SettingsWindow: NSObject {
         notifySwitch.state = LocalPrefs.notifications ? .on : .off
         suggestSwitch.state = LocalPrefs.showSuggestions ? .on : .off
         foldSwitch.state = LocalPrefs.collapsibleGroups ? .on : .off
+        meegleSwitch.state = (app.store.me?.prefs.meegle ?? false) ? .on : .off
+        meegleSwitch.isEnabled = app.store.connected && app.store.me?.prefs.meegle != nil
         groupControl.selectedSegment = LocalPrefs.todoGroup
         loginSwitch.state = SMAppService.mainApp.status == .enabled ? .on : .off
         rebuildDefaultModelPopup()
@@ -5960,6 +5999,17 @@ final class SettingsWindow: NSObject {
     @objc func suggestChanged(_ s: NSSwitch) { if (s.state == .on) != LocalPrefs.showSuggestions { app.toggleSuggestions() } }
     @objc func groupChanged(_ c: NSSegmentedControl) { app.setTodoGroup(c.selectedSegment) }
     @objc func foldChanged(_ s: NSSwitch) { app.setCollapsibleGroups(s.state == .on) }
+    @objc func meegleChanged(_ s: NSSwitch) {
+        let on = s.state == .on
+        guard app.store.connected else { s.state = on ? .off : .on; return NSSound.beep() }
+        app.store.setMeegle(on) { [weak self] err in
+            if let err {
+                s.state = on ? .off : .on
+                showError("Gagal menyimpan", err.description)
+            }
+            self?.reload()
+        }
+    }
     @objc func notifyChanged(_ s: NSSwitch) { if (s.state == .on) != LocalPrefs.notifications { app.toggleNotifications() } }
     @objc func loginChanged(_ s: NSSwitch) {
         app.toggleLogin()

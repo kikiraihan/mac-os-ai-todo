@@ -30,6 +30,8 @@ struct Prefs: Codable {
     var waMorningTime: String? = nil
     var waEveningTime: String? = nil
     var waReminders: Bool? = nil
+    // Integrasi Meegle (nil = server lama): AI boleh mengimpor work item Meegle lewat MCP.
+    var meegle: Bool? = nil
 }
 
 /// Notifikasi WhatsApp aktif di server untuk akun ini (WAHA terpasang & username diizinkan).
@@ -98,6 +100,25 @@ struct Todo: Codable, Equatable {
     var dueTime: String
     /// RFC3339 UTC; hanya terisi untuk todo selesai (urutan daftar Selesai).
     var completedAt: String? = nil
+    /// Item di layanan luar asal todo ini (impor lewat MCP, mis. Meegle). nil = todo biasa / server lama.
+    var external: [ExternalRef]? = nil
+}
+
+/// Link todo ke item di layanan luar (GET /api/todos → external).
+struct ExternalRef: Codable, Equatable {
+    let provider: String
+    var key: String? = nil
+    var url: String? = nil
+
+    /// Nama layanan untuk tampilan, mis. "Meegle".
+    var name: String { ["meegle": "Meegle"][provider] ?? provider }
+    /// Label ringkas, mis. "Meegle STORY-12".
+    var label: String { (key ?? "").isEmpty ? name : "\(name) \(key!)" }
+    /// Tautan https saja (yang lain diabaikan).
+    var link: URL? {
+        guard let s = url, let u = URL(string: s), u.scheme == "https", u.host != nil else { return nil }
+        return u
+    }
 }
 
 /// Catatan (GET /api/notes): hal umum tanpa waktu — teks, kumpulan link. pinned = disematkan (paling atas).
@@ -656,6 +677,11 @@ final class APIClient {
                       _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
         send("PUT", "/me/prefs", body: ["waNumbers": numbers, "waMorningTime": morning, "waEveningTime": evening, "waReminders": reminders],
              as: PrefsResult.self, completion: c)
+    }
+
+    /// Izinkan / matikan impor Meegle lewat MCP (PUT /me/prefs, sama dengan web).
+    func setMeegle(_ on: Bool, _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
+        send("PUT", "/me/prefs", body: ["meegle": on], as: PrefsResult.self, completion: c)
     }
 
     struct WhatsAppTest: Decodable { let sent: Int }

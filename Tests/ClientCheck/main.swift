@@ -49,6 +49,14 @@ check(GroupFolding.toggled(GroupFolding.toggled([], foldKey), foldKey).isEmpty &
       "klik judul = lipat / buka")
 check(GroupFolding.key("note", "Kantor") != foldKey, "kelompok bernama sama di tab lain dilipat terpisah")
 
+// Todo hasil impor (Meegle): field external terbaca, server lama (tanpa field) tetap terbaca, tautan hanya https.
+let extJSON = #"{"id":1,"title":"Halaman login","notes":"","status":"open","priority":"normal","list":"Meegle","dueDate":"","dueTime":"","external":[{"provider":"meegle","key":"STORY-1","url":"https://project.example.com/1"},{"provider":"meegle","url":"javascript:alert(1)"}]}"#
+let extTodo = try? JSONDecoder().decode(Todo.self, from: Data(extJSON.utf8))
+check(extTodo?.external?.first?.label == "Meegle STORY-1" && extTodo?.external?.first?.link != nil, "todo impor: label & tautan Meegle")
+check(extTodo?.external?.last?.link == nil && extTodo?.external?.last?.label == "Meegle", "tautan bukan https diabaikan")
+let oldJSON = #"{"id":2,"title":"x","notes":"","status":"open","priority":"normal","list":"","dueDate":"","dueTime":""}"#
+check((try? JSONDecoder().decode(Todo.self, from: Data(oldJSON.utf8)))?.external == nil, "todo tanpa external (server lama) tetap terbaca")
+
 // Pintasan papan ketik (Pengaturan → Pintasan): bawaan, simpan, validasi, pencocokan
 let defKeys = Shortcuts.resolve([:])
 check(defKeys[.toggleChat]?.display == "⌥⌘T" && defKeys[.newItem]?.display == "⌘N" && defKeys[.nextTab]?.display == "⌃⇥",

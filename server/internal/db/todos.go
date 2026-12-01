@@ -22,6 +22,9 @@ type Todo struct {
 	DueNotifiedAt string `json:"-"`
 	CreatedAt     string `json:"createdAt"`
 	UpdatedAt     string `json:"updatedAt"`
+	// External: link ke item di layanan luar (mis. Meegle). Bukan kolom todos —
+	// diisi dari external_links oleh handler daftar todo.
+	External []ExternalRef `json:"external,omitempty"`
 }
 
 // TodoSnapshot menyimpan seluruh kolom (termasuk user_id) untuk undo.

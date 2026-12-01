@@ -360,6 +360,18 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
+## v0.31.0 — impor Meegle lewat MCP (Opsi 1)
+
+- [x] Tabel `external_links` + `core.UpsertExternalTodo` (idempoten, pemilik field: judul & tenggat = Meegle, sisanya pengguna;
+      selesai di Meegle → todo selesai; todo dihapus → tidak diimpor ulang) + tes `external_test.go`
+- [x] Tool MCP `sync_external_todos` (maks. 100 item, hanya bila pengguna mengaktifkan pref `meegle`)
+- [x] `GET /api/todos` → `external: [{provider, key, url}]`; web: label "Meegle KEY" (klik = buka) + "Buka di Meegle" di
+      lembar ubah; Pengaturan → Integrasi Meegle (sakelar + contoh perintah)
+- [x] Mac: Pengaturan → Umum → "Impor dari Meegle", label di baris todo, klik kanan → Buka di Meegle
+- [x] Panduan `docs/INTEGRASI.md` (meegle-cli + MCP)
+- [ ] Pemilik: coba alur nyata (Claude Code + meegle-cli + token MCP baca & tulis)
+- [ ] Berikutnya: impor otomatis di server (OpenAPI Meegle), sinkron status dua arah, Lark Tasks, label di Android
+
 ## v0.30.0 — perintah /clear di chat
 
 - [x] Ketik `/clear` di kotak pesan chat (web, Mac, Android) = hapus semua pesan; tidak dikirim ke asisten, tetap lewat
