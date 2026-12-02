@@ -49,6 +49,14 @@ check(GroupFolding.toggled(GroupFolding.toggled([], foldKey), foldKey).isEmpty &
       "klik judul = lipat / buka")
 check(GroupFolding.key("note", "Kantor") != foldKey, "kelompok bernama sama di tab lain dilipat terpisah")
 
+// Todo hasil impor (Meegle): field external terbaca, server lama (tanpa field) tetap terbaca, tautan hanya https.
+let extJSON = #"{"id":1,"title":"Halaman login","notes":"","status":"open","priority":"normal","list":"Meegle","dueDate":"","dueTime":"","external":[{"provider":"meegle","key":"STORY-1","url":"https://project.example.com/1"},{"provider":"meegle","url":"javascript:alert(1)"}]}"#
+let extTodo = try? JSONDecoder().decode(Todo.self, from: Data(extJSON.utf8))
+check(extTodo?.external?.first?.label == "Meegle STORY-1" && extTodo?.external?.first?.link != nil, "todo impor: label & tautan Meegle")
+check(extTodo?.external?.last?.link == nil && extTodo?.external?.last?.label == "Meegle", "tautan bukan https diabaikan")
+let oldJSON = #"{"id":2,"title":"x","notes":"","status":"open","priority":"normal","list":"","dueDate":"","dueTime":""}"#
+check((try? JSONDecoder().decode(Todo.self, from: Data(oldJSON.utf8)))?.external == nil, "todo tanpa external (server lama) tetap terbaca")
+
 // Pintasan papan ketik (Pengaturan → Pintasan): bawaan, simpan, validasi, pencocokan
 let defKeys = Shortcuts.resolve([:])
 check(defKeys[.toggleChat]?.display == "⌥⌘T" && defKeys[.newItem]?.display == "⌘N" && defKeys[.nextTab]?.display == "⌃⇥",
@@ -332,6 +340,50 @@ if case .failure(.server(501, let msg)) = wait(api.macRelease) {
 } else { check(false, "pembaruan lewat server belum diatur → 501") }
 if case .failure(.server(404, _)) = wait({ api.macDownload("lain.txt", $0) }) { check(true, "unduh file rilis asing ditolak") }
 else { check(false, "unduh file rilis asing ditolak") }
+
+// Sinkron otomatis Meegle: meegle-cli palsu (skrip shell) → MeegleCLI.collect → POST /integrations/meegle/sync.
+check(MeegleCLI.command(["auth", "it's"]) == "'meegle' 'auth' 'it'\\''s'", "argumen meegle dikutip aman")
+check(MeegleCLI.host(fromAuthStatus: Data(#"{"authenticated":true,"host":"meegle.com"}"#.utf8)) == "meegle.com", "host dari auth status")
+check(MeegleCLI.host(fromAuthStatus: Data(#"{"authenticated":false,"host":"meegle.com"}"#.utf8)) == nil, "belum login → tanpa host")
+check(MeegleCLI.itemCount(["data": ["list": [1, 2]]]) == 2 && MeegleCLI.itemCount(["list": []]) == 0, "hitung item halaman")
+let fakeDir = FileManager.default.temporaryDirectory.appendingPathComponent("meegle-fake-\(getpid())")
+try? FileManager.default.createDirectory(at: fakeDir, withIntermediateDirectories: true)
+let fakeScript = #"""
+#!/bin/bash
+case "$*" in
+  "auth status --format json") [ -f "$(dirname "$0")/logged-out" ] && { echo '{"authenticated":false}'; exit 1; }
+    echo '{"authenticated":true,"host":"meegle.com"}' ;;
+  *"--action todo --page-num 1"*) echo '{"list":[{"work_item_info":{"work_item_id":901,"work_item_name":"Rapat sprint","work_item_type_key":"story","project_simple_name":"tim"},"updated_at":1},{"work_item_info":{"work_item_id":902,"work_item_name":"Perbaiki bug"},"updated_at":1}],"total":2}' ;;
+  *"--action done --page-num 1"*) echo '{"list":[],"total":0}' ;;
+  *) echo "perintah tidak dikenal: $*" >&2; exit 3 ;;
+esac
+"""#
+let fakeBin = fakeDir.appendingPathComponent("meegle")
+try? fakeScript.write(to: fakeBin, atomically: true, encoding: .utf8)
+chmod(fakeBin.path, 0o755)
+setenv("PATH", fakeDir.path + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"), 1)
+MeegleCLI.shell = ["/bin/bash", "-c"]
+if case .success(let pages) = MeegleCLI.collect() {
+    check(pages.host == "meegle.com" && pages.todo.count == 1 && pages.done.isEmpty, "meegle-cli: host + 1 halaman todo")
+    if case .failure(.server(400, let m)) = wait({ api.syncMeegle(pages, $0) }) {
+        check(m.contains("Meegle"), "sinkron Meegle ditolak sebelum diaktifkan")
+    } else { check(false, "sinkron Meegle ditolak sebelum diaktifkan") }
+    _ = wait({ api.setMeegle(true, $0) })
+    if case .success(let res) = wait({ api.syncMeegle(pages, $0) }), case .success(let open) = wait(api.openTodos),
+       case .success(let meM) = wait(api.me) {
+        let imported = open.todos.first { $0.title == "Rapat sprint" }
+        check(res.summary == "2 baru" && imported?.external?.first?.link?.absoluteString == "https://meegle.com/tim/story/detail/901",
+              "sinkron Meegle: 2 todo baru + tautan (\(res.summary))")
+        check(meM.prefs.meegleLastSummary == "2 baru" && !(meM.prefs.meegleLastSync ?? "").isEmpty, "status sinkron terakhir di prefs")
+    } else { check(false, "sinkron Meegle") }
+} else { check(false, "meegle-cli palsu terbaca") }
+_ = FileManager.default.createFile(atPath: fakeDir.appendingPathComponent("logged-out").path, contents: nil)
+if case .failure(let f) = MeegleCLI.collect() { check(f == .notLoggedIn, "meegle-cli belum login terdeteksi") }
+else { check(false, "meegle-cli belum login terdeteksi") }
+setenv("PATH", "/usr/bin:/bin", 1)
+if case .failure(let f) = MeegleCLI.collect() { check(f == .notInstalled, "meegle-cli tidak terpasang terdeteksi (\(f.description))") }
+else { check(false, "meegle-cli tidak terpasang terdeteksi") }
+try? FileManager.default.removeItem(at: fakeDir)
 
 // token dicabut → unauthorized
 _ = wait(api.logout)

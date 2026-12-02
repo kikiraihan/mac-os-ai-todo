@@ -132,6 +132,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/push/unsubscribe", s.authed(s.pushUnsubscribe))
 	m.HandleFunc("POST /api/push/test", s.authed(s.pushTest))
 	m.HandleFunc("POST /api/whatsapp/test", s.authed(s.whatsappTest))
+	m.HandleFunc("POST "+meegleSyncPath, s.authed(s.meegleSync))
 
 	// Admin: sesi & cookie sendiri (adminauth.go), tidak tercampur dengan akun pengguna.
 	m.HandleFunc("POST /api/admin/login", s.api(s.adminLogin))
@@ -222,7 +223,11 @@ func (s *Server) api(h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		limit := int64(maxBody)
+		if r.URL.Path == meegleSyncPath {
+			limit = meegleMaxBody // output mentah meegle-cli dari aplikasi Mac
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		h(w, r)
 	}
 }

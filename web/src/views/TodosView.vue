@@ -64,6 +64,8 @@ function dueLabel(x) {
   if (!x.dueDate) return ''
   return friendlyDate(x.dueDate) + (x.dueTime ? ` ${x.dueTime}` : '')
 }
+// Nama layanan luar asal todo (impor lewat MCP, mis. Meegle).
+const providerName = (p) => ({ meegle: 'Meegle' })[p] || p
 const isLate = (x) => x.status === 'open' && x.dueDate && (x.dueDate < t0.value)
 const reminderCount = (x) => state.reminders.filter((r) => r.todoId === x.id && r.active).length
 
@@ -221,6 +223,11 @@ const emptyText = computed(
               </button>
               <span v-if="reminderCount(x)" title="Pengingat">🔔 {{ reminderCount(x) }}</span>
               <span v-if="x.source === 'chat'" title="Dibuat lewat chat">AI</span>
+              <template v-for="e in x.external || []" :key="e.provider + e.key">
+                <a v-if="e.url" class="ext" :href="e.url" target="_blank" rel="noopener noreferrer"
+                  :title="`Buka di ${providerName(e.provider)}`" @click.stop>{{ providerName(e.provider) }}{{ e.key ? ` · ${e.key}` : '' }}</a>
+                <span v-else>{{ providerName(e.provider) }}{{ e.key ? ` · ${e.key}` : '' }}</span>
+              </template>
               <span class="id">#{{ x.id }}</span>
             </div>
             <div v-if="x.notes && openDetail.has(x.id)" class="detail" @click.stop>
@@ -356,6 +363,13 @@ const emptyText = computed(
 .meta .due {
   color: var(--accent);
   font-weight: 500;
+}
+.meta .ext {
+  color: inherit;
+  text-decoration: none;
+}
+.meta .ext:hover {
+  text-decoration: underline;
 }
 .meta .late {
   color: var(--danger);

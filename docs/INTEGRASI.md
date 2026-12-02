@@ -1,0 +1,92 @@
+# Integrasi — impor work item Meegle jadi todo
+
+AI Todo bisa mengimpor **work item Meegle (Lark Project)** yang ditugaskan kepadamu menjadi todo, **satu arah**
+(Meegle → AI Todo), dengan **login session** akun Meegle-mu lewat [`meegle-cli`](https://github.com/larksuite/meegle-cli)
+— tanpa API key / plugin. Dua jalan, aturan datanya sama:
+
+```
+A. Otomatis   Meegle ──(meegle-cli di Mac)──▶ aplikasi Mac AI Todo ──(POST /api/integrations/meegle/sync)──▶ server
+B. Lewat AI   Meegle ──(meegle-cli)──▶ Claude Code / AI lain ──(MCP: sync_external_todos)──▶ server
+```
+
+Server AI Todo **tidak pernah memegang login / token Meegle** — sesi Meegle tersimpan di komputer tempat CLI berjalan.
+
+## A. Otomatis dari aplikasi Mac (disarankan)
+
+1. Pasang **meegle-cli** di Mac lalu login (browser):
+
+   ```bash
+   npx @lark-project/meegle@latest install
+   ```
+
+2. Nyalakan **Impor dari Meegle**: Mac → Pengaturan → Umum (atau web → Pengaturan → Integrasi Meegle).
+
+Selesai. Aplikasi Mac menjalankan `meegle mywork todo` (semua halaman *todo* + halaman pertama *done*) **saat terhubung /
+dibuka, tiap 15 menit, dan saat ↻ / ⌘R / tombol Sinkronkan**, lalu mengirim output mentahnya ke server. Status terakhir
+tampil di Pengaturan (Mac & web): mis. "Terakhir hari ini 10.32 · 2 baru". Galat yang mungkin: meegle-cli belum terpasang /
+belum login (`meegle auth login`) / Meegle tidak bisa dihubungi (dicoba lagi 15 menit kemudian). Hanya berjalan selama Mac
+menyala; hasilnya terlihat di web & Android juga.
+
+`meegle` dicari lewat shell login (`zsh -lc`), jadi lokasi Homebrew / nvm / npm global sama dengan di Terminal.
+
+## B. Lewat AI (MCP)
+
+Untuk komputer tanpa aplikasi Mac.
+
+1. **Aktifkan** integrasi seperti di atas (selama mati, tool impor menolak).
+2. **Sambungkan MCP AI Todo** ke Claude Code dengan token **baca & tulis** (lihat [MCP.md](MCP.md)):
+
+   ```bash
+   claude mcp add --transport http aitodo https://DOMAIN/mcp --header "Authorization: Bearer ait_…"
+   ```
+
+3. **Pasang meegle-cli + skill-nya**, lalu login (browser; di mesin tanpa layar pakai device code yang dipandu CLI):
+
+   ```bash
+   npx @lark-project/meegle@latest install
+   ```
+
+4. Minta AI-mu, misalnya (contoh ini juga ada di Pengaturan, tinggal salin):
+
+> Ambil work item Meegle yang ditugaskan ke saya dan belum selesai (pakai meegle CLI), lalu impor ke AI Todo dengan
+> tool sync_external_todos (provider meegle: external_id, key, url, judul, tenggat, updated_at, done).
+
+Bisa diulang kapan saja (mis. tiap pagi) — impor **idempoten**: item yang sama tidak menjadi todo ganda.
+
+## Aturan data
+
+| Hal | Perilaku |
+|---|---|
+| Item baru | jadi todo, `source = meegle`, kategori bawaan **Meegle** (bisa diganti lewat `list`) |
+| Judul & tenggat | **milik Meegle**: diperbarui saat item berubah di sana (`updated_at` berbeda dari impor sebelumnya) |
+| Detail, kategori, prioritas | hanya diisi saat todo dibuat; sesudahnya **milikmu** (tidak ditimpa) |
+| Jam tenggat, pengingat | milikmu; notifikasi tenggat, pengingat, ringkasan WhatsApp berjalan seperti todo biasa |
+| Selesai di Meegle | todo diselesaikan (pengingat sekali-jalan miliknya ikut mati) |
+| Dibuka lagi di Meegle | todo **tidak** dibuka lagi — selesai di AI Todo tetap selesai |
+| Item sudah selesai saat impor pertama | dilewati |
+| Todo kamu hapus | item itu tidak diimpor lagi (undo hapus → link-nya hidup lagi) |
+| Selesai / ubah di AI Todo | **tidak** dikirim ke Meegle (satu arah) |
+
+Todo hasil impor menampilkan label **Meegle KEY** — web: klik label (membuka item di Meegle), lembar ubah: *Buka di
+Meegle*; Mac: klik kanan baris → *Buka di Meegle*. Hanya tautan `https` yang diterima.
+
+## Untuk pengembang
+
+- Tabel `external_links` (`internal/db`): `user_id`, `todo_id`, `provider`, `external_id` (unik per pengguna & provider),
+  `external_key`, `url`, `remote_updated_at`. Sengaja tanpa FK ke `todos` (supaya undo hapus mengembalikan link).
+  Tabel `todos` tidak berubah; `GET /api/todos` menambahkan `external: [{provider, key, url}]` per todo.
+- Logika di `core.UpsertExternalTodo` (`internal/core/external.go`) — semua tulis lewat `CreateTodo` / `UpdateTodo` /
+  `CompleteTodo` (validasi sama dengan form). Provider yang diizinkan: `core.ExternalProviders` (saat ini `meegle`).
+- Tool MCP `sync_external_todos` (scope tulis, maks. 100 item per panggilan, satu transaksi; item tidak valid dilaporkan
+  `error` tanpa menggagalkan yang lain). Ditolak kalau setting pengguna `integration_meegle` ≠ `1`
+  (`PUT /api/me/prefs {"meegle": true}`).
+- Sinkron dari Mac: `POST /api/integrations/meegle/sync` `{host, todo: [halaman…], done: [halaman…]}` — halaman = output
+  JSON mentah `meegle mywork todo --format json` (maks. 20 halaman masing-masing, body maks. 4 MB, 30×/jam). Dibaca
+  `internal/meegle` secara toleran (beberapa nama field dicoba: `work_item_info.work_item_id/work_item_name/
+  work_item_type_key/project_simple_name`, tenggat `end_time`/`plan_end_time`/…, stempel ms/detik atau `YYYY-MM-DD`).
+  Tautan `https://{host}/{simple_name}/{type}/detail/{id}` hanya kalau semuanya ada. Format asing → 422 berisi **nama field
+  saja** (juga di log) supaya pembacanya bisa diperbaiki cukup dengan deploy server. Hasil terakhir di prefs
+  `meegleLastSync` / `meegleLastSummary` (hanya baca).
+- Mac: `MeegleCLI` (Client.swift, hanya Foundation) menjalankan CLI, `Store.syncMeegle` mengatur jadwal.
+- Tes: `internal/meegle/parse_test.go`, `internal/httpapi/external_test.go`, Swift ClientCheck (meegle-cli palsu).
+- Rencana berikutnya (belum): impor di server tanpa Mac (OpenAPI Meegle + plugin), sinkron status dua arah, Lark Tasks.

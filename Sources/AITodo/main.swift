@@ -192,6 +192,14 @@ final class Store {
     private var refreshing = false
     private var refreshWaiters: [() -> Void] = []
 
+    // Sinkron otomatis Meegle (meegle-cli di Mac ini) — hanya bila pengguna mengaktifkan integrasi Meegle.
+    var meegleSyncing = false
+    /// Galat sinkron Meegle terakhir di Mac ini (nil = berhasil / belum dicoba).
+    var meegleError: String?
+    private var meegleLastRun: Date?
+    private var meegleTimer: Timer?
+    var meegleEnabled: Bool { connected && (me?.prefs.meegle ?? false) }
+
     var tz: TimeZone { Clock.zone(me?.timezone ?? TimeZone.current.identifier) }
     var buckets: TodoBuckets { TodoBuckets(todos, now: Date(), tz: tz) }
     var connected: Bool { api.isConfigured && !needsLogin }
@@ -237,6 +245,27 @@ final class Store {
     }
 
     /// Simpan pengaturan WhatsApp (Pengaturan → WhatsApp), sama dengan web & Android.
+    /// Integrasi Meegle (Pengaturan → Umum), disimpan di server.
+    func setMeegle(_ on: Bool, _ done: @escaping (APIError?) -> Void) {
+        api.setMeegle(on) { [weak self] r in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch r {
+                case .success(let res):
+                    if let cur = self.me {
+                        self.me = Me(user: cur.user, timezone: cur.timezone, prefs: res.prefs, ai: cur.ai, version: cur.version,
+                                     whatsapp: cur.whatsapp)
+                    }
+                    self.onChange?()
+                    self.syncMeegle(force: true) // baru dinyalakan → langsung impor; dimatikan → jadwal berhenti
+                    done(nil)
+                case .failure(let e):
+                    done(e)
+                }
+            }
+        }
+    }
+
     func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool, _ done: @escaping (APIError?) -> Void) {
         api.saveWhatsApp(numbers: numbers, morning: morning, evening: evening, reminders: reminders) { [weak self] r in
             DispatchQueue.main.async {
@@ -363,6 +392,7 @@ final class Store {
     /// Long-poll yang sedang menunggu jeda karena gagal (offline) dimulai ulang, supaya tidak menunggu sampai 60 dtk.
     func resync(_ done: @escaping () -> Void) {
         guard api.isConfigured, !needsLogin else { return done() }
+        syncMeegle(force: true)
         guard failures > 0 else { return refresh(done) }
         failures = 0
         generation += 1
@@ -384,6 +414,51 @@ final class Store {
         refreshWaiters = []
         onChange?()
         waiters.forEach { $0() }
+        if error == nil { syncMeegle(force: false) } // saat terhubung / dibuka: langsung sinkron (lalu tiap 15 menit)
+    }
+
+    /// Jalankan meegle-cli lalu kirim hasilnya ke server. force = abaikan jeda 15 menit (↻ / ⌘R / tombol di Pengaturan).
+    func syncMeegle(force: Bool) {
+        guard meegleEnabled else {
+            meegleTimer?.invalidate()
+            meegleTimer = nil
+            return
+        }
+        if meegleTimer == nil {
+            meegleTimer = Timer.scheduledTimer(withTimeInterval: MeegleCLI.interval, repeats: true) { [weak self] _ in
+                self?.syncMeegle(force: false)
+            }
+        }
+        guard !meegleSyncing else { return }
+        if !force, let last = meegleLastRun, Date().timeIntervalSince(last) < MeegleCLI.interval - 5 { return }
+        meegleSyncing = true
+        meegleLastRun = Date()
+        onChange?()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let r = MeegleCLI.collect()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch r {
+                case .failure(let f): self.meegleDone(f.description)
+                case .success(let pages):
+                    self.api.syncMeegle(pages) { r2 in
+                        DispatchQueue.main.async {
+                            switch r2 {
+                            case .success: self.meegleDone(nil) // server membangunkan long-poll → todo baru ikut termuat
+                            case .failure(let e): self.meegleDone(e.description)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func meegleDone(_ error: String?) {
+        meegleSyncing = false
+        meegleError = error
+        // Ambil ringkasan & waktu sinkron terbaru dari server (prefs) — juga memuat todo baru.
+        if error == nil { refresh() } else { onChange?() }
     }
 
     private func poll(_ g: Int) {
@@ -2945,6 +3020,8 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
             if !due.isEmpty { meta.append(due) }
         }
         if !t.list.isEmpty && !groupByCategory { meta.append(t.list) } // kategori sudah jadi judul kelompok
+        // Todo hasil impor (mis. Meegle): label ringkas; buka item-nya lewat klik kanan → Buka di Meegle
+        for e in t.external ?? [] { meta.append(e.label) }
         let titleText = UI.text(t.title, width: PopoverController.contentWidth - 30, size: 13)
         titleText.isSelectable = false // klik teks = salin, bukan memilih teks
         var texts: [NSView] = [titleText]
@@ -3007,9 +3084,20 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         add("Ubah…", #selector(editMenuItem(_:)))
         add("Salin", #selector(copyMenuItem(_:)))
         if !t.notes.isEmpty { add("Salin judul saja", #selector(copyTitleMenuItem(_:)), alternate: true) }
+        for e in t.external ?? [] {
+            guard let link = e.link else { continue }
+            let item = NSMenuItem(title: "Buka di \(e.name)", action: #selector(openExternalMenuItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = link
+            m.addItem(item)
+        }
         m.addItem(.separator())
         add("Tandai selesai", #selector(completeMenuItem(_:)))
         return m
+    }
+
+    @objc private func openExternalMenuItem(_ item: NSMenuItem) {
+        if let u = item.representedObject as? URL { NSWorkspace.shared.open(u) }
     }
 
     // MARK: Detail & salin
@@ -5717,6 +5805,10 @@ final class SettingsWindow: NSObject {
     private lazy var loginSwitch = Form.toggle(self, #selector(loginChanged(_:)))
     private lazy var suggestSwitch = Form.toggle(self, #selector(suggestChanged(_:)))
     private lazy var foldSwitch = Form.toggle(self, #selector(foldChanged(_:)))
+    /// Integrasi Meegle: izinkan AI (lewat MCP) mengimpor work item Meegle (disimpan di server, sama dengan web).
+    private lazy var meegleSwitch = Form.toggle(self, #selector(meegleChanged(_:)))
+    private lazy var meegleStatus = Form.note("", width: 240)
+    private lazy var meegleSyncButton = Form.button("Sinkronkan", self, #selector(meegleSyncNow))
     /// Model AI bawaan pilihan pengguna (override bawaan server; disinkronkan lewat /api/me/prefs).
     private lazy var defaultModelPopup: NSPopUpButton = {
         let p = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -5796,6 +5888,9 @@ final class SettingsWindow: NSObject {
             Form.section("Asisten AI", [
                 Form.row("Model bawaan", "Dipakai otomatis saat mulai chat di Mac maupun web. Tetap bisa diganti langsung di kotak chat.", defaultModelPopup),
                 Form.row("Contoh pertanyaan", "Tombol cepat di atas kotak chat, mis. “Apa saja todo hari ini?”.", suggestSwitch),
+                Form.row("Impor dari Meegle", "Work item Meegle yang ditugaskan kepadamu masuk jadi todo: Mac ini menjalankan meegle-cli " +
+                         "(login akun Meegle-mu) saat terhubung & tiap 15 menit. Judul & tenggat mengikuti Meegle.", meegleSwitch),
+                Form.row("Sinkron Meegle", nil, UI.stack([meegleStatus, meegleSyncButton], vertical: false, spacing: 8)),
             ]),
             Form.section("Notifikasi", [
                 Form.row("Notifikasi di Mac ini", "Pengingat & tenggat dari server dijadwalkan di Mac, jadi tetap muncul walau sedang offline. " +
@@ -5850,6 +5945,9 @@ final class SettingsWindow: NSObject {
         notifySwitch.state = LocalPrefs.notifications ? .on : .off
         suggestSwitch.state = LocalPrefs.showSuggestions ? .on : .off
         foldSwitch.state = LocalPrefs.collapsibleGroups ? .on : .off
+        meegleSwitch.state = (app.store.me?.prefs.meegle ?? false) ? .on : .off
+        meegleSwitch.isEnabled = app.store.connected && app.store.me?.prefs.meegle != nil
+        updateMeegleStatus()
         groupControl.selectedSegment = LocalPrefs.todoGroup
         loginSwitch.state = SMAppService.mainApp.status == .enabled ? .on : .off
         rebuildDefaultModelPopup()
@@ -5960,6 +6058,40 @@ final class SettingsWindow: NSObject {
     @objc func suggestChanged(_ s: NSSwitch) { if (s.state == .on) != LocalPrefs.showSuggestions { app.toggleSuggestions() } }
     @objc func groupChanged(_ c: NSSegmentedControl) { app.setTodoGroup(c.selectedSegment) }
     @objc func foldChanged(_ s: NSSwitch) { app.setCollapsibleGroups(s.state == .on) }
+    /// Baris status sinkron Meegle: sedang berjalan / galat di Mac ini / hasil terakhir dari server.
+    private func updateMeegleStatus() {
+        let s = app.store
+        meegleSyncButton.isEnabled = s.meegleEnabled && !s.meegleSyncing
+        meegleStatus.textColor = .secondaryLabelColor
+        if !s.meegleEnabled {
+            meegleStatus.stringValue = "Nonaktif"
+        } else if s.meegleSyncing {
+            meegleStatus.stringValue = "Menyinkronkan…"
+        } else if let err = s.meegleError {
+            meegleStatus.stringValue = err
+            meegleStatus.textColor = Theme.danger
+        } else if let last = s.me?.prefs.meegleLastSync, let d = Clock.parseStamp(last) {
+            let day = Clock.friendly(Clock.ymd(d, s.tz), now: Date(), s.tz)
+            meegleStatus.stringValue = "Terakhir \(day) \(Clock.hm(d, s.tz)) · \(s.me?.prefs.meegleLastSummary ?? "")"
+        } else {
+            meegleStatus.stringValue = "Belum pernah sinkron"
+        }
+        meegleStatus.toolTip = meegleStatus.stringValue
+    }
+
+    @objc func meegleSyncNow() { app.store.syncMeegle(force: true) }
+
+    @objc func meegleChanged(_ s: NSSwitch) {
+        let on = s.state == .on
+        guard app.store.connected else { s.state = on ? .off : .on; return NSSound.beep() }
+        app.store.setMeegle(on) { [weak self] err in
+            if let err {
+                s.state = on ? .off : .on
+                showError("Gagal menyimpan", err.description)
+            }
+            self?.reload()
+        }
+    }
     @objc func notifyChanged(_ s: NSSwitch) { if (s.state == .on) != LocalPrefs.notifications { app.toggleNotifications() } }
     @objc func loginChanged(_ s: NSSwitch) {
         app.toggleLogin()

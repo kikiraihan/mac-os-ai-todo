@@ -60,6 +60,14 @@ func (s *Server) listTodos(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	refs, err := db.ExternalRefs(s.DB, userOf(r).ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	for i := range todos {
+		todos[i].External = refs[todos[i].ID]
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"todos": todos, "rev": s.Hub.Rev(userOf(r).ID)})
 }
 

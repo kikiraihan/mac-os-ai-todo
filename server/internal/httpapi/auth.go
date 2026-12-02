@@ -346,6 +346,7 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		WAMorningTime  *string   `json:"waMorningTime"`
 		WAEveningTime  *string   `json:"waEveningTime"`
 		WAReminders    *bool     `json:"waReminders"`
+		Meegle         *bool     `json:"meegle"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -397,6 +398,9 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 	if in.WAReminders != nil {
 		p.WAReminders = *in.WAReminders
 	}
+	if in.Meegle != nil {
+		p.Meegle = *in.Meegle
+	}
 	for _, t := range []string{p.BriefTime, p.NudgeTime, p.WAMorningTime, p.WAEveningTime} {
 		if t != "" && !schedule.ValidTime(t) {
 			writeErr(w, http.StatusBadRequest, "jam harus HH:MM atau kosong")
@@ -423,6 +427,7 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		scheduler.KeyWAMorningTime:  p.WAMorningTime,
 		scheduler.KeyWAEveningTime:  p.WAEveningTime,
 		scheduler.KeyWAReminders:    b(p.WAReminders),
+		scheduler.KeyMeegle:         b(p.Meegle),
 	} {
 		if err := s.DB.SetUserSetting(u.ID, k, v); err != nil {
 			fail(w, err)

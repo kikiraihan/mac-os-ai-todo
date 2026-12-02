@@ -30,6 +30,11 @@ struct Prefs: Codable {
     var waMorningTime: String? = nil
     var waEveningTime: String? = nil
     var waReminders: Bool? = nil
+    // Integrasi Meegle (nil = server lama): AI boleh mengimpor work item Meegle lewat MCP.
+    var meegle: Bool? = nil
+    /// Sinkron otomatis Meegle terakhir (RFC3339 UTC) & ringkasannya, mis. "2 baru · 1 diperbarui".
+    var meegleLastSync: String? = nil
+    var meegleLastSummary: String? = nil
 }
 
 /// Notifikasi WhatsApp aktif di server untuk akun ini (WAHA terpasang & username diizinkan).
@@ -98,6 +103,25 @@ struct Todo: Codable, Equatable {
     var dueTime: String
     /// RFC3339 UTC; hanya terisi untuk todo selesai (urutan daftar Selesai).
     var completedAt: String? = nil
+    /// Item di layanan luar asal todo ini (impor lewat MCP, mis. Meegle). nil = todo biasa / server lama.
+    var external: [ExternalRef]? = nil
+}
+
+/// Link todo ke item di layanan luar (GET /api/todos → external).
+struct ExternalRef: Codable, Equatable {
+    let provider: String
+    var key: String? = nil
+    var url: String? = nil
+
+    /// Nama layanan untuk tampilan, mis. "Meegle".
+    var name: String { ["meegle": "Meegle"][provider] ?? provider }
+    /// Label ringkas, mis. "Meegle STORY-12".
+    var label: String { (key ?? "").isEmpty ? name : "\(name) \(key!)" }
+    /// Tautan https saja (yang lain diabaikan).
+    var link: URL? {
+        guard let s = url, let u = URL(string: s), u.scheme == "https", u.host != nil else { return nil }
+        return u
+    }
 }
 
 /// Catatan (GET /api/notes): hal umum tanpa waktu — teks, kumpulan link. pinned = disematkan (paling atas).
@@ -658,6 +682,18 @@ final class APIClient {
              as: PrefsResult.self, completion: c)
     }
 
+    /// Izinkan / matikan impor Meegle lewat MCP (PUT /me/prefs, sama dengan web).
+    func setMeegle(_ on: Bool, _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
+        send("PUT", "/me/prefs", body: ["meegle": on], as: PrefsResult.self, completion: c)
+    }
+
+    struct MeegleSyncResult: Decodable { let summary: String; let items: Int; let lastSync: String }
+    /// Kirim output mentah meegle-cli (halaman todo & done) ke server untuk diimpor jadi todo.
+    func syncMeegle(_ pages: MeegleCLI.Pages, _ c: @escaping (Result<MeegleSyncResult, APIError>) -> Void) {
+        send("POST", "/integrations/meegle/sync", body: ["host": pages.host, "todo": pages.todo, "done": pages.done], timeout: 60,
+             as: MeegleSyncResult.self, completion: c)
+    }
+
     struct WhatsAppTest: Decodable { let sent: Int }
     /// Kirim pesan tes ke semua nomor WhatsApp tersimpan.
     func testWhatsApp(_ c: @escaping (Result<WhatsAppTest, APIError>) -> Void) {
@@ -1092,5 +1128,134 @@ enum NotificationPlan {
         }
         out.sort { $0.fireAt < $1.fireAt }
         return Array(out.prefix(maxPending))
+    }
+}
+
+// MARK: - Meegle (meegle-cli di Mac ini)
+
+/// Sinkron otomatis Meegle: aplikasi Mac menjalankan `meegle` (meegle-cli, login akun Meegle pengguna sendiri)
+/// lalu mengirim output mentahnya ke server (POST /api/integrations/meegle/sync); server yang membacanya.
+/// Tidak ada token Meegle yang disentuh aplikasi ini — sesi login dikelola meegle-cli sendiri.
+enum MeegleCLI {
+    /// Shell untuk menjalankan `meegle`: shell login supaya PATH sama dengan Terminal (Homebrew, nvm, npm global).
+    /// Bisa diganti untuk tes (mis. ["/bin/bash", "-c"] dengan meegle palsu di PATH).
+    static var shell: [String] = FileManager.default.isExecutableFile(atPath: "/bin/zsh") ? ["/bin/zsh", "-lc"] : ["/bin/bash", "-lc"]
+    /// Batas waktu satu perintah (detik).
+    static var timeout: TimeInterval = 60
+    /// Halaman `--action todo` maksimal (50 item per halaman).
+    static let maxPages = 10
+    /// Jeda sinkron otomatis (detik).
+    static let interval: TimeInterval = 15 * 60
+
+    enum Failure: Error, Equatable {
+        case notInstalled, notLoggedIn, unreachable, failed(String)
+
+        var description: String {
+            switch self {
+            case .notInstalled: return "meegle-cli belum terpasang — jalankan: npx @lark-project/meegle@latest install"
+            case .notLoggedIn: return "meegle-cli belum login — jalankan: meegle auth login"
+            case .unreachable: return "Meegle tidak bisa dihubungi, dicoba lagi nanti"
+            case .failed(let m): return "meegle-cli gagal: \(m)"
+            }
+        }
+    }
+
+    struct Output { let status: Int32; let stdout: Data; let stderr: String }
+
+    /// Perintah shell dengan argumen dikutip tunggal (argumen tetap dari aplikasi ini, bukan isian pengguna).
+    static func command(_ args: [String]) -> String {
+        (["meegle"] + args).map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
+    }
+
+    /// Jalankan `meegle args…` (sinkron; panggil di luar main thread).
+    static func run(_ args: [String]) -> Output {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: shell[0])
+        p.arguments = Array(shell.dropFirst()) + [command(args)]
+        var env = ProcessInfo.processInfo.environment
+        env["MEEGLE_NO_UPDATE_CHECK"] = "1" // jangan tanya pembaruan (tidak ada terminal)
+        p.environment = env
+        let out = Pipe(), err = Pipe()
+        p.standardOutput = out
+        p.standardError = err
+        p.standardInput = FileHandle.nullDevice
+        do { try p.run() } catch { return Output(status: 127, stdout: Data(), stderr: error.localizedDescription) }
+        // Baca sambil berjalan supaya pipa tidak penuh; hentikan kalau melewati batas waktu.
+        let stdout = DataBox(), stderr = DataBox()
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global().async { stdout.data = out.fileHandleForReading.readDataToEndOfFile(); group.leave() }
+        group.enter()
+        DispatchQueue.global().async { stderr.data = err.fileHandleForReading.readDataToEndOfFile(); group.leave() }
+        if group.wait(timeout: .now() + timeout) == .timedOut {
+            p.terminate()
+            _ = group.wait(timeout: .now() + 2)
+            return Output(status: -1, stdout: Data(), stderr: "waktu habis")
+        }
+        p.waitUntilExit()
+        return Output(status: p.terminationStatus, stdout: stdout.data, stderr: String(decoding: stderr.data, as: UTF8.self))
+    }
+
+    /// Penampung hasil baca pipa (masing-masing ditulis satu thread, dibaca setelah group.wait).
+    private final class DataBox: @unchecked Sendable { var data = Data() }
+
+    /// `meegle auth status --format json` → host aktif, mis. {"authenticated": true, "host": "meegle.com"}.
+    static func host(fromAuthStatus data: Data) -> String? {
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              (o["authenticated"] as? Bool) == true else { return nil }
+        return (o["host"] as? String)?.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Jumlah item di satu halaman output (list / items / data.list); nil = bukan JSON.
+    static func itemCount(_ page: Any) -> Int? {
+        if let a = page as? [Any] { return a.count }
+        guard let o = page as? [String: Any] else { return nil }
+        for k in ["list", "items", "work_items", "data", "result"] {
+            if let v = o[k], let n = itemCount(v) { return n }
+        }
+        return nil
+    }
+
+    static func failure(_ o: Output) -> Failure {
+        let text = o.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        if o.status == 127 || text.contains("command not found") || text.contains("not found: meegle") { return .notInstalled }
+        let last = text.split(separator: "\n").last.map(String.init) ?? "kode \(o.status)"
+        return .failed(String(last.prefix(200)))
+    }
+
+    struct Pages { let host: String; let todo: [Any]; let done: [Any] }
+
+    /// Ambil work item yang ditugaskan ke pengguna (belum selesai, semua halaman) + yang baru selesai (halaman 1).
+    static func collect() -> Result<Pages, Failure> {
+        let auth = run(["auth", "status", "--format", "json"])
+        switch auth.status {
+        case 0: break
+        case 1: return .failure(.notLoggedIn)
+        case 2: return .failure(.unreachable)
+        default: return .failure(failure(auth))
+        }
+        guard let host = host(fromAuthStatus: auth.stdout) else { return .failure(.notLoggedIn) }
+        func page(_ action: String, _ n: Int) -> Result<Any, Failure> {
+            let o = run(["mywork", "todo", "--action", action, "--page-num", String(n), "--format", "json"])
+            guard o.status == 0 else { return .failure(failure(o)) }
+            guard let v = try? JSONSerialization.jsonObject(with: o.stdout, options: [.fragmentsAllowed]) else {
+                return .failure(.failed("output bukan JSON"))
+            }
+            return .success(v)
+        }
+        var todo: [Any] = []
+        for n in 1...maxPages {
+            let v: Any
+            switch page("todo", n) {
+            case .failure(let f): return .failure(f)
+            case .success(let x): v = x
+            }
+            let count = itemCount(v) ?? 0
+            if count > 0 || n == 1 { todo.append(v) }
+            if count < 50 { break } // halaman terakhir (50 item per halaman)
+        }
+        var done: [Any] = []
+        if case .success(let v) = page("done", 1), (itemCount(v) ?? 0) > 0 { done.append(v) }
+        return .success(Pages(host: host, todo: todo, done: done))
     }
 }

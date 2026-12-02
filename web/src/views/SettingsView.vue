@@ -139,6 +139,22 @@ async function testWhatsApp() {
   }
 }
 
+// Integrasi Meegle: AI pengguna (Claude Code + meegle-cli) mengimpor work item lewat MCP.
+const meegleOn = ref(!!state.prefs?.meegle)
+const meeglePrompt = 'Ambil work item Meegle yang ditugaskan ke saya dan belum selesai (pakai meegle CLI), lalu impor ke AI Todo ' +
+  'dengan tool sync_external_todos (provider meegle: external_id, key, url, judul, tenggat, updated_at, done).'
+
+async function saveMeegle() {
+  try {
+    const res = await put('/me/prefs', { meegle: meegleOn.value })
+    state.prefs = res.prefs
+    toast(res.prefs.meegle ? 'Integrasi Meegle aktif' : 'Integrasi Meegle dimatikan')
+  } catch (e) {
+    meegleOn.value = !!state.prefs?.meegle
+    toast(errorText(e), 'error')
+  }
+}
+
 async function saveDefaultModel() {
   try {
     const res = await put('/me/prefs', { defaultModelId: Number(prefs.value.defaultModelId) || 0 })
@@ -388,6 +404,28 @@ onMounted(() => {
         <button class="btn sm" @click="mcpToken = ''">Sudah kusimpan</button>
       </div>
       <p class="hint">Akses AI yang terhubung tampil di daftar Perangkat di atas (tanda “AI”) — cabut dengan Keluarkan.</p>
+    </section>
+
+    <section class="card">
+      <h3>Integrasi Meegle</h3>
+      <p class="muted small">Work item Meegle (Lark Project) yang ditugaskan kepadamu otomatis masuk jadi todo, satu arah. Datanya
+        diambil <b>aplikasi Mac</b> lewat <b>meegle-cli</b> dengan login akun Meegle-mu (saat terhubung, tiap 15 menit, dan ↻) —
+        server AI Todo tidak menyimpan login Meegle.</p>
+      <label class="check"><input v-model="meegleOn" type="checkbox" @change="saveMeegle" /> Impor dari Meegle</label>
+      <template v-if="meegleOn">
+        <p class="hint">
+          <template v-if="state.prefs?.meegleLastSync">Sinkron terakhir {{ timeAgo(state.prefs.meegleLastSync) }} ·
+            {{ state.prefs.meegleLastSummary }}.</template>
+          <template v-else>Belum pernah sinkron — pasang meegle-cli di Mac (<code>npx @lark-project/meegle@latest install</code>)
+            lalu buka aplikasi AI Todo di Mac.</template>
+        </p>
+        <p class="hint">Judul & tenggat mengikuti Meegle; detail, kategori, prioritas, dan pengingat tetap milikmu. Selesai di Meegle =
+          todo selesai. Todo yang kamu hapus tidak diimpor lagi. Tanpa Mac, minta AI lain (MCP) mengimpor, mis.:</p>
+        <div class="token plain">
+          <code>{{ meeglePrompt }}</code>
+          <button class="btn sm" @click="copyPlain(meeglePrompt, 'Perintah')">Salin</button>
+        </div>
+      </template>
     </section>
 
     <section class="card">
