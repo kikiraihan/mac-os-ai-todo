@@ -15,7 +15,8 @@ import (
 // lewat MCP; server tidak pernah memegang token layanan luar itu.
 //
 // Pemilik field (supaya tidak saling timpa):
-//   - Judul, tenggat & blok info (tautan, state, node owner — di awal detail) milik layanan luar:
+//   - Judul, tenggat & blok info (tautan, state, node owner — di bawah baris "----- sync from … -----" di
+//     detail; catatan pengguna di atasnya) milik layanan luar:
 //     selalu disamakan dengan data terbaru (hanya ditulis kalau berbeda).
 //   - Sisa detail, kategori, prioritas: hanya diisi saat todo dibuat, sesudahnya milik pengguna.
 //   - Selesai di sana → todo diselesaikan; dibuka lagi di sana tidak membuka todo
@@ -125,7 +126,7 @@ func UpsertExternalTodo(c *Ctx, provider string, it ExternalItem) (ExternalResul
 		}
 		cc := *c
 		cc.Source = provider
-		notes := withInfo(clean(it.Notes), "", it.Info)
+		notes := withInfo(clean(it.Notes), "", it.Info, syncMarker(provider))
 		t, err := CreateTodo(&cc, TodoInput{Title: &it.Title, Notes: &notes, List: &list, Priority: optional(it.Priority),
 			DueDate: it.DueDate})
 		if err != nil {
@@ -162,7 +163,7 @@ func UpsertExternalTodo(c *Ctx, provider string, it ExternalItem) (ExternalResul
 			in.DueDate = &due
 		}
 	}
-	if notes := withInfo(t.Notes, link.InfoBlock, it.Info); notes != t.Notes {
+	if notes := withInfo(t.Notes, link.InfoBlock, it.Info, syncMarker(provider)); notes != t.Notes {
 		in.Notes = &notes
 	}
 	if in.Title != nil || in.DueDate != nil || in.Notes != nil {
@@ -186,22 +187,59 @@ func UpsertExternalTodo(c *Ctx, provider string, it ExternalItem) (ExternalResul
 	return res, nil
 }
 
-// withInfo menaruh blok info terbaru di awal detail: blok lama (persis seperti terakhir ditulis) diganti,
-// kalau tidak ditemukan (mis. diubah pengguna) blok baru ditaruh di atas; catatan pengguna tetap utuh.
-func withInfo(notes, oldBlock, newBlock string) string {
-	rest := notes
-	if oldBlock != "" && strings.HasPrefix(notes, oldBlock) {
-		rest = strings.TrimLeft(strings.TrimPrefix(notes, oldBlock), "\n")
-	} else if newBlock != "" && strings.HasPrefix(notes, newBlock) {
-		rest = strings.TrimLeft(strings.TrimPrefix(notes, newBlock), "\n")
+// syncMarker: baris pemisah di detail todo. Di atasnya catatan pengguna (bebas diubah), di bawahnya blok info
+// milik layanan luar yang ditulis ulang tiap sinkron.
+func syncMarker(provider string) string {
+	return "----- sync from " + strings.ToLower(ExternalProviders[provider]) + " -----"
+}
+
+// withInfo menyusun detail todo: catatan pengguna di atas, lalu baris pemisah, lalu blok info terbaru dari
+// layanan luar. Semua di bawah pemisah dianggap milik layanan luar dan diganti; di atasnya tidak disentuh.
+// Detail lama tanpa pemisah (blok info di awal, versi ≤0.34) dipindahkan: blok lama (persis seperti terakhir
+// ditulis) dibuang dari awal/akhir, sisanya jadi catatan pengguna.
+func withInfo(notes, oldBlock, newBlock, marker string) string {
+	user := notes
+	if i := markerIndex(notes, marker); i >= 0 {
+		user = notes[:i]
+	} else {
+		for _, b := range []string{oldBlock, newBlock} {
+			if b == "" {
+				continue
+			}
+			if strings.HasPrefix(user, b) {
+				user = strings.TrimPrefix(user, b)
+				break
+			}
+			if strings.HasSuffix(user, b) {
+				user = strings.TrimSuffix(user, b)
+				break
+			}
+		}
 	}
-	switch {
-	case newBlock == "":
-		return rest
-	case rest == "":
-		return newBlock
+	user = strings.TrimSpace(user)
+	if newBlock == "" {
+		return user
 	}
-	return newBlock + "\n\n" + rest
+	if user == "" {
+		return marker + "\n" + newBlock
+	}
+	return user + "\n\n" + marker + "\n" + newBlock
+}
+
+// markerIndex: posisi baris pemisah (harus satu baris utuh), -1 kalau tidak ada.
+func markerIndex(notes, marker string) int {
+	for off := 0; ; {
+		i := strings.Index(notes[off:], marker)
+		if i < 0 {
+			return -1
+		}
+		i += off
+		end := i + len(marker)
+		if (i == 0 || notes[i-1] == '\n') && (end == len(notes) || notes[end] == '\n' || notes[end] == '\r') {
+			return i
+		}
+		off = end
+	}
 }
 
 func partsJSON(p *ExternalParts) string {

@@ -65,7 +65,8 @@ func TestMCPSyncExternalTodos(t *testing.T) {
 		t.Fatalf("judul milik Meegle: %v %v", res, td)
 	}
 
-	// Berubah di Meegle: judul, tenggat & blok info ikut (blok info di atas catatan pengguna), prioritas tetap.
+	const marker = "----- sync from meegle -----"
+	// Berubah di Meegle: judul, tenggat & blok info ikut (blok info di bawah pemisah, catatan pengguna di atas), prioritas tetap.
 	changed := map[string]any{"external_id": "1001", "title": "[technical design] [bryant] Halaman login v2", "due_date": "2026-12-09",
 		"notes": "x", "priority": "high", "updated_at": "200",
 		"info": "https://project.example.com/story/1001?activeStateId=state_2\nstate: technical design\nnode owner: bryant"}
@@ -76,16 +77,26 @@ func TestMCPSyncExternalTodos(t *testing.T) {
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
 	td = out["todos"].([]any)[0].(map[string]any)
 	if td["title"] != "[technical design] [bryant] Halaman login v2" || td["dueDate"] != "2026-12-09" || td["priority"] != "low" ||
-		td["notes"] != changed["info"].(string)+"\n\ncatatanku" {
+		td["notes"] != "catatanku\n\n"+marker+"\n"+changed["info"].(string) {
 		t.Fatalf("pemilik field: %v", td)
 	}
+	// Pengguna menulis di atas pemisah & mengubah bagian bawahnya: atas tetap, bawah kembali ke data Meegle.
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	edited := "catatanku\nbaris baru\n\n" + marker + "\nubahan yang akan ditimpa"
+	web.do("PUT", "/api/todos/"+itoa(todoID), map[string]any{"notes": edited}, true)
+	rw.call("sync_external_todos", map[string]any{"provider": "meegle", "items": []any{changed}})
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	if n := out["todos"].([]any)[0].(map[string]any)["notes"]; n != "catatanku\nbaris baru\n\n"+marker+"\n"+changed["info"].(string) {
+		t.Fatalf("hanya bawah pemisah yang disinkron: %q", n)
+	}
+	web.do("PUT", "/api/todos/"+itoa(todoID), map[string]any{"notes": "catatanku\n\n" + marker + "\n" + changed["info"].(string)}, true)
 	// State & node owner berubah (updated_at sama pun tetap terbaca): judul & blok info diganti, catatan pengguna utuh.
 	changed["title"] = "[code review] [sinta] Halaman login v2"
 	changed["info"] = "https://project.example.com/story/1001?activeStateId=state_3\nstate: code review\nnode owner: sinta"
 	rw.call("sync_external_todos", map[string]any{"provider": "meegle", "items": []any{changed}})
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
 	td = out["todos"].([]any)[0].(map[string]any)
-	if td["title"] != "[code review] [sinta] Halaman login v2" || td["notes"] != changed["info"].(string)+"\n\ncatatanku" {
+	if td["title"] != "[code review] [sinta] Halaman login v2" || td["notes"] != "catatanku\n\n"+marker+"\n"+changed["info"].(string) {
 		t.Fatalf("state berubah: %v", td)
 	}
 
@@ -231,7 +242,8 @@ func TestMeegleSyncEndpoint(t *testing.T) {
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
 	td = out["todos"].([]any)[0].(map[string]any)
 	link := "https://meegle.com/app/story/detail/502?activeStateId=be_dev"
-	if td["external"].([]any)[0].(map[string]any)["url"] != link || !strings.HasPrefix(td["notes"].(string), link+"\nstate: Backend Development") {
+	if td["external"].([]any)[0].(map[string]any)["url"] != link ||
+		!strings.HasPrefix(td["notes"].(string), "----- sync from meegle -----\n"+link+"\nstate: Backend Development") {
 		t.Fatalf("tautan harus tetap ada: %v", td)
 	}
 	// Format asing → 422 dengan nama field saja.

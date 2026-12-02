@@ -373,6 +373,8 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       Naikkan/Turunkan, Bawaan); model `MeegleTitle` di Client.swift
 - [x] Android: Pengaturan → Integrasi Meegle (baru: aktif/mati, status, format judul) — `MeegleSettings.kt`, seret ≡ dengan
       getar tiap pindah, ketuk ≡ → Naikkan/Turunkan; model `MeegleTitle.kt`
+- [x] Detail todo Meegle: catatan pengguna di atas, baris `----- sync from meegle -----`, info Meegle di bawahnya (hanya bawah
+      pemisah yang disinkron; `core.withInfo`); todo format lama dipindahkan otomatis saat sinkron berikutnya
 - [ ] Pemilik: coba di akun asli
 
 ## v0.33.0 — Meegle: prioritas, node owner & tautan dari `workitem get`
