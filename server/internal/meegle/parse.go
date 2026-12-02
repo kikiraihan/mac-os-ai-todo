@@ -30,7 +30,18 @@ var (
 		"finish_time", "schedule_end_time"}
 	// Objek yang mungkin membungkus field di atas (selain item itu sendiri).
 	nestedKeys = []string{"work_item_info", "schedule_info", "schedule", "project_info", "state_info"}
+
+	// State / node saat ini & pemiliknya (node owner). Dicari di objek-objek ini (yang pertama ada),
+	// termasuk elemen pertama array current_nodes / nodes.
+	stateScopeKeys = []string{"node_info", "current_node", "current_nodes", "state_info", "nodes", "work_item_status", "status"}
+	stateNameKeys  = []string{"node_name", "state_name", "end_state_key_name", "state_key_name", "name"}
+	stateKeyKeys   = []string{"node_key", "state_key", "node_id", "state_id", "id", "key"}
+	ownerKeys      = []string{"node_owners", "owners", "owner", "assignee", "operators", "current_owners"}
+	personKeys     = []string{"name_en", "name", "en_name", "username", "name_cn", "display_name", "email"}
 )
+
+// MaxTitle sama dengan batas judul todo (core.MaxTitle).
+const maxTitle = 200
 
 var hostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?$`)
 
@@ -61,18 +72,28 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool) ([]c
 			continue
 		}
 		scopes := scopesOf(m)
-		id := firstString(scopes, idKeys)
-		name := firstString(scopes, nameKeys)
+		own := scopes[:min(2, len(scopes))] // work_item_info + item: id/nama tidak diambil dari objek state/jadwal
+		if _, ok := m["work_item_info"].(map[string]any); !ok {
+			own = scopes[:1]
+		}
+		id := firstString(own, idKeys)
+		name := firstString(own, nameKeys)
 		if id == "" || name == "" {
 			if unknown == nil {
 				unknown = &Unknown{Keys: keysOf(m)}
 			}
 			continue
 		}
-		it := core.ExternalItem{ExternalID: id, Key: "#" + id, Title: name, Done: done, UpdatedAt: firstString(scopes, updatedKeys)}
-		if typ, simple := firstString(scopes, typeKeys), firstString(scopes, simpleKeys); typ != "" && simple != "" && ValidHost(host) {
+		st := stateOf(m)
+		it := core.ExternalItem{ExternalID: id, Key: "#" + id, Title: Title(st.Name, st.Owners, name), Done: done,
+			UpdatedAt: firstString(scopes, updatedKeys)}
+		if typ, simple := firstString(own, typeKeys), firstString(own, simpleKeys); typ != "" && simple != "" && ValidHost(host) {
 			it.URL = "https://" + host + "/" + url.PathEscape(simple) + "/" + url.PathEscape(typ) + "/detail/" + url.PathEscape(id)
+			if st.Key != "" {
+				it.URL += "?activeStateId=" + url.QueryEscape(st.Key)
+			}
 		}
+		it.Info = Info(it.URL, st.Name, st.Owners)
 		if due, ok := dueDate(scopes, loc); ok {
 			it.DueDate = &due
 		}
@@ -207,4 +228,140 @@ func keysOf(m map[string]any) []string {
 		keys = keys[:60]
 	}
 	return keys
+}
+
+// State: node / state saat ini & node owner-nya.
+type State struct {
+	Name   string
+	Key    string
+	Owners []string
+}
+
+func stateOf(m map[string]any) State {
+	var scopes []map[string]any
+	add := func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			scopes = append(scopes, x)
+		case []any:
+			if len(x) > 0 {
+				if n, ok := x[0].(map[string]any); ok {
+					scopes = append(scopes, n)
+				}
+			}
+		}
+	}
+	containers := []map[string]any{m}
+	if info, ok := m["work_item_info"].(map[string]any); ok {
+		containers = append(containers, info)
+	}
+	for _, c := range containers {
+		for _, k := range stateScopeKeys {
+			add(c[k])
+		}
+	}
+	var st State
+	for _, s := range scopes {
+		if st.Name == "" {
+			st.Name = scalarOf(s, stateNameKeys)
+		}
+		if st.Key == "" {
+			st.Key = scalarOf(s, stateKeyKeys)
+		}
+		if len(st.Owners) == 0 {
+			st.Owners = owners(s)
+		}
+	}
+	if len(st.Owners) == 0 { // owner kadang langsung di item
+		for _, c := range containers {
+			if st.Owners = owners(c); len(st.Owners) > 0 {
+				break
+			}
+		}
+	}
+	return st
+}
+
+func scalarOf(m map[string]any, keys []string) string {
+	for _, k := range keys {
+		if v := scalar(m[k]); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// owners: daftar nama dari owners/node_owners (teks, objek pengguna, atau array keduanya).
+func owners(m map[string]any) []string {
+	for _, k := range ownerKeys {
+		var out []string
+		addPerson := func(v any) {
+			var n string
+			switch x := v.(type) {
+			case map[string]any:
+				n = scalarOf(x, personKeys)
+			default:
+				n = scalar(x)
+			}
+			// user_key Meegle berupa angka panjang — bukan nama, jangan ditampilkan.
+			if n != "" && !isNumeric(n) {
+				for _, o := range out {
+					if o == n {
+						return
+					}
+				}
+				out = append(out, n)
+			}
+		}
+		switch x := m[k].(type) {
+		case []any:
+			for _, v := range x {
+				addPerson(v)
+			}
+		case nil:
+		default:
+			addPerson(x)
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return nil
+}
+
+func isNumeric(s string) bool {
+	_, err := strconv.ParseInt(s, 10, 64)
+	return err == nil
+}
+
+// Title: "[state] [owner] judul" (bagian yang kosong dilewati), maks. 200 karakter.
+func Title(state string, owners []string, name string) string {
+	var b strings.Builder
+	if state != "" {
+		b.WriteString("[" + state + "] ")
+	}
+	if len(owners) > 0 {
+		b.WriteString("[" + strings.Join(owners, ", ") + "] ")
+	}
+	b.WriteString(strings.Join(strings.Fields(name), " "))
+	r := []rune(b.String())
+	if len(r) > maxTitle {
+		r = append(r[:maxTitle-1], '…')
+	}
+	return string(r)
+}
+
+// Info: blok detail milik Meegle di awal detail todo (tautan, state, node owner).
+func Info(link, state string, owners []string) string {
+	var lines []string
+	if link != "" {
+		lines = append(lines, link)
+	}
+	if state != "" {
+		lines = append(lines, "state: "+state)
+	}
+	if len(owners) > 0 {
+		lines = append(lines, "node owner: "+strings.Join(owners, ", "))
+	}
+	return strings.Join(lines, "\n")
 }

@@ -356,6 +356,11 @@ func Open(path string) (*DB, error) {
 		sqlDB.Close()
 		return nil, fmt.Errorf("migrate sessions: %w", err)
 	}
+	// Blok info layanan luar (tautan, state, node owner) yang terakhir ditulis di awal detail todo.
+	if err := d.addColumn("external_links", "info_block", `TEXT NOT NULL DEFAULT ''`); err != nil {
+		sqlDB.Close()
+		return nil, fmt.Errorf("migrate external_links: %w", err)
+	}
 	return d, nil
 }
 

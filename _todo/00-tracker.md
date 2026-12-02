@@ -360,6 +360,14 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
+## v0.32.0 — Meegle: state & node owner di judul dan detail
+
+- [x] Judul todo Meegle = `[state] [node owner] nama`, selalu disamakan tiap sinkron (state/owner berubah → judul berubah)
+- [x] Blok info di awal detail: tautan item (`?activeStateId=`), `state: …`, `node owner: …` — diganti tiap sinkron,
+      catatan pengguna di bawahnya utuh (`external_links.info_block`, `core.withInfo`); tool MCP menerima `info`
+- [x] Pembanding per field (tidak lagi bergantung `updated_at`) — impor tanpa perubahan tetap tidak menyentuh todo
+- [ ] Pemilik: cek dengan akun Meegle asli bahwa state & node owner terbaca (nama field `mywork todo` masih tebakan toleran)
+
 ## v0.31.0 — impor Meegle lewat MCP (Opsi 1)
 
 - [x] Tabel `external_links` + `core.UpsertExternalTodo` (idempoten, pemilik field: judul & tenggat = Meegle, sisanya pengguna;

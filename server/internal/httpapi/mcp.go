@@ -375,8 +375,9 @@ var mcpTools = []mcpTool{
 		"id": integer("Note id"), "content": str("Text to append"),
 	})),
 	writeTool("sync_external_todos", "Impor dari Meegle", "One-way import of work items from an external service (currently Meegle / Lark Project, "+
-		"read by you e.g. with meegle-cli) into todos. Idempotent per external_id: new items become todos, known items update the todo's "+
-		"title & due date (only when updated_at changed), items done there complete the todo. Items already done and todos the user deleted "+
+		"read by you e.g. with meegle-cli) into todos. Idempotent per external_id: new items become todos, known items keep the todo's "+
+		"title, due date & info block in sync (written only when different), items done there complete the todo. Suggested title: "+
+		"\"[state] [node owner] name\". Items already done and todos the user deleted "+
 		"are skipped. notes/list/priority are used only when the todo is created. The user must enable the integration first "+
 		"(AI Todo Settings → Integrasi). Max 100 items per call.", obj([]string{"provider", "items"}, map[string]any{
 		"provider": enum("External service", core.ProviderMeegle),
@@ -386,6 +387,7 @@ var mcpTools = []mcpTool{
 			"url":         str("https link to open the item (optional)"),
 			"title":       str("Item name"),
 			"notes":       str("Short plain-text summary, used only when the todo is created (optional)"),
+			"info":        str("Detail block kept in sync at the top of the todo's notes, e.g. \"<url>\\nstate: technical design\\nnode owner: bryant\" (optional)"),
 			"due_date":    str("Due/planned finish date YYYY-MM-DD (local); empty string clears it; omit to leave unchanged"),
 			"priority":    enum("Priority, used only when the todo is created", "low", "normal", "high"),
 			"list":        str("Category, used only when the todo is created (default \"Meegle\")"),
