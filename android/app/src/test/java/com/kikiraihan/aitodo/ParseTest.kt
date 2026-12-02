@@ -33,6 +33,26 @@ class ParseTest {
         assertEquals("[Budi][Backend Development][p0] Payment link feature", moved.preview())
         assertEquals("[p0][Backend Development][Budi Santoso] Payment link feature", MeegleTitle.STANDARD.preview())
         assertEquals("first", JSONObject(moved.toJson().toString()).getString("owner"))
+        // Server lama tanpa format info: bawaan, tombol minta sinkron tidak dipakai.
+        assertFalse(m.infoSupported)
+        assertEquals(MeegleInfoFormat.STANDARD, m.info)
+    }
+
+    @Test fun meegleOwnerAndInfoFormat() {
+        assertEquals("MZK", MeegleTitle.ownerName(" Mohammad  Zulkifli Katili", "initials"))
+        assertEquals("Katili", MeegleTitle.ownerName("Mohammad Zulkifli Katili", "last"))
+        assertEquals("Mohammad", MeegleTitle.ownerName("Mohammad Zulkifli Katili", "first"))
+        assertEquals("[p0][Backend Development][BS] Payment link feature", MeegleTitle.STANDARD.copy(owner = "initials").preview())
+        assertEquals("full", MeegleTitle.STANDARD.copy(owner = "nick").normalized().owner)
+        val base = """"user":{"id":1,"username":"budi","displayName":"Budi"},"timezone":"Asia/Jakarta","sessionId":5,"version":"0.35.0""""
+        val m = Parse.me(JSONObject("""{$base,"prefs":{"meegle":true,"meegleTitle":{"owner":"last","parts":[]},
+            "meegleInfo":{"parts":[{"part":"ongoing","show":true},{"part":"link","show":false}]},"meegleSyncRequest":""}}""")).meegle!!
+        assertTrue(m.infoSupported)
+        assertEquals("last", m.title.owner)
+        assertEquals(listOf("ongoing", "link", "priority", "state", "owner", "due", "created"), m.info.parts.map { it.part })
+        assertEquals("on going: 1 bulan 2 hari", m.info.preview())
+        assertEquals("link", m.info.moved(1, 0).parts.first().part)
+        assertEquals(7, MeegleInfoFormat.STANDARD.preview().lines().size)
     }
 
     @Test fun sseParser() {

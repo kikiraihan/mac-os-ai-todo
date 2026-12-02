@@ -26,6 +26,7 @@ var (
 	typeKeys    = []string{"work_item_type_key", "work_item_type", "type_key"}
 	simpleKeys  = []string{"project_simple_name", "simple_name"}
 	updatedKeys = []string{"updated_at", "update_time", "updated_time", "modify_time"}
+	createdKeys = []string{"create_time", "created_at", "created_time"}
 	dueKeys     = []string{"end_time", "plan_end_time", "estimate_end_date", "expected_end_time", "deadline", "due_date",
 		"finish_time", "schedule_end_time"}
 	// Objek yang mungkin membungkus field di atas (selain item itu sendiri).
@@ -53,10 +54,10 @@ type Unknown struct {
 
 // entry: satu work item selama dibaca (gabungan semua barisnya).
 type entry struct {
-	id, name, typ, typeName, simple, project, prio, key, updated string
-	states, keys                                                 []string
-	owners                                                       []core.ExternalPerson
-	due                                                          *string
+	id, name, typ, typeName, simple, project, prio, key, updated, created string
+	states, keys                                                          []string
+	owners                                                                []core.ExternalPerson
+	due                                                                   *string
 }
 
 // addOwner: tambah orang kalau belum ada (dicocokkan lewat key, atau nama kalau key kosong).
@@ -142,6 +143,9 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool, deta
 		if e.updated == "" {
 			e.updated = firstString(scopes, updatedKeys)
 		}
+		if e.created == "" {
+			e.created = timestamp(firstString(own, createdKeys))
+		}
 		e.states = appendUnique(e.states, st.Name)
 		for _, o := range st.Owners {
 			e.addOwner(core.ExternalPerson{Name: o})
@@ -161,7 +165,10 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool, deta
 			typ = e.typ
 		}
 		parts := &core.ExternalParts{Name: strings.Join(strings.Fields(e.name), " "), Priority: e.prio, State: state,
-			Owners: e.owners, ID: e.id, Type: typ, Project: e.project}
+			Owners: e.owners, ID: e.id, Type: typ, Project: e.project, Created: e.created}
+		if e.due != nil {
+			parts.Due = *e.due
+		}
 		// Judul bawaan; pemanggil (sinkron) menyusun ulang dengan format pilihan pengguna dari Parts.
 		it := core.ExternalItem{ExternalID: e.id, Key: "#" + e.id, Done: done, Parts: parts,
 			Title:     core.RenderTitle(*parts, core.DefaultTitleFormat(), core.ExternalPerson{}),
@@ -172,7 +179,9 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool, deta
 				it.URL += "?activeStateId=" + url.QueryEscape(e.key)
 			}
 		}
-		it.Info = Info(it.URL, e.prio, state, e.ownerNames())
+		parts.URL = it.URL
+		// Blok info bawaan; pemanggil (sinkron) menyusun ulang dengan format pilihan pengguna dari Parts.
+		it.Info = core.RenderInfo(*parts, core.DefaultInfoFormat(), time.Now(), loc)
 		out = append(out, it)
 	}
 	if len(out) > 0 {
@@ -280,6 +289,31 @@ func dueDate(scopes []map[string]any, loc *time.Location) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// timestamp: stempel milidetik/detik atau teks RFC3339 / "YYYY-MM-DD" → RFC3339 UTC; kosong kalau tidak dikenali.
+func timestamp(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		switch {
+		case n > 1e12:
+			return time.UnixMilli(n).UTC().Format(time.RFC3339)
+		case n > 1e9:
+			return time.Unix(n, 0).UTC().Format(time.RFC3339)
+		}
+		return ""
+	}
+	if t, err := time.Parse(time.RFC3339, raw); err == nil {
+		return t.UTC().Format(time.RFC3339)
+	}
+	if len(raw) >= 10 {
+		if t, err := time.Parse("2006-01-02", raw[:10]); err == nil {
+			return t.Format(time.RFC3339)
+		}
+	}
+	return ""
 }
 
 // priorityLabel: label prioritas Meegle apa adanya (mis. "P0"), dari teks atau objek {label|name|value}.

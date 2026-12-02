@@ -360,6 +360,22 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
+## v0.35.0 — ↻ di Android, format nama owner, info tenggat/dibuat/lama berjalan di detail Meegle
+
+- [x] Android: tombol ↻ di header tab Todo (`MainModel.resync`): muat ulang semua data + minta Mac sinkron Meegle
+      (`POST /api/integrations/meegle/request-sync` → pref `meegleSyncRequest` + long-poll; Mac melihat nilai baru lalu
+      `syncMeegle(force: true)`). Mac sudah punya ↻ / ⌘R di header (sekalian sinkron Meegle); web: tombol "Sinkronkan sekarang"
+- [x] ↻ bisa diatur (disimpan lokal per perangkat, bawaan nyala): Mac → Pengaturan → Umum "Tombol ↻ di header" &
+      "↻ sekalian sinkron Meegle" (`LocalPrefs.showResyncButton` / `resyncMeegle`); Android → Tampilan "Tombol ↻ di tab Todo" &
+      Integrasi Meegle "↻ sekalian sinkron Meegle" (`Prefs.showRefresh` / `refreshMeegle`)
+- [x] Nama owner di judul: lengkap / depan / belakang / inisial (`core.OwnerName`, "Mohammad Zulkifli Katili" → "MZK")
+- [x] Blok info di detail todo bisa diatur (pref `meegleInfo`, `core.InfoFormat` / `core.RenderInfo`): tautan, prioritas, state,
+      node owner, **tenggat** (kalau ada), **tanggal dibuat** (`create_time` dari `workitem get`), **lama berjalan** (sejak dibuat,
+      mis. "1 bulan 2 hari") — centang & urutan di web, Mac (Pengaturan → Umum → Info di detail Meegle) & Android;
+      format berubah → judul & detail langsung disusun ulang (`core.RerenderExternal`, catatan di luar blok tetap)
+- [x] Tes: Go (OwnerName, Elapsed, RenderInfo, endpoint), Swift ClientCheck, Android ParseTest + UiTest (screenshot `11-pengaturan-meegle-info`)
+- [ ] Cek di Mac & HP sungguhan: ↻ di Android → todo Meegle baru masuk setelah Mac selesai sinkron
+
 ## v0.34.0 — format judul todo Meegle bisa diatur (web, Mac, Android)
 
 - [x] Pref `meegleTitle` (`core.TitleFormat`: `parts` [{part, show}] berurutan — priority, state, owner, id, type, project;

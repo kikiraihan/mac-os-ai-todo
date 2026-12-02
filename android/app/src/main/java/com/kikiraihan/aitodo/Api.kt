@@ -199,6 +199,10 @@ class Api(val base: String, private val token: String?) {
     /** Integrasi Meegle: aktif/mati & format judul todo (server langsung menyusun ulang judul todo Meegle). */
     suspend fun setMeegle(on: Boolean) = put("/me/prefs", JSONObject().put("meegle", on))
     suspend fun saveMeegleTitle(f: MeegleTitle) = put("/me/prefs", JSONObject().put("meegleTitle", f.toJson()))
+    /** Format blok info di detail todo Meegle (server langsung menyusun ulang detail todo Meegle). */
+    suspend fun saveMeegleInfo(f: MeegleInfoFormat) = put("/me/prefs", JSONObject().put("meegleInfo", f.toJson()))
+    /** Minta aplikasi Mac (yang menyala) menjalankan sinkron Meegle sekarang — HP tidak bisa menjalankan meegle-cli. */
+    suspend fun requestMeegleSync() = post("/integrations/meegle/request-sync")
     /** Kirim pesan tes ke semua nomor WhatsApp yang tersimpan; kembalikan jumlah yang terkirim. */
     suspend fun testWhatsApp() = post("/whatsapp/test").optInt("sent")
     suspend fun batchAction(id: Long, action: String) = Parse.batch(post("/chat/batches/$id/$action").getJSONObject("batch"))

@@ -19,7 +19,9 @@ type Detail struct {
 	TypeName string
 	Priority string
 	Status   string
-	Nodes    []Node
+	// Created: waktu item dibuat (work_item_attribute.create_time), RFC3339 UTC.
+	Created string
+	Nodes   []Node
 	// CurrentOwners: field "current_status_operator" (owner saat ini, untuk item tanpa node, mis. issue).
 	CurrentOwners []core.ExternalPerson
 }
@@ -48,6 +50,7 @@ func ParseDetail(raw json.RawMessage) (Detail, bool) {
 	if d.ID == "" {
 		return d, false
 	}
+	d.Created = timestamp(scalar(attr["create_time"]))
 	if p, ok := attr["owned_project"].(map[string]any); ok {
 		d.Simple = scalar(p["simple_name"])
 		d.Project = scalar(p["name"])
@@ -154,6 +157,9 @@ func (d Detail) apply(e *entry) {
 		e.typ = d.TypeKey
 	}
 	e.typeName = d.TypeName
+	if d.Created != "" {
+		e.created = d.Created
+	}
 	if e.project == "" {
 		e.project = d.Project
 	}

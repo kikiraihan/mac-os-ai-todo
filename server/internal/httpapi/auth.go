@@ -348,6 +348,7 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		WAReminders    *bool             `json:"waReminders"`
 		Meegle         *bool             `json:"meegle"`
 		MeegleTitle    *core.TitleFormat `json:"meegleTitle"`
+		MeegleInfo     *core.InfoFormat  `json:"meegleInfo"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -402,9 +403,12 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 	if in.Meegle != nil {
 		p.Meegle = *in.Meegle
 	}
-	oldTitle := p.MeegleTitle.String()
+	oldTitle, oldInfo := p.MeegleTitle.String(), p.MeegleInfo.String()
+	if in.MeegleInfo != nil {
+		p.MeegleInfo = in.MeegleInfo.Normalize()
+	}
 	if in.MeegleTitle != nil {
-		if o := in.MeegleTitle.Owner; o != "" && o != core.OwnerFull && o != core.OwnerFirst {
+		if o := in.MeegleTitle.Owner; !core.ValidOwnerFormat(o) {
 			writeErr(w, http.StatusBadRequest, "format nama owner tidak dikenal")
 			return
 		}
@@ -438,15 +442,16 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		scheduler.KeyWAReminders:    b(p.WAReminders),
 		scheduler.KeyMeegle:         b(p.Meegle),
 		scheduler.KeyMeegleTitle:    p.MeegleTitle.String(),
+		scheduler.KeyMeegleInfo:     p.MeegleInfo.String(),
 	} {
 		if err := s.DB.SetUserSetting(u.ID, k, v); err != nil {
 			fail(w, err)
 			return
 		}
 	}
-	// Format judul Meegle berubah → judul todo Meegle langsung disusun ulang (tanpa menunggu sinkron Mac).
-	if p.MeegleTitle.String() != oldTitle {
-		if err := s.retitleMeegle(u, p.MeegleTitle, curMap[scheduler.KeyMeegleSelf]); err != nil {
+	// Format judul / blok info Meegle berubah → todo Meegle langsung disusun ulang (tanpa menunggu sinkron Mac).
+	if p.MeegleTitle.String() != oldTitle || p.MeegleInfo.String() != oldInfo {
+		if err := s.rerenderMeegle(u, p.MeegleTitle, p.MeegleInfo, curMap[scheduler.KeyMeegleSelf]); err != nil {
 			fail(w, err)
 			return
 		}

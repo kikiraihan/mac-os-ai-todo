@@ -133,6 +133,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/push/test", s.authed(s.pushTest))
 	m.HandleFunc("POST /api/whatsapp/test", s.authed(s.whatsappTest))
 	m.HandleFunc("POST "+meegleSyncPath, s.authed(s.meegleSync))
+	m.HandleFunc("POST "+meegleRequestPath, s.authed(s.meegleRequestSync))
 
 	// Admin: sesi & cookie sendiri (adminauth.go), tidak tercampur dengan akun pengguna.
 	m.HandleFunc("POST /api/admin/login", s.api(s.adminLogin))

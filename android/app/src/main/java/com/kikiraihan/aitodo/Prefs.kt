@@ -66,6 +66,16 @@ class Prefs(context: Context) {
         get() = sp.getString("note_group", "none") ?: "none"
         set(v) = sp.edit().putString("note_group", v).apply()
 
+    /** Tombol ↻ di header tab Todo tampil. Bawaan: nyala. */
+    var showRefresh: Boolean
+        get() = sp.getBoolean("show_refresh", true)
+        set(v) = sp.edit().putBoolean("show_refresh", v).apply()
+
+    /** ↻ sekalian minta aplikasi Mac sinkron Meegle (kalau integrasinya aktif). Bawaan: nyala. */
+    var refreshMeegle: Boolean
+        get() = sp.getBoolean("refresh_meegle", true)
+        set(v) = sp.edit().putBoolean("refresh_meegle", v).apply()
+
     /** Kelompok bisa dilipat (ketuk judul kelompok = buka/tutup). Bawaan: mati. */
     var collapsibleGroups: Boolean
         get() = sp.getBoolean("collapsible_groups", false)
