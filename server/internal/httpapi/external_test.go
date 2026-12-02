@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -183,6 +184,14 @@ func TestMeegleSyncEndpoint(t *testing.T) {
 	if td["title"] != "[p1][Backend Development][Kiki] Voucher" || td["priority"] != "high" ||
 		td["external"].([]any)[0].(map[string]any)["url"] != "https://meegle.com/app/story/detail/502?activeStateId=be_dev" {
 		t.Fatalf("todo dengan detail: %v", td)
+	}
+	// Detail gagal diambil di sinkron berikutnya → tautan tiket tetap ada (judul & state tetap mengikuti mywork).
+	web.do("POST", "/api/integrations/meegle/sync", map[string]any{"host": "meegle.com", "todo": []any{page2}}, true)
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	td = out["todos"].([]any)[0].(map[string]any)
+	link := "https://meegle.com/app/story/detail/502?activeStateId=be_dev"
+	if td["external"].([]any)[0].(map[string]any)["url"] != link || !strings.HasPrefix(td["notes"].(string), link+"\nstate: Backend Development") {
+		t.Fatalf("tautan harus tetap ada: %v", td)
 	}
 	// Format asing → 422 dengan nama field saja.
 	code, out = web.do("POST", "/api/integrations/meegle/sync", map[string]any{"todo": []any{map[string]any{"list": []any{map[string]any{"x": 1}}}}}, true)

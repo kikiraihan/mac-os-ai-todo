@@ -371,6 +371,8 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tidak menggagalkan sinkron) dan mengirim output mentahnya (`details`); server membaca `meegle.ParseDetail`:
       `work_item_fields.priority.label`, owner node yang cocok dengan baris mywork (`work_item_current_node[].owners`, lalu
       `current_status_operator`), `owned_project.simple_name` → tautan `…/spapp/story/detail/ID?activeStateId=be_dev`
+- [x] Tautan tiket tidak hilang kalau `workitem get` satu item gagal / aplikasi Mac lama: server memakai tautan tersimpan
+      (`external_links.url`) dan tetap menaruhnya di baris pertama blok info
 - [ ] Pemilik: rilis aplikasi Mac 0.33.0 lalu cek judul `[p0][Backend Development][nama] …` di akun asli
 
 ## v0.32.0 — Meegle: state & node owner di judul dan detail

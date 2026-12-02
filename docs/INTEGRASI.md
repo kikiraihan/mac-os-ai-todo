@@ -111,7 +111,8 @@ Meegle*; Mac: klik kanan baris → *Buka di Meegle*. Hanya tautan `https` yang d
   lalu semua node berjalan, lalu `current_status_operator`) dan `owned_project.simple_name` + `work_item_type.key` untuk tautan.
   Judul & blok info disusun `meegle.Title` / `meegle.Info`; blok info disimpan di
   `external_links.info_block` supaya bisa diganti tanpa menyentuh catatan pengguna (`core.withInfo`).
-  Tautan `https://{host}/{simple_name}/{type}/detail/{id}` hanya kalau semuanya ada. Format asing → 422 berisi **nama field
+  Tautan `https://{host}/{simple_name}/{type}/detail/{id}` hanya kalau semuanya ada (host dari `meegle auth status`);
+  kalau detail sebuah item gagal diambil, tautan yang sudah tersimpan tetap dipakai. Format asing → 422 berisi **nama field
   saja** (juga di log) supaya pembacanya bisa diperbaiki cukup dengan deploy server. Hasil terakhir di prefs
   `meegleLastSync` / `meegleLastSummary` (hanya baca).
 - Mac: `MeegleCLI` (Client.swift, hanya Foundation) menjalankan CLI, `Store.syncMeegle` mengatur jadwal.

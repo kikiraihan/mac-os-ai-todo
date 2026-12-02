@@ -109,7 +109,16 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 	err = s.DB.Tx(func(tx *sql.Tx) error {
 		c := &core.Ctx{Q: tx, UserID: u.ID, Loc: loc, Source: core.ProviderMeegle}
 		for _, id := range order {
-			res, err := core.UpsertExternalTodo(c, core.ProviderMeegle, byID[id])
+			it := byID[id]
+			// Tautan tiket tidak boleh hilang hanya karena `workitem get` item ini gagal sekali (atau aplikasi Mac
+			// lama tanpa detail): pakai tautan yang sudah tersimpan, tetap di baris pertama blok info.
+			if it.URL == "" {
+				if l, err := db.GetExternalLink(tx, u.ID, core.ProviderMeegle, id); err == nil && l.URL != "" {
+					it.URL = l.URL
+					it.Info = strings.TrimSpace(l.URL + "\n" + it.Info)
+				}
+			}
+			res, err := core.UpsertExternalTodo(c, core.ProviderMeegle, it)
 			var ve *core.ValidationError
 			if errors.As(err, &ve) {
 				counts["error"]++
