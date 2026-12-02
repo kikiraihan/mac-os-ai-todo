@@ -23,6 +23,7 @@ import (
 
 const (
 	meegleSyncPath     = "/api/integrations/meegle/sync"
+	meegleRequestPath  = "/api/integrations/meegle/request-sync"
 	meegleMaxBody      = 4 << 20 // beberapa halaman × 50 item output CLI
 	meegleMaxPages     = 20
 	meegleMaxItems     = 500
@@ -117,21 +118,35 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 	}
 	self := parseSelf(selfRaw)
 	format := core.ParseTitleFormat(m[scheduler.KeyMeegleTitle])
+	infoFormat := core.ParseInfoFormat(m[scheduler.KeyMeegleInfo])
+	syncTime := time.Now()
 	counts := map[string]int{}
 	err = s.DB.Tx(func(tx *sql.Tx) error {
 		c := &core.Ctx{Q: tx, UserID: u.ID, Loc: loc, Source: core.ProviderMeegle}
 		for _, id := range order {
 			it := byID[id]
-			if it.Parts != nil {
-				it.Title = core.RenderTitle(*it.Parts, format, self)
-			}
 			// Tautan tiket tidak boleh hilang hanya karena `workitem get` item ini gagal sekali (atau aplikasi Mac
 			// lama tanpa detail): pakai tautan yang sudah tersimpan, tetap di baris pertama blok info.
-			if it.URL == "" {
-				if l, err := db.GetExternalLink(tx, u.ID, core.ProviderMeegle, id); err == nil && l.URL != "" {
-					it.URL = l.URL
-					it.Info = strings.TrimSpace(l.URL + "\n" + it.Info)
+			// Sama untuk tanggal dibuat (tidak pernah berubah).
+			if it.URL == "" || (it.Parts != nil && it.Parts.Created == "") {
+				if l, err := db.GetExternalLink(tx, u.ID, core.ProviderMeegle, id); err == nil {
+					if it.URL == "" && l.URL != "" {
+						it.URL = l.URL
+						if it.Parts == nil {
+							it.Info = strings.TrimSpace(l.URL + "\n" + it.Info)
+						}
+					}
+					var old core.ExternalParts
+					if it.Parts != nil && it.Parts.Created == "" && json.Unmarshal([]byte(l.Parts), &old) == nil {
+						it.Parts.Created = old.Created
+					}
 				}
+			}
+			// Judul & blok info disusun dengan format pilihan pengguna.
+			if it.Parts != nil {
+				it.Parts.URL = it.URL
+				it.Title = core.RenderTitle(*it.Parts, format, self)
+				it.Info = core.RenderInfo(*it.Parts, infoFormat, syncTime, loc)
 			}
 			res, err := core.UpsertExternalTodo(c, core.ProviderMeegle, it)
 			var ve *core.ValidationError
@@ -170,16 +185,43 @@ func parseSelf(raw string) core.ExternalPerson {
 	return p
 }
 
-// retitleMeegle menyusun ulang judul semua todo Meegle pengguna dengan format baru (satu transaksi).
-func (s *Server) retitleMeegle(u db.User, f core.TitleFormat, selfRaw string) error {
+// rerenderMeegle menyusun ulang judul & blok info semua todo Meegle pengguna dengan format baru (satu transaksi).
+func (s *Server) rerenderMeegle(u db.User, f core.TitleFormat, inf core.InfoFormat, selfRaw string) error {
 	return s.DB.Tx(func(tx *sql.Tx) error {
 		c := &core.Ctx{Q: tx, UserID: u.ID, Loc: s.loc(u), Source: core.ProviderMeegle}
-		n, err := core.RetitleExternal(c, core.ProviderMeegle, f, parseSelf(selfRaw))
+		n, err := core.RerenderExternal(c, core.ProviderMeegle, f, inf, parseSelf(selfRaw), time.Now())
 		if n > 0 {
-			log.Printf("meegle: pengguna %d format judul diubah, %d todo disusun ulang", u.ID, n)
+			log.Printf("meegle: pengguna %d format judul/info diubah, %d todo disusun ulang", u.ID, n)
 		}
 		return err
 	})
+}
+
+// meegleRequestSync: minta aplikasi Mac menjalankan sinkron Meegle sekarang (tombol ↻ di Android / web, yang
+// tidak bisa menjalankan meegle-cli sendiri). Hanya menyimpan waktu permintaan (pref meegleSyncRequest, hanya baca)
+// lalu membangunkan long-poll; aplikasi Mac yang menyala melihatnya dan langsung sinkron.
+func (s *Server) meegleRequestSync(w http.ResponseWriter, r *http.Request) {
+	u := userOf(r)
+	m, err := s.DB.GetUserSettings(u.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !scheduler.PrefsFrom(m).Meegle {
+		writeJSON(w, http.StatusOK, map[string]any{"requested": false})
+		return
+	}
+	if !s.chatLimit.allow(fmt.Sprintf("meegle-req:%d", u.ID), meegleSyncsPerHour, time.Hour) {
+		writeErr(w, http.StatusTooManyRequests, "terlalu sering sinkron Meegle, coba lagi nanti")
+		return
+	}
+	now := db.Now()
+	if err := s.DB.SetUserSetting(u.ID, scheduler.KeyMeegleSyncRequest, now); err != nil {
+		fail(w, err)
+		return
+	}
+	s.Hub.Bump(u.ID)
+	writeJSON(w, http.StatusOK, map[string]any{"requested": true, "at": now})
 }
 
 // meegleSummary: ringkasan pendek untuk Pengaturan, mis. "2 baru · 1 diperbarui".

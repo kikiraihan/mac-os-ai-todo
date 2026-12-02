@@ -20,6 +20,7 @@ import com.kikiraihan.aitodo.Push
 import com.kikiraihan.aitodo.Reminder
 import com.kikiraihan.aitodo.SyncService
 import com.kikiraihan.aitodo.Todo
+import com.kikiraihan.aitodo.MeegleInfoFormat
 import com.kikiraihan.aitodo.MeegleTitle
 import com.kikiraihan.aitodo.WhatsAppPrefs
 import kotlinx.coroutines.Job
@@ -290,6 +291,38 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     fun setMeegle(on: Boolean) = act(if (on) "Integrasi Meegle aktif" else "Integrasi Meegle dimatikan") { a -> a.setMeegle(on) }
 
     fun saveMeegleTitle(f: MeegleTitle) = act("Format judul disimpan") { a -> a.saveMeegleTitle(f) }
+    fun saveMeegleInfo(f: MeegleInfoFormat) = act("Format info disimpan") { a -> a.saveMeegleInfo(f) }
+
+    /** Sedang memuat ulang lewat tombol ↻ (ikon diputar / dimatikan sementara). */
+    var syncing by mutableStateOf(false)
+        private set
+
+    /**
+     * Tombol ↻ di tab Todo: muat ulang semua data dari server, sekaligus minta aplikasi Mac menjalankan sinkron Meegle
+     * (kalau integrasinya aktif) — todo Meegle baru masuk lewat long-poll begitu Mac selesai.
+     */
+    fun resync() {
+        if (syncing) return
+        syncing = true
+        viewModelScope.launch {
+            try {
+                val a = api
+                val meegle = me?.meegle?.let { it.enabled && it.infoSupported } == true
+                if (meegle) runCatching { a.requestMeegleSync() }
+                me = a.me()
+                todos = a.todos("all")
+                reminders = a.reminders()
+                notes = a.notes()
+                loaded = true
+                online = true
+                say(if (meegle) "Disinkronkan · sinkron Meegle diminta ke Mac" else "Disinkronkan")
+            } catch (e: Exception) {
+                if (e is ApiException && e.status == 0) online = false else fail(e)
+            } finally {
+                syncing = false
+            }
+        }
+    }
 
     fun testWhatsApp() = act(reload = false) { a -> say("Tes terkirim ke ${a.testWhatsApp()} nomor WhatsApp") }
 

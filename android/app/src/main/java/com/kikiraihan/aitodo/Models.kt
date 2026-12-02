@@ -160,7 +160,8 @@ object Parse {
     )
 
     fun meegle(p: JSONObject) = MeegleTitle.parse(p.optJSONObject("meegleTitle"))?.let {
-        MeegleInfo(p.optBoolean("meegle"), it, p.str("meegleLastSync"), p.str("meegleLastSummary"))
+        MeegleInfo(p.optBoolean("meegle"), it, p.str("meegleLastSync"), p.str("meegleLastSummary"),
+            MeegleInfoFormat.parse(p.optJSONObject("meegleInfo")), p.has("meegleInfo"))
     }
 
     fun whatsAppPrefs(p: JSONObject) = WhatsAppPrefs(

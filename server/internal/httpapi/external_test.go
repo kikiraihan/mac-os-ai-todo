@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -182,7 +183,7 @@ func TestMeegleSyncEndpoint(t *testing.T) {
 	page2 := map[string]any{"list": []any{map[string]any{"node_info": map[string]any{"node_name": "Backend Development",
 		"node_state_key": "node_be_dev_502"}, "work_item_info": map[string]any{"work_item_id": 502, "work_item_name": "Voucher"}}}}
 	detail := map[string]any{"work_item_attribute": map[string]any{"work_item_id": "502", "owned_project": map[string]any{"simple_name": "app"},
-		"work_item_type": map[string]any{"key": "story"}},
+		"work_item_type": map[string]any{"key": "story"}, "create_time": "2026-05-13T06:40:37Z"},
 		"work_item_current_node": []any{map[string]any{"id": "be_dev", "name": "Backend Development",
 			"owners": []any{map[string]any{"name": "Kiki", "key": "7641926886729338394"}}}},
 		"work_item_fields": []any{map[string]any{"key": "priority", "value": map[string]any{"label": "P1"}}}}
@@ -231,6 +232,14 @@ func TestMeegleSyncEndpoint(t *testing.T) {
 	if title := out["todos"].([]any)[0].(map[string]any)["title"]; title != "[Backend Development][#502][p1] Voucher" {
 		t.Fatalf("owner saya sendiri disembunyikan: %v", title)
 	}
+	// Owner nama belakang / inisial.
+	format["hideSelf"] = false
+	format["owner"] = "initials"
+	web.do("PUT", "/api/me/prefs", map[string]any{"meegleTitle": format}, true)
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	if title := out["todos"].([]any)[0].(map[string]any)["title"]; title != "[Backend Development][#502][p1][K] Voucher" {
+		t.Fatalf("owner inisial: %v", title)
+	}
 	web.do("PUT", "/api/me/prefs", map[string]any{"meegleTitle": map[string]any{"parts": []any{}}}, true) // kosong = bawaan
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
 	if title := out["todos"].([]any)[0].(map[string]any)["title"]; title != "[p1][Backend Development][Kiki] Voucher" {
@@ -245,6 +254,31 @@ func TestMeegleSyncEndpoint(t *testing.T) {
 	if td["external"].([]any)[0].(map[string]any)["url"] != link ||
 		!strings.HasPrefix(td["notes"].(string), "----- sync from meegle -----\n"+link+"\nstate: Backend Development") {
 		t.Fatalf("tautan harus tetap ada: %v", td)
+	}
+	// Blok info: tanggal dibuat & lama berjalan tampil bawaan; format blok info diubah → detail langsung disusun ulang,
+	// catatan pengguna di luar blok tetap.
+	if !strings.Contains(td["notes"].(string), "\ncreated: 2026-05-13\non going: ") {
+		t.Fatalf("created/on going: %q", td["notes"])
+	}
+	id := td["id"]
+	web.do("PUT", fmt.Sprintf("/api/todos/%v", id), map[string]any{"notes": "catatanku\n\n" + td["notes"].(string)}, true)
+	info := map[string]any{"parts": []any{map[string]any{"part": "ongoing", "show": false}, map[string]any{"part": "created", "show": false},
+		map[string]any{"part": "state", "show": true}, map[string]any{"part": "link", "show": true}}}
+	if code, out := web.do("PUT", "/api/me/prefs", map[string]any{"meegleInfo": info}, true); code != 200 ||
+		len(out["prefs"].(map[string]any)["meegleInfo"].(map[string]any)["parts"].([]any)) != 7 {
+		t.Fatalf("simpan format info: %d %v", code, out)
+	}
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	td = out["todos"].([]any)[0].(map[string]any)
+	if want := "catatanku\n\n----- sync from meegle -----\nstate: Backend Development\n" + link + "\n----- end sync -----"; td["notes"] != want {
+		t.Fatalf("info disusun ulang:\n%q\nmau\n%q", td["notes"], want)
+	}
+	// Minta sinkron dari perangkat lain (Android) → tercatat di prefs untuk aplikasi Mac.
+	if code, out := web.do("POST", "/api/integrations/meegle/request-sync", nil, true); code != 200 || out["requested"] != true {
+		t.Fatalf("minta sinkron: %d %v", code, out)
+	}
+	if _, out = web.do("GET", "/api/me", nil, true); out["prefs"].(map[string]any)["meegleSyncRequest"] == "" {
+		t.Fatalf("meegleSyncRequest kosong: %v", out["prefs"])
 	}
 	// Format asing → 422 dengan nama field saja.
 	code, out = web.do("POST", "/api/integrations/meegle/sync", map[string]any{"todo": []any{map[string]any{"list": []any{map[string]any{"x": 1}}}}}, true)

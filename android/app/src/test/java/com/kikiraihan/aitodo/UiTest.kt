@@ -183,15 +183,19 @@ class UiTest {
         val m = model()
         m.demo(
             me = Me(User(1, "budi", "Budi"), "Asia/Jakarta", false, 5, "0.34.0",
-                meegle = MeegleInfo(true, MeegleTitle.STANDARD, "2026-12-02T03:00:00Z", "2 baru")),
+                meegle = MeegleInfo(true, MeegleTitle.STANDARD, "2026-12-02T03:00:00Z", "2 baru", MeegleInfoFormat.STANDARD, true)),
             todos = emptyList(), reminders = emptyList(), notes = emptyList(), chat = emptyList(), batches = emptyList(),
         )
         compose.setContent { AITodoTheme { SettingsScreen(m) {} } }
         compose.onNodeWithText("Format judul todo").performScrollTo()
         compose.onNodeWithText("Contoh: [p0][Backend Development][Budi Santoso] Payment link feature").assertExists()
         compose.onNodeWithText("ID tiket").assertExists()
+        compose.onNodeWithText("Inisial").assertExists()
         compose.onNodeWithText("Sembunyikan owner kalau itu saya").performScrollTo()
         shot("10-pengaturan-meegle")
+        compose.onNodeWithText("Lama berjalan (on going)").performScrollTo()
+        compose.onNodeWithText("Info di detail todo").assertExists()
+        shot("11-pengaturan-meegle-info")
     }
 
     @Test fun notificationActionsAndCopy() {

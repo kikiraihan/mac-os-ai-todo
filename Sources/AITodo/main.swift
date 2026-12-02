@@ -266,6 +266,26 @@ final class Store {
         }
     }
 
+    /// Format blok info di detail todo Meegle (Pengaturan → Umum → Info di detail Meegle), disimpan di server.
+    func setMeegleInfo(_ f: MeegleInfo, _ done: @escaping (APIError?) -> Void) {
+        api.setMeegleInfo(f) { [weak self] r in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch r {
+                case .success(let res):
+                    if let cur = self.me {
+                        self.me = Me(user: cur.user, timezone: cur.timezone, prefs: res.prefs, ai: cur.ai, version: cur.version,
+                                     whatsapp: cur.whatsapp)
+                    }
+                    self.onChange?()
+                    done(nil)
+                case .failure(let e):
+                    done(e)
+                }
+            }
+        }
+    }
+
     /// Format judul todo Meegle (Pengaturan → Umum → Format judul Meegle), disimpan di server.
     func setMeegleTitle(_ f: MeegleTitle, _ done: @escaping (APIError?) -> Void) {
         api.setMeegleTitle(f) { [weak self] r in
@@ -434,10 +454,21 @@ final class Store {
         refreshWaiters = []
         onChange?()
         waiters.forEach { $0() }
-        if error == nil { syncMeegle(force: false) } // saat terhubung / dibuka: langsung sinkron (lalu tiap 15 menit)
+        if error == nil {
+            // Sinkron diminta dari perangkat lain (tombol ↻ di Android / web) sejak terakhir dilihat → jalankan sekarang.
+            if let req = me?.prefs.meegleSyncRequest, !req.isEmpty, req != meegleSeenRequest {
+                let first = meegleSeenRequest == nil
+                meegleSeenRequest = req
+                if !first { return syncMeegle(force: true) }
+            }
+            syncMeegle(force: false) // saat terhubung / dibuka: langsung sinkron (lalu tiap 15 menit)
+        }
     }
 
     /// Jalankan meegle-cli lalu kirim hasilnya ke server. force = abaikan jeda 15 menit (↻ / ⌘R / tombol di Pengaturan).
+    /// Permintaan sinkron terakhir yang sudah dilihat (prefs.meegleSyncRequest); nil = belum memuat profil.
+    private var meegleSeenRequest: String?
+
     func syncMeegle(force: Bool) {
         guard meegleEnabled else {
             meegleTimer?.invalidate()
@@ -710,34 +741,57 @@ final class HotKey {
 // MARK: - Format judul Meegle
 
 /// Editor format judul todo Meegle (NSAlert + tabel): centang = tampil, seret baris = urutan
-/// (jalan lain: klik kanan → Naikkan / Turunkan), nama owner lengkap / depan, sembunyikan owner kalau saya.
+/// (jalan lain: klik kanan → Naikkan / Turunkan), nama owner lengkap / depan / belakang / inisial, sembunyikan owner kalau saya.
+/// Dipakai juga untuk format blok info di detail todo (runInfo: tanpa pilihan owner).
 final class MeegleTitleEditor: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private static let dragType = NSPasteboard.PasteboardType("id.aitodo.meegle-title-part")
     private var format: MeegleTitle
+    private var info: MeegleInfo
+    private let isInfo: Bool
     private let table = NSTableView()
     private let preview = NSTextField(wrappingLabelWithString: "")
     private let ownerPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let hideSelf = NSButton(checkboxWithTitle: "Sembunyikan owner kalau itu saya", target: nil, action: nil)
 
-    private init(_ f: MeegleTitle) { format = f }
+    private init(_ f: MeegleTitle, _ i: MeegleInfo, isInfo: Bool) { format = f; info = i; self.isInfo = isInfo }
+
+    private var parts: [MeegleTitle.Part] {
+        get { isInfo ? info.parts : format.parts }
+        set { if isInfo { info.parts = newValue } else { format.parts = newValue } }
+    }
 
     /// nil = batal.
     static func run(_ f: MeegleTitle) -> MeegleTitle? {
-        let e = MeegleTitleEditor(f)
-        let a = NSAlert()
-        a.messageText = "Format judul Meegle"
-        a.informativeText = "Centang bagian yang ditampilkan di depan judul todo, seret untuk mengubah urutan. " +
-            "Judul todo Meegle langsung disesuaikan; detail todo tetap berisi info lengkap."
-        a.accessoryView = e.build()
-        a.addButton(withTitle: "Simpan")
-        a.addButton(withTitle: "Batal")
-        a.addButton(withTitle: "Bawaan")
-        NSApp.activate(ignoringOtherApps: true)
-        switch a.runModal() {
+        let e = MeegleTitleEditor(f, .standard, isInfo: false)
+        switch e.ask("Format judul Meegle", "Centang bagian yang ditampilkan di depan judul todo, seret untuk mengubah urutan. " +
+                     "Judul todo Meegle langsung disesuaikan; isi detail diatur di “Info di detail Meegle”.") {
         case .alertFirstButtonReturn: return e.format
         case .alertThirdButtonReturn: return MeegleTitle.standard
         default: return nil
         }
+    }
+
+    /// Format blok info di detail todo (di antara "sync from meegle" & "end sync"); nil = batal.
+    static func runInfo(_ i: MeegleInfo) -> MeegleInfo? {
+        let e = MeegleTitleEditor(.standard, i, isInfo: true)
+        switch e.ask("Info di detail Meegle", "Centang baris yang ditulis di blok “sync from meegle” pada detail todo, seret untuk " +
+                     "mengubah urutan. Detail todo Meegle langsung disesuaikan; catatanmu di luar blok tidak disentuh.") {
+        case .alertFirstButtonReturn: return e.info
+        case .alertThirdButtonReturn: return MeegleInfo.standard
+        default: return nil
+        }
+    }
+
+    private func ask(_ title: String, _ text: String) -> NSApplication.ModalResponse {
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = text
+        a.accessoryView = build()
+        a.addButton(withTitle: "Simpan")
+        a.addButton(withTitle: "Batal")
+        a.addButton(withTitle: "Bawaan")
+        NSApp.activate(ignoringOtherApps: true)
+        return a.runModal()
     }
 
     private func build() -> NSView {
@@ -751,7 +805,7 @@ final class MeegleTitleEditor: NSObject, NSTableViewDataSource, NSTableViewDeleg
         table.delegate = self
         table.registerForDraggedTypes([MeegleTitleEditor.dragType])
         table.draggingDestinationFeedbackStyle = .gap
-        table.setAccessibilityLabel("Bagian judul")
+        table.setAccessibilityLabel(isInfo ? "Baris info" : "Bagian judul")
         let menu = NSMenu()
         menu.addItem(withTitle: "Naikkan", action: #selector(moveUp), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Turunkan", action: #selector(moveDown), keyEquivalent: "").target = self
@@ -760,9 +814,21 @@ final class MeegleTitleEditor: NSObject, NSTableViewDataSource, NSTableViewDeleg
         scroll.documentView = table
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = false
+        preview.textColor = .secondaryLabelColor
+        preview.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
 
-        ownerPopup.addItems(withTitles: ["Nama lengkap", "Nama depan saja"])
-        ownerPopup.selectItem(at: format.owner == "first" ? 1 : 0)
+        let tableH = CGFloat(parts.count) * (rowH + 2) + 4
+        if isInfo {
+            let previewH: CGFloat = 120
+            let v = NSView(frame: NSRect(x: 0, y: 0, width: width, height: tableH + previewH + 8))
+            scroll.frame = NSRect(x: 0, y: v.frame.height - tableH, width: width, height: tableH)
+            preview.frame = NSRect(x: 0, y: 0, width: width, height: previewH)
+            [scroll, preview].forEach(v.addSubview)
+            updatePreview()
+            return v
+        }
+        ownerPopup.addItems(withTitles: MeegleTitle.ownerFormats.map(\.title))
+        ownerPopup.selectItem(at: MeegleTitle.ownerFormats.firstIndex { $0.id == format.owner } ?? 0)
         ownerPopup.target = self
         ownerPopup.action = #selector(optionsChanged)
         ownerPopup.setAccessibilityLabel("Nama owner")
@@ -770,10 +836,7 @@ final class MeegleTitleEditor: NSObject, NSTableViewDataSource, NSTableViewDeleg
         hideSelf.target = self
         hideSelf.action = #selector(optionsChanged)
         let ownerLabel = NSTextField(labelWithString: "Nama owner")
-        preview.textColor = .secondaryLabelColor
-        preview.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
 
-        let tableH = CGFloat(format.parts.count) * (rowH + 2) + 4
         let v = NSView(frame: NSRect(x: 0, y: 0, width: width, height: tableH + 96))
         scroll.frame = NSRect(x: 0, y: v.frame.height - tableH, width: width, height: tableH)
         ownerLabel.frame = NSRect(x: 0, y: v.frame.height - tableH - 32, width: 90, height: 20)
@@ -785,13 +848,16 @@ final class MeegleTitleEditor: NSObject, NSTableViewDataSource, NSTableViewDeleg
         return v
     }
 
-    private func updatePreview() { preview.stringValue = "Contoh: " + format.preview }
+    private func updatePreview() {
+        preview.stringValue = isInfo ? "Contoh:\n" + (info.preview.isEmpty ? "(blok info kosong)" : info.preview) : "Contoh: " + format.preview
+    }
 
-    func numberOfRows(in tableView: NSTableView) -> Int { format.parts.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { parts.count }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let p = format.parts[row]
-        let b = NSButton(checkboxWithTitle: MeegleTitle.label(p.part), target: self, action: #selector(toggled(_:)))
+        let p = parts[row]
+        let title = isInfo ? MeegleInfo.label(p.part) : MeegleTitle.label(p.part)
+        let b = NSButton(checkboxWithTitle: title, target: self, action: #selector(toggled(_:)))
         b.state = p.show ? .on : .off
         b.tag = row
         b.toolTip = "Seret untuk mengubah urutan (atau klik kanan → Naikkan / Turunkan)"
@@ -799,19 +865,20 @@ final class MeegleTitleEditor: NSObject, NSTableViewDataSource, NSTableViewDeleg
     }
 
     @objc private func toggled(_ b: NSButton) {
-        guard format.parts.indices.contains(b.tag) else { return }
-        format.parts[b.tag].show = b.state == .on
+        guard parts.indices.contains(b.tag) else { return }
+        parts[b.tag].show = b.state == .on
         updatePreview()
     }
 
     @objc private func optionsChanged() {
-        format.owner = ownerPopup.indexOfSelectedItem == 1 ? "first" : "full"
+        let i = ownerPopup.indexOfSelectedItem
+        format.owner = MeegleTitle.ownerFormats.indices.contains(i) ? MeegleTitle.ownerFormats[i].id : "full"
         format.hideSelf = hideSelf.state == .on
         updatePreview()
     }
 
     private func move(_ from: Int, _ to: Int) {
-        format.move(from: from, to: to)
+        MeegleTitle.move(&parts, from: from, to: to)
         table.reloadData()
         updatePreview()
     }
@@ -823,7 +890,7 @@ final class MeegleTitleEditor: NSObject, NSTableViewDataSource, NSTableViewDeleg
 
     @objc private func moveDown() {
         let r = table.clickedRow
-        if r >= 0, r < format.parts.count - 1 { move(r, r + 2) }
+        if r >= 0, r < parts.count - 1 { move(r, r + 2) }
     }
 
     // Seret baris
@@ -5972,6 +6039,7 @@ final class SettingsWindow: NSObject {
     private lazy var meegleStatus = Form.note("", width: 240)
     private lazy var meegleSyncButton = Form.button("Sinkronkan", self, #selector(meegleSyncNow))
     private lazy var meegleTitleButton = Form.button("Atur…", self, #selector(meegleTitleEdit))
+    private lazy var meegleInfoButton = Form.button("Atur…", self, #selector(meegleInfoEdit))
     /// Model AI bawaan pilihan pengguna (override bawaan server; disinkronkan lewat /api/me/prefs).
     private lazy var defaultModelPopup: NSPopUpButton = {
         let p = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -6056,6 +6124,8 @@ final class SettingsWindow: NSObject {
                 Form.row("Sinkron Meegle", nil, UI.stack([meegleStatus, meegleSyncButton], vertical: false, spacing: 8)),
                 Form.row("Format judul Meegle", "Bagian di depan judul todo Meegle (prioritas, state, owner, …) & urutannya. " +
                          "Sama dengan web & Android.", meegleTitleButton),
+                Form.row("Info di detail Meegle", "Baris di blok “sync from meegle” pada detail todo (tautan, prioritas, state, owner, " +
+                         "tenggat, tanggal dibuat, lama berjalan) & urutannya. Sama dengan web & Android.", meegleInfoButton),
             ]),
             Form.section("Notifikasi", [
                 Form.row("Notifikasi di Mac ini", "Pengingat & tenggat dari server dijadwalkan di Mac, jadi tetap muncul walau sedang offline. " +
@@ -6252,6 +6322,16 @@ final class SettingsWindow: NSObject {
         }
         guard let f = MeegleTitleEditor.run(cur.normalized), f != cur.normalized else { return }
         app.store.setMeegleTitle(f) { err in
+            if let err { showError("Gagal menyimpan", err.description) }
+        }
+    }
+
+    @objc func meegleInfoEdit() {
+        guard app.store.connected, let cur = app.store.me?.prefs.meegleInfo else {
+            return showError("Belum tersedia", "Hubungkan ke server AI Todo versi terbaru dulu.")
+        }
+        guard let f = MeegleTitleEditor.runInfo(cur.normalized), f != cur.normalized else { return }
+        app.store.setMeegleInfo(f) { err in
             if let err { showError("Gagal menyimpan", err.description) }
         }
     }

@@ -167,6 +167,27 @@ async function saveMeegleTitle(f) {
   }
 }
 
+// Format blok info di detail todo Meegle (baris & urutan); detail yang sudah ada langsung disusun ulang.
+async function saveMeegleInfo(f) {
+  try {
+    const res = await put('/me/prefs', { meegleInfo: f })
+    state.prefs = res.prefs
+    toast('Format info disimpan')
+  } catch (e) {
+    toast(errorText(e), 'error')
+  }
+}
+
+// Minta aplikasi Mac yang menyala menjalankan sinkron Meegle sekarang (web tidak bisa menjalankan meegle-cli).
+async function requestMeegleSync() {
+  try {
+    await post('/integrations/meegle/request-sync', {})
+    toast('Sinkron diminta — berjalan di aplikasi Mac yang menyala')
+  } catch (e) {
+    toast(errorText(e), 'error')
+  }
+}
+
 async function saveDefaultModel() {
   try {
     const res = await put('/me/prefs', { defaultModelId: Number(prefs.value.defaultModelId) || 0 })
@@ -430,8 +451,10 @@ onMounted(() => {
             {{ state.prefs.meegleLastSummary }}.</template>
           <template v-else>Belum pernah sinkron — pasang meegle-cli di Mac (<code>npx @lark-project/meegle@latest install</code>)
             lalu buka aplikasi AI Todo di Mac.</template>
+          <button class="btn sm" @click="requestMeegleSync">Sinkronkan sekarang</button>
         </p>
         <MeegleTitleFormat :model-value="state.prefs?.meegleTitle" @save="saveMeegleTitle" />
+        <MeegleTitleFormat kind="info" :model-value="state.prefs?.meegleInfo" @save="saveMeegleInfo" />
         <p class="hint">Judul & tenggat mengikuti Meegle; detail, kategori, prioritas, dan pengingat tetap milikmu. Selesai di Meegle =
           todo selesai. Todo yang kamu hapus tidak diimpor lagi. Tanpa Mac, minta AI lain (MCP) mengimpor, mis.:</p>
         <div class="token plain">

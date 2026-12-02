@@ -151,7 +151,7 @@ func TestParseWithDetail(t *testing.T) {
 	detail := json.RawMessage(`{"work_item_attribute":{"owned_project":{"key":"p1","name":"Proyek","simple_name":"spapp"},
 		"role_members":[{"key":"PM","members":[{"email":"pm@example.com","key":"7641927381405404696","name":"Bryant"}],"name":"Product manager"}],
 		"work_item_id":"101","work_item_name":"Voucher Game","work_item_status":{"key":"y0J","name":"Tech Reviewing"},
-		"work_item_type":{"key":"story","name":"Features"}},
+		"work_item_type":{"key":"story","name":"Features"},"create_time":"2026-05-13T06:40:37Z"},
 	 "work_item_current_node":[
 		{"id":"be_dev","name":"Backend Development","owners":[{"email":"kiki@example.com","key":"7641926886729338394","name":"Kiki "}]},
 		{"id":"fe_dev","name":"Web Frontend Development","owners":[{"email":"sinta@example.com","key":"1","name":"Sinta"}]}],
@@ -175,7 +175,8 @@ func TestParseWithDetail(t *testing.T) {
 		a.URL != "https://project.larksuite.com/spapp/story/detail/101?activeStateId=be_dev" {
 		t.Fatalf("item dengan detail: %+v", a)
 	}
-	if a.Info != a.URL+"\npriority: p0\nstate: Backend Development\nnode owner: Kiki" {
+	if !strings.HasPrefix(a.Info, a.URL+"\npriority: p0\nstate: Backend Development\nnode owner: Kiki\ncreated: 2026-05-13\non going: ") ||
+		a.Parts.Created != "2026-05-13T06:40:37Z" {
 		t.Fatalf("info: %q", a.Info)
 	}
 	if b := items[1]; b.Title != "[p2][OPEN][Budi] Bug" || b.URL != "https://project.larksuite.com/spb/issue/detail/103" {

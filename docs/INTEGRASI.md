@@ -22,7 +22,8 @@ Server AI Todo **tidak pernah memegang login / token Meegle** — sesi Meegle te
 2. Nyalakan **Impor dari Meegle**: Mac → Pengaturan → Umum (atau web → Pengaturan → Integrasi Meegle).
 
 Selesai. Aplikasi Mac menjalankan `meegle mywork todo` (semua halaman *todo* + halaman pertama *done*) **saat terhubung /
-dibuka, tiap 15 menit, dan saat ↻ / ⌘R / tombol Sinkronkan**, ditambah `meegle workitem get` per item (prioritas, node owner,
+dibuka, tiap 15 menit, dan saat ↻ / ⌘R / tombol Sinkronkan** — juga saat ↻ di tab Todo Android / "Sinkronkan sekarang" di
+web ditekan (keduanya hanya *meminta*; yang menjalankan tetap aplikasi Mac yang sedang menyala), ditambah `meegle workitem get` per item (prioritas, node owner,
 tautan), lalu mengirim output mentahnya ke server. Status terakhir
 tampil di Pengaturan (Mac & web): mis. "Terakhir hari ini 10.32 · 2 baru". Galat yang mungkin: meegle-cli belum terpasang /
 belum login (`meegle auth login`) / Meegle tidak bisa dihubungi (dicoba lagi 15 menit kemudian). Hanya berjalan selama Mac
@@ -61,7 +62,7 @@ Bisa diulang kapan saja (mis. tiap pagi) — impor **idempoten**: item yang sama
 | Item baru | jadi todo, `source = meegle`, kategori bawaan **Meegle** (bisa diganti lewat `list`) |
 | Judul | **milik Meegle**: `[priority][state][node owner] nama`, mis. `[p0][development][kiki] payment link feature` (prioritas huruf kecil; bagian yang kosong dilewati) — selalu disamakan tiap sinkron (state / owner berubah → judul ikut berubah; ubahan judul di AI Todo kembali ke versi Meegle) |
 | Tenggat | **milik Meegle**, disamakan tiap sinkron |
-| Detail **di antara** `----- sync from meegle -----` dan `----- end sync -----` | **milik Meegle**, ditulis ulang tiap sinkron: tautan item (dengan `?activeStateId=`), `priority: …`, `state: …`, `node owner: …` — ubahan di bagian ini akan tertimpa |
+| Detail **di antara** `----- sync from meegle -----` dan `----- end sync -----` | **milik Meegle**, ditulis ulang tiap sinkron: tautan item (dengan `?activeStateId=`), `priority: …`, `state: …`, `node owner: …`, `due: …` (kalau ada), `created: …`, `on going: …` (lama sejak dibuat) — baris & urutannya bisa diatur; ubahan di bagian ini akan tertimpa |
 | Detail **di atas & di bawah** blok itu, kategori, prioritas | **milikmu** (tidak pernah ditimpa); prioritas & kategori hanya diisi saat todo dibuat |
 | Jam tenggat, pengingat | milikmu; notifikasi tenggat, pengingat, ringkasan WhatsApp berjalan seperti todo biasa |
 | Selesai di Meegle | todo diselesaikan (pengingat sekali-jalan miliknya ikut mati) |
@@ -72,9 +73,15 @@ Bisa diulang kapan saja (mis. tiap pagi) — impor **idempoten**: item yang sama
 
 **Format judul bisa diatur** (web → Pengaturan → Integrasi Meegle, Mac → Pengaturan → Umum → Format judul Meegle, Android →
 Pengaturan → Integrasi Meegle; berlaku untuk semua perangkat): centang bagian yang tampil — prioritas, state / node, node owner,
-ID tiket (`#23487115`), jenis (`Features`), proyek — dan seret untuk mengubah urutan; nama owner lengkap / nama depan saja;
+ID tiket (`#23487115`), jenis (`Features`), proyek — dan seret untuk mengubah urutan; nama owner lengkap / nama depan /
+nama belakang / inisial (Mohammad Zulkifli Katili → `MZK`);
 "sembunyikan owner kalau itu saya" (dikenali dari `meegle user me` saat sinkron Mac). Judul todo Meegle yang sudah ada langsung
-disusun ulang; blok info di detail tetap lengkap.
+disusun ulang.
+
+**Info di detail juga bisa diatur** (web & Android: di bawah format judul, Mac → Pengaturan → Umum → Info di detail Meegle):
+centang & urutkan baris tautan, prioritas, state, node owner, tenggat, tanggal dibuat, lama berjalan. Detail todo Meegle yang
+sudah ada langsung disusun ulang (hanya isi blok; catatanmu di luar blok tidak disentuh). "Lama berjalan" dihitung dari tanggal
+dibuat sampai sinkron terakhir (diperbarui tiap sinkron).
 
 Contoh detail todo:
 
@@ -86,6 +93,9 @@ https://project.larksuite.com/spd/story/detail/24368313?activeStateId=state_2
 priority: p0
 state: technical design
 node owner: bryant
+due: 2026-06-01
+created: 2026-05-13
+on going: 1 bulan 2 hari
 ----- end sync -----
 
 (catatanmu di bawah — juga aman)
@@ -132,7 +142,14 @@ Meegle*; Mac: klik kanan baris → *Buka di Meegle*. Hanya tautan `https` yang d
   `meegleLastSync` / `meegleLastSummary` (hanya baca).
 - Format judul: pref `meegleTitle` (`core.TitleFormat`, `PUT /api/me/prefs`), disusun `core.RenderTitle` dari
   `external_links.parts` (JSON `core.ExternalParts`: nama, prioritas, state, owner {name, key}, id, jenis, proyek — tanpa email);
-  format berubah → `core.RetitleExternal`. "Saya" = `meegle user me` (body sinkron `me`, setting `meegle_self`).
+  format berubah → `core.RerenderExternal` (judul + blok info). "Saya" = `meegle user me` (body sinkron `me`, setting `meegle_self`).
+  Nama owner: `core.OwnerName` (`full` / `first` / `last` / `initials`).
+- Blok info: pref `meegleInfo` (`core.InfoFormat`: link, priority, state, owner, due, created, ongoing), disusun `core.RenderInfo`
+  dari `external_links.parts` (+ `url`, `due`, `created` — `work_item_attribute.create_time`; kalau detail gagal diambil, tanggal
+  dibuat yang tersimpan tetap dipakai). Lama berjalan: `core.Elapsed` (hari kalender di zona pengguna).
+- Minta sinkron dari perangkat tanpa meegle-cli: `POST /api/integrations/meegle/request-sync` (30×/jam) menyimpan waktu di setting
+  `meegle_sync_request` (pref `meegleSyncRequest`, hanya baca) + membangunkan long-poll; aplikasi Mac yang melihat nilai baru
+  menjalankan `syncMeegle(force: true)`. Server tetap tidak menjalankan meegle-cli.
 - Mac: `MeegleCLI` (Client.swift, hanya Foundation) menjalankan CLI, `Store.syncMeegle` mengatur jadwal.
 - Tes: `internal/meegle/parse_test.go`, `internal/httpapi/external_test.go`, Swift ClientCheck (meegle-cli palsu).
 - Rencana berikutnya (belum): impor di server tanpa Mac (OpenAPI Meegle + plugin), sinkron status dua arah, Lark Tasks.

@@ -37,6 +37,10 @@ struct Prefs: Codable {
     var meegleLastSummary: String? = nil
     /// Format judul todo Meegle (nil = server lama), disusun server — lihat MeegleTitle.
     var meegleTitle: MeegleTitle? = nil
+    /// Format blok info di detail todo Meegle (nil = server lama), disusun server — lihat MeegleInfo.
+    var meegleInfo: MeegleInfo? = nil
+    /// Waktu terakhir sinkron Meegle diminta dari perangkat lain (Android / web, RFC3339); Mac ini lalu menjalankannya.
+    var meegleSyncRequest: String? = nil
 }
 
 /// Format judul todo Meegle (pref "meegleTitle", sama dengan web & Android): bagian yang tampil di depan nama
@@ -44,7 +48,7 @@ struct Prefs: Codable {
 struct MeegleTitle: Codable, Equatable {
     struct Part: Codable, Equatable { var part: String; var show: Bool }
     var parts: [Part]
-    /// "full" = nama lengkap, "first" = nama depan saja.
+    /// "full" = nama lengkap, "first" = nama depan saja, "last" = nama belakang saja, "initials" = inisial (MZK).
     var owner: String
     /// Owner yang adalah saya sendiri tidak ditulis.
     var hideSelf: Bool
@@ -55,6 +59,25 @@ struct MeegleTitle: Codable, Equatable {
     ]
     static func label(_ id: String) -> String { labels.first { $0.id == id }?.title ?? id }
 
+    static let ownerFormats: [(id: String, title: String)] = [
+        ("full", "Nama lengkap"), ("first", "Nama depan saja"), ("last", "Nama belakang saja"), ("initials", "Inisial (MZK)"),
+    ]
+    private static func validOwner(_ o: String) -> String { ownerFormats.contains { $0.id == o } ? o : "full" }
+
+    /// Nama owner sesuai format (sama dengan core.OwnerName di server), mis. "Mohammad Zulkifli Katili" → "MZK".
+    static func ownerName(_ n: String, _ format: String) -> String {
+        let w = n.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard let first = w.first, let last = w.last else { return "" }
+        switch format {
+        case "first": return first
+        case "last": return last
+        case "initials":
+            let i = w.compactMap { $0.first { $0.isLetter || $0.isNumber } }.map { String($0).uppercased() }.joined()
+            return i.isEmpty ? w.joined(separator: " ") : i
+        default: return w.joined(separator: " ")
+        }
+    }
+
     static var standard: MeegleTitle {
         MeegleTitle(parts: labels.enumerated().map { Part(part: $0.element.id, show: $0.offset < 3) }, owner: "full", hideSelf: false)
     }
@@ -63,12 +86,15 @@ struct MeegleTitle: Codable, Equatable {
     var normalized: MeegleTitle {
         var seen = Set<String>()
         var out = parts.filter { p in MeegleTitle.labels.contains { $0.id == p.part } && seen.insert(p.part).inserted }
-        if out.isEmpty { return MeegleTitle(parts: MeegleTitle.standard.parts, owner: owner == "first" ? "first" : "full", hideSelf: hideSelf) }
+        if out.isEmpty { return MeegleTitle(parts: MeegleTitle.standard.parts, owner: MeegleTitle.validOwner(owner), hideSelf: hideSelf) }
         for l in MeegleTitle.labels where !seen.contains(l.id) { out.append(Part(part: l.id, show: false)) }
-        return MeegleTitle(parts: out, owner: owner == "first" ? "first" : "full", hideSelf: hideSelf)
+        return MeegleTitle(parts: out, owner: MeegleTitle.validOwner(owner), hideSelf: hideSelf)
     }
 
-    mutating func move(from: Int, to: Int) {
+    mutating func move(from: Int, to: Int) { MeegleTitle.move(&parts, from: from, to: to) }
+
+    /// Pindahkan satu bagian; to = posisi sisip (sebelum baris `to`, seperti tabel AppKit).
+    static func move(_ parts: inout [Part], from: Int, to: Int) {
         guard parts.indices.contains(from), to >= 0, to <= parts.count, from != to else { return }
         let p = parts.remove(at: from)
         parts.insert(p, at: to > from ? to - 1 : to)
@@ -81,7 +107,7 @@ struct MeegleTitle: Codable, Equatable {
         let tags = parts.filter(\.show).compactMap { p -> String? in
             guard var v = sample[p.part] else { return nil }
             if p.part == "priority" { v = v.lowercased() }
-            if p.part == "owner", owner == "first" { v = String(v.split(separator: " ").first ?? "") }
+            if p.part == "owner" { v = MeegleTitle.ownerName(v, owner) }
             return "[\(v)]"
         }
         return (tags.isEmpty ? "" : tags.joined() + " ") + "Payment link feature"
@@ -90,6 +116,41 @@ struct MeegleTitle: Codable, Equatable {
     var dictionary: [String: Any] {
         ["parts": parts.map { ["part": $0.part, "show": $0.show] }, "owner": owner, "hideSelf": hideSelf]
     }
+}
+
+/// Format blok info di detail todo Meegle (pref "meegleInfo", sama dengan web & Android): baris yang ditulis di
+/// antara "----- sync from meegle -----" dan "----- end sync -----" & urutannya. Disusun server (core.RenderInfo).
+struct MeegleInfo: Codable, Equatable {
+    typealias Part = MeegleTitle.Part
+    var parts: [Part]
+
+    static let labels: [(id: String, title: String)] = [
+        ("link", "Tautan tiket"), ("priority", "Prioritas"), ("state", "State / node"), ("owner", "Node owner"),
+        ("due", "Tanggal tenggat (kalau ada)"), ("created", "Tanggal dibuat"), ("ongoing", "Lama berjalan (on going)"),
+    ]
+    static func label(_ id: String) -> String { labels.first { $0.id == id }?.title ?? id }
+
+    static var standard: MeegleInfo { MeegleInfo(parts: labels.map { Part(part: $0.id, show: true) }) }
+
+    var normalized: MeegleInfo {
+        var seen = Set<String>()
+        var out = parts.filter { p in MeegleInfo.labels.contains { $0.id == p.part } && seen.insert(p.part).inserted }
+        if out.isEmpty { return MeegleInfo.standard }
+        for l in MeegleInfo.labels where !seen.contains(l.id) { out.append(Part(part: l.id, show: false)) }
+        return MeegleInfo(parts: out)
+    }
+
+    mutating func move(from: Int, to: Int) { MeegleTitle.move(&parts, from: from, to: to) }
+
+    /// Pratinjau dengan contoh tetap (sama dengan web).
+    var preview: String {
+        let sample = ["link": "https://project.larksuite.com/app/story/detail/23487115", "priority": "priority: p0",
+                      "state": "state: Backend Development", "owner": "node owner: Budi Santoso", "due": "due: 2026-06-01",
+                      "created": "created: 2026-05-13", "ongoing": "on going: 1 bulan 2 hari"]
+        return parts.filter(\.show).compactMap { sample[$0.part] }.joined(separator: "\n")
+    }
+
+    var dictionary: [String: Any] { ["parts": parts.map { ["part": $0.part, "show": $0.show] }] }
 }
 
 /// Notifikasi WhatsApp aktif di server untuk akun ini (WAHA terpasang & username diizinkan).
@@ -745,6 +806,17 @@ final class APIClient {
     /// Simpan format judul todo Meegle; server langsung menyusun ulang judul todo Meegle yang sudah ada.
     func setMeegleTitle(_ f: MeegleTitle, _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
         send("PUT", "/me/prefs", body: ["meegleTitle": f.dictionary], as: PrefsResult.self, completion: c)
+    }
+
+    /// Simpan format blok info di detail todo Meegle; server langsung menyusun ulang detail todo Meegle yang ada.
+    func setMeegleInfo(_ f: MeegleInfo, _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
+        send("PUT", "/me/prefs", body: ["meegleInfo": f.dictionary], as: PrefsResult.self, completion: c)
+    }
+
+    struct MeegleRequestResult: Decodable { let requested: Bool }
+    /// Minta aplikasi Mac (yang menyala) menjalankan sinkron Meegle sekarang — dipakai perangkat tanpa meegle-cli.
+    func requestMeegleSync(_ c: @escaping (Result<MeegleRequestResult, APIError>) -> Void) {
+        send("POST", "/integrations/meegle/request-sync", body: [String: Any](), as: MeegleRequestResult.self, completion: c)
     }
 
     struct MeegleSyncResult: Decodable { let summary: String; let items: Int; let lastSync: String }

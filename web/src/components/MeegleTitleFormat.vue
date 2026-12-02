@@ -1,15 +1,20 @@
 <script setup>
 // Pengaturan format judul todo Meegle: centang = tampil, seret ≡ = urutan (mouse & sentuh; papan ketik: ↑/↓ di ≡).
+// kind="info": format blok info di detail todo (baris yang tampil & urutannya), tanpa pilihan owner.
 import { computed, ref, watch } from 'vue'
-import { titleParts, defaultTitleFormat, previewTitle } from '../meegleTitle'
+import {
+  titleParts, defaultTitleFormat, previewTitle, ownerFormats, infoParts, defaultInfoFormat, previewInfo
+} from '../meegleTitle'
 
-const props = defineProps({ modelValue: { type: Object, default: null } })
+const props = defineProps({ modelValue: { type: Object, default: null }, kind: { type: String, default: 'title' } })
 const emit = defineEmits(['save'])
 
-const copy = (f) => JSON.parse(JSON.stringify(f?.parts?.length ? f : defaultTitleFormat()))
+const isInfo = computed(() => props.kind === 'info')
+const labels = computed(() => (isInfo.value ? infoParts : titleParts))
+const copy = (f) => JSON.parse(JSON.stringify(f?.parts?.length ? f : isInfo.value ? defaultInfoFormat() : defaultTitleFormat()))
 const fmt = ref(copy(props.modelValue))
 watch(() => props.modelValue, (v) => { if (dragging.value < 0) fmt.value = copy(v) })
-const preview = computed(() => previewTitle(fmt.value))
+const preview = computed(() => (isInfo.value ? previewInfo(fmt.value) : previewTitle(fmt.value)))
 
 const save = () => emit('save', JSON.parse(JSON.stringify(fmt.value)))
 
@@ -55,25 +60,28 @@ function key(e, i) {
 
 <template>
   <div class="title-format">
-    <p class="small muted">Format judul todo — centang yang ditampilkan, seret ≡ untuk mengubah urutan:</p>
+    <p class="small muted">{{ isInfo ? 'Info di detail todo (blok "sync from meegle")' : 'Format judul todo' }} — centang yang
+      ditampilkan, seret ≡ untuk mengubah urutan:</p>
     <ul ref="list" class="parts">
       <li v-for="(p, i) in fmt.parts" :key="p.part" :class="{ dragging: dragging === i }">
-        <label class="check"><input v-model="p.show" type="checkbox" @change="save" /> {{ titleParts[p.part] }}</label>
-        <button class="grip" type="button" :aria-label="`Pindahkan ${titleParts[p.part]} (panah atas/bawah)`"
+        <label class="check"><input v-model="p.show" type="checkbox" @change="save" /> {{ labels[p.part] }}</label>
+        <button class="grip" type="button" :aria-label="`Pindahkan ${labels[p.part]} (panah atas/bawah)`"
           title="Seret untuk mengubah urutan" @pointerdown.prevent="down($event, i)" @pointermove="over" @pointerup="up"
           @pointercancel="up" @keydown="key($event, i)">≡</button>
       </li>
     </ul>
-    <div class="owner-opts">
+    <div v-if="!isInfo" class="owner-opts">
       <label>Nama owner
         <select v-model="fmt.owner" @change="save">
-          <option value="full">Nama lengkap</option>
-          <option value="first">Nama depan saja</option>
+          <option v-for="(label, v) in ownerFormats" :key="v" :value="v">{{ label }}</option>
         </select>
       </label>
       <label class="check"><input v-model="fmt.hideSelf" type="checkbox" @change="save" /> Sembunyikan owner kalau itu saya</label>
     </div>
-    <p class="hint">Contoh: <b>{{ preview }}</b><br />Judul todo Meegle langsung disesuaikan; detail todo tetap berisi info lengkap.</p>
+    <p v-if="isInfo" class="hint">Contoh:</p>
+    <pre v-if="isInfo" class="info-preview">{{ preview || '(blok info kosong)' }}</pre>
+    <p v-if="isInfo" class="hint">Detail todo Meegle langsung disesuaikan; catatanmu di luar blok tidak disentuh.</p>
+    <p v-else class="hint">Contoh: <b>{{ preview }}</b><br />Judul todo Meegle langsung disesuaikan; isi detail diatur di bawah.</p>
   </div>
 </template>
 
@@ -110,6 +118,15 @@ function key(e, i) {
   height: 40px;
   cursor: grab;
   touch-action: none;
+}
+.info-preview {
+  margin: 4px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface-2, var(--surface));
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 .owner-opts {
   display: flex;

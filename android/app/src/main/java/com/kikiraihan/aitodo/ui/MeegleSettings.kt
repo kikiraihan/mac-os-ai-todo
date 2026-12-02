@@ -38,11 +38,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import com.kikiraihan.aitodo.MeegleInfo
+import com.kikiraihan.aitodo.MeegleInfoFormat
 import com.kikiraihan.aitodo.MeegleTitle
 import kotlin.math.roundToInt
 
 /**
- * Pengaturan → Integrasi Meegle (sama dengan web & Mac): aktif/mati + format judul todo Meegle.
+ * Pengaturan → Integrasi Meegle (sama dengan web & Mac): aktif/mati + format judul todo Meegle + info di detail todo.
  * Centang = tampil di judul, seret ≡ = urutan (getar tiap pindah posisi); jalan lain: ketuk ≡ → Naikkan / Turunkan.
  * Sinkron sendiri berjalan dari aplikasi Mac (meegle-cli) — HP hanya mengatur.
  */
@@ -62,17 +63,13 @@ fun MeegleSettings(model: MainModel, info: MeegleInfo) {
         Text("Sinkron terakhir: ${info.lastSummary}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
     }
     MeegleTitleEditor(info.title, model::saveMeegleTitle)
+    if (info.infoSupported) MeegleInfoEditor(info.info, model::saveMeegleInfo)
 }
 
 @Composable
 fun MeegleTitleEditor(saved: MeegleTitle, onSave: (MeegleTitle) -> Unit) {
     val c = MaterialTheme.colorScheme
-    val haptic = LocalHapticFeedback.current
     var f by remember(saved) { mutableStateOf(saved) }
-    var dragging by remember { mutableIntStateOf(-1) }
-    var dragY by remember { mutableFloatStateOf(0f) }
-    val rowH = 48.dp
-    val rowPx = with(LocalDensity.current) { rowH.toPx() }
     fun save(n: MeegleTitle) {
         f = n
         onSave(n)
@@ -81,19 +78,72 @@ fun MeegleTitleEditor(saved: MeegleTitle, onSave: (MeegleTitle) -> Unit) {
     Text("Format judul todo", style = MaterialTheme.typography.labelLarge)
     Text("Centang bagian yang tampil di depan judul, seret ≡ untuk mengubah urutan.",
         style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+    PartList(f.parts, MeegleTitle::label, { f = f.copy(parts = it) }) { save(f.copy(parts = it)) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Nama owner", style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val opts = MeegleTitle.OWNER_FORMATS
+            opts.forEachIndexed { i, (v, l) ->
+                SegmentedButton(f.owner == v, { if (f.owner != v) save(f.copy(owner = v)) }, SegmentedButtonDefaults.itemShape(i, opts.size), icon = {}) {
+                    Text(l, maxLines = 1)
+                }
+            }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Sembunyikan owner kalau itu saya", Modifier.weight(1f))
+        Switch(f.hideSelf, { save(f.copy(hideSelf = it)) })
+    }
+    Text("Contoh: ${f.preview()}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+}
+
+/** Format blok info di detail todo Meegle: baris yang ditulis (tautan, prioritas, …, tenggat, dibuat, lama berjalan). */
+@Composable
+fun MeegleInfoEditor(saved: MeegleInfoFormat, onSave: (MeegleInfoFormat) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    var f by remember(saved) { mutableStateOf(saved) }
+    Text("Info di detail todo", style = MaterialTheme.typography.labelLarge)
+    Text("Baris di blok \"sync from meegle\" pada detail todo. Centang yang ditulis, seret ≡ untuk mengubah urutan; " +
+        "catatanmu di luar blok tidak disentuh.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+    PartList(f.parts, MeegleInfoFormat::label, { f = f.copy(parts = it) }) { f = f.copy(parts = it); onSave(f) }
+    Text("Contoh:\n" + f.preview().ifEmpty { "(blok info kosong)" }, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+}
+
+/**
+ * Daftar bagian yang bisa dicentang & diurutkan: seret ≡ (getar tiap pindah posisi), jalan lain ketuk ≡ → Naikkan / Turunkan.
+ * onChange = selama diseret (belum disimpan), onSave = perubahan selesai.
+ */
+@Composable
+private fun PartList(
+    parts: List<MeegleTitle.Part>, label: (String) -> String,
+    onChange: (List<MeegleTitle.Part>) -> Unit, onSave: (List<MeegleTitle.Part>) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    var dragging by remember { mutableIntStateOf(-1) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val rowH = 48.dp
+    val rowPx = with(LocalDensity.current) { rowH.toPx() }
+    val cur by androidx.compose.runtime.rememberUpdatedState(parts)
+    // Urutan selama diseret (langsung diperbarui tiap pindah, tidak menunggu recompose).
+    var work by remember { mutableStateOf(parts) }
+    fun moved(l: List<MeegleTitle.Part>, from: Int, to: Int): List<MeegleTitle.Part> {
+        if (from !in l.indices || to !in l.indices || from == to) return l
+        return l.toMutableList().apply { add(to, removeAt(from)) }
+    }
     Column {
-        f.parts.forEachIndexed { i, p ->
+        parts.forEachIndexed { i, p ->
             var menu by remember { mutableStateOf(false) }
-            val label = MeegleTitle.label(p.part)
+            val label = label(p.part)
             Row(
                 Modifier.fillMaxWidth().height(rowH)
                     .zIndex(if (dragging == i) 1f else 0f)
                     .offset { IntOffset(0, if (dragging == i) dragY.roundToInt() else 0) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(p.show, { v -> save(f.copy(parts = f.parts.mapIndexed { j, x -> if (j == i) x.copy(show = v) else x })) })
+                Checkbox(p.show, { v -> onSave(parts.mapIndexed { j, x -> if (j == i) x.copy(show = v) else x }) })
                 Text(label, Modifier.weight(1f).clickable {
-                    save(f.copy(parts = f.parts.mapIndexed { j, x -> if (j == i) x.copy(show = !x.show) else x }))
+                    onSave(parts.mapIndexed { j, x -> if (j == i) x.copy(show = !x.show) else x })
                 })
                 Box {
                     Box(
@@ -104,48 +154,34 @@ fun MeegleTitleEditor(saved: MeegleTitle, onSave: (MeegleTitle) -> Unit) {
                             .pointerInput(p.part) {
                                 detectDragGestures(
                                     onDragStart = {
-                                        dragging = f.parts.indexOfFirst { it.part == p.part }
+                                        work = cur
+                                        dragging = work.indexOfFirst { it.part == p.part }
                                         dragY = 0f
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     },
                                     onDrag = { change, amount ->
                                         change.consume()
                                         dragY += amount.y
-                                        val to = (dragging + (dragY / rowPx).roundToInt()).coerceIn(0, f.parts.lastIndex)
+                                        val to = (dragging + (dragY / rowPx).roundToInt()).coerceIn(0, work.lastIndex)
                                         if (to != dragging) {
                                             dragY -= (to - dragging) * rowPx
-                                            f = f.moved(dragging, to)
+                                            work = moved(work, dragging, to)
+                                            onChange(work)
                                             dragging = to
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
                                     },
-                                    onDragEnd = { dragging = -1; dragY = 0f; save(f) },
-                                    onDragCancel = { dragging = -1; dragY = 0f; save(f) },
+                                    onDragEnd = { dragging = -1; dragY = 0f; onSave(work) },
+                                    onDragCancel = { dragging = -1; dragY = 0f; onSave(work) },
                                 )
                             },
                     ) { Text("≡", style = MaterialTheme.typography.titleLarge, color = c.onSurfaceVariant) }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("Naikkan") }, enabled = i > 0, onClick = { menu = false; save(f.moved(i, i - 1)) })
-                        DropdownMenuItem({ Text("Turunkan") }, enabled = i < f.parts.lastIndex, onClick = { menu = false; save(f.moved(i, i + 1)) })
+                        DropdownMenuItem({ Text("Naikkan") }, enabled = i > 0, onClick = { menu = false; onSave(moved(parts, i, i - 1)) })
+                        DropdownMenuItem({ Text("Turunkan") }, enabled = i < parts.lastIndex, onClick = { menu = false; onSave(moved(parts, i, i + 1)) })
                     }
                 }
             }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Nama owner", style = MaterialTheme.typography.labelLarge)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val opts = listOf("full" to "Nama lengkap", "first" to "Nama depan")
-            opts.forEachIndexed { i, (v, l) ->
-                SegmentedButton(f.owner == v, { if (f.owner != v) save(f.copy(owner = v)) }, SegmentedButtonDefaults.itemShape(i, opts.size), icon = {}) {
-                    Text(l)
-                }
-            }
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Sembunyikan owner kalau itu saya", Modifier.weight(1f))
-        Switch(f.hideSelf, { save(f.copy(hideSelf = it)) })
-    }
-    Text("Contoh: ${f.preview()}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
 }

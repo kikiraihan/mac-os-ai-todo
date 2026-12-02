@@ -397,6 +397,28 @@ if case .success(let res) = wait({ api.setMeegleTitle(mt, $0) }), case .success(
     let bug = open.todos.first { $0.title.hasSuffix("Perbaiki bug") }
     check(bug?.title == "[Dev][p0][Kiki][#902] Perbaiki bug", "judul todo Meegle langsung disusun ulang (\(bug?.title ?? "-"))")
 } else { check(false, "simpan format judul Meegle") }
+// Nama owner: lengkap / depan / belakang / inisial (sama dengan server).
+check(MeegleTitle.ownerName(" Mohammad  Zulkifli Katili", "initials") == "MZK" && MeegleTitle.ownerName("Mohammad Zulkifli Katili", "last") == "Katili" &&
+      MeegleTitle.ownerName("Mohammad Zulkifli Katili", "first") == "Mohammad" && MeegleTitle.ownerName("A  B", "full") == "A B",
+      "format nama owner Meegle")
+check(MeegleTitle(parts: mt.parts, owner: "initials", hideSelf: false).normalized.owner == "initials" &&
+      MeegleTitle(parts: mt.parts, owner: "nick", hideSelf: false).normalized.owner == "full", "format nama owner: validasi")
+// Info di detail Meegle: bawaan semua tampil, urutan, simpan → detail todo langsung disusun ulang.
+var mi = MeegleInfo.standard
+check(mi.parts.count == 7 && mi.preview.hasPrefix("https://") && mi.preview.hasSuffix("on going: 1 bulan 2 hari"), "info Meegle: pratinjau bawaan")
+mi.move(from: 2, to: 0)
+for i in mi.parts.indices where mi.parts[i].part != "state" { mi.parts[i].show = false }
+check(mi.preview == "state: Backend Development", "info Meegle: urutan & sembunyikan (\(mi.preview))")
+check(MeegleInfo(parts: []).normalized == MeegleInfo.standard, "info Meegle: kosong → bawaan")
+if case .success(let res) = wait({ api.setMeegleInfo(mi, $0) }), case .success(let open) = wait(api.openTodos) {
+    check(res.prefs.meegleInfo == mi, "format info Meegle tersimpan di server")
+    let bug = open.todos.first { $0.title.hasSuffix("Perbaiki bug") }
+    check(bug?.notes == "----- sync from meegle -----\nstate: Dev\n----- end sync -----", "detail todo Meegle langsung disusun ulang (\(bug?.notes ?? "-"))")
+} else { check(false, "simpan format info Meegle") }
+// Minta sinkron dari perangkat lain → terlihat di prefs (Mac lalu menjalankannya).
+if case .success(let r) = wait(api.requestMeegleSync), case .success(let me2) = wait(api.me) {
+    check(r.requested && !(me2.prefs.meegleSyncRequest ?? "").isEmpty, "minta sinkron Meegle tercatat di prefs")
+} else { check(false, "minta sinkron Meegle") }
 _ = FileManager.default.createFile(atPath: fakeDir.appendingPathComponent("logged-out").path, contents: nil)
 if case .failure(let f) = MeegleCLI.collect() { check(f == .notLoggedIn, "meegle-cli belum login terdeteksi") }
 else { check(false, "meegle-cli belum login terdeteksi") }
