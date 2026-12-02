@@ -54,9 +54,17 @@ type Unknown struct {
 	Keys []string `json:"keys"`
 }
 
+// entry: satu work item selama dibaca (gabungan semua barisnya).
+type entry struct {
+	id, name, typ, simple, prio, key, updated string
+	states, owners, keys                      []string
+	due                                       *string
+}
+
 // Parse membaca satu halaman output `meegle mywork todo --format json`.
 // done = halaman dari --action done (item sudah selesai di Meegle).
-func Parse(raw json.RawMessage, host string, loc *time.Location, done bool) ([]core.ExternalItem, *Unknown) {
+// details (boleh nil) = hasil ParseDetail per id work item: prioritas, node owner, simple_name.
+func Parse(raw json.RawMessage, host string, loc *time.Location, done bool, details map[string]Detail) ([]core.ExternalItem, *Unknown) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
@@ -66,11 +74,6 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool) ([]c
 	list := findList(v, 0)
 	// Satu work item bisa muncul berkali-kali (satu baris per node / sub-tugas yang ditugaskan kepadamu):
 	// digabung jadi satu todo, state-nya disambung ("Web Frontend Development, Backend Development").
-	type entry struct {
-		id, name, typ, simple, prio, key, updated string
-		states, owners                            []string
-		due                                       *string
-	}
 	var entries []*entry
 	byID := map[string]*entry{}
 	var unknown *Unknown
@@ -108,8 +111,11 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool) ([]c
 		if e.prio == "" {
 			e.prio = priorityLabel(scopes)
 		}
-		if e.key == "" {
-			e.key = stateKey(st.Key, id)
+		if k := stateKey(st.Key, id); k != "" {
+			e.keys = appendUnique(e.keys, k)
+			if e.key == "" {
+				e.key = k
+			}
 		}
 		if e.updated == "" {
 			e.updated = firstString(scopes, updatedKeys)
@@ -124,6 +130,9 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool) ([]c
 	}
 	out := make([]core.ExternalItem, 0, len(entries))
 	for _, e := range entries {
+		if d, ok := details[e.id]; ok {
+			d.apply(e)
+		}
 		state := strings.Join(e.states, ", ")
 		it := core.ExternalItem{ExternalID: e.id, Key: "#" + e.id, Title: Title(e.prio, state, e.owners, e.name), Done: done,
 			UpdatedAt: e.updated, DueDate: e.due, Priority: priority(e.prio)}

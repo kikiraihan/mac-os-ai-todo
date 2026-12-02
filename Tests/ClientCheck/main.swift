@@ -353,7 +353,8 @@ let fakeScript = #"""
 case "$*" in
   "auth status --format json") [ -f "$(dirname "$0")/logged-out" ] && { echo '{"authenticated":false}'; exit 1; }
     echo '{"authenticated":true,"host":"meegle.com"}' ;;
-  *"--action todo --page-num 1"*) echo '{"list":[{"work_item_info":{"work_item_id":901,"work_item_name":"Rapat sprint","work_item_type_key":"story","project_simple_name":"tim"},"updated_at":1},{"work_item_info":{"work_item_id":902,"work_item_name":"Perbaiki bug"},"updated_at":1}],"total":2}' ;;
+  *"--action todo --page-num 1"*) echo '{"list":[{"work_item_info":{"work_item_id":901,"work_item_name":"Rapat sprint","work_item_type_key":"story","project_simple_name":"tim"},"updated_at":1},{"node_info":{"node_name":"Dev","node_state_key":"node_dev_902"},"project_key":"p9","work_item_info":{"work_item_id":902,"work_item_name":"Perbaiki bug","work_item_type_key":"issue"},"updated_at":1}],"total":2}' ;;
+  "workitem get --work-item-id 902 --project-key p9 --fields [\"priority\"] --format json") echo '{"work_item_attribute":{"work_item_id":"902","owned_project":{"simple_name":"tim"}},"work_item_current_node":[{"id":"dev","name":"Dev","owners":[{"name":"Kiki","key":"7641926886729338394"}]}],"work_item_fields":[{"key":"priority","value":{"label":"P0","value":"0"}}]}' ;;
   *"--action done --page-num 1"*) echo '{"list":[],"total":0}' ;;
   *) echo "perintah tidak dikenal: $*" >&2; exit 3 ;;
 esac
@@ -365,6 +366,7 @@ setenv("PATH", fakeDir.path + ":" + (ProcessInfo.processInfo.environment["PATH"]
 MeegleCLI.shell = ["/bin/bash", "-c"]
 if case .success(let pages) = MeegleCLI.collect() {
     check(pages.host == "meegle.com" && pages.todo.count == 1 && pages.done.isEmpty, "meegle-cli: host + 1 halaman todo")
+    check(pages.details.count == 1, "meegle-cli: detail workitem get untuk item ber-project_key (\(pages.details.count))")
     if case .failure(.server(400, let m)) = wait({ api.syncMeegle(pages, $0) }) {
         check(m.contains("Meegle"), "sinkron Meegle ditolak sebelum diaktifkan")
     } else { check(false, "sinkron Meegle ditolak sebelum diaktifkan") }
@@ -374,6 +376,10 @@ if case .success(let pages) = MeegleCLI.collect() {
         let imported = open.todos.first { $0.title == "Rapat sprint" }
         check(res.summary == "2 baru" && imported?.external?.first?.link?.absoluteString == "https://meegle.com/tim/story/detail/901",
               "sinkron Meegle: 2 todo baru + tautan (\(res.summary))")
+        let bug = open.todos.first { $0.title.hasSuffix("Perbaiki bug") }
+        check(bug?.title == "[p0][Dev][Kiki] Perbaiki bug" && bug?.priority == "high" &&
+              bug?.external?.first?.link?.absoluteString == "https://meegle.com/tim/issue/detail/902?activeStateId=dev",
+              "sinkron Meegle: prioritas, node owner & tautan dari workitem get (\(bug?.title ?? "-"))")
         check(meM.prefs.meegleLastSummary == "2 baru" && !(meM.prefs.meegleLastSync ?? "").isEmpty, "status sinkron terakhir di prefs")
     } else { check(false, "sinkron Meegle") }
 } else { check(false, "meegle-cli palsu terbaca") }
