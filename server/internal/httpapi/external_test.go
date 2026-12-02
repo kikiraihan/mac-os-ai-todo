@@ -49,24 +49,43 @@ func TestMCPSyncExternalTodos(t *testing.T) {
 		t.Fatalf("isi todo: %v", td)
 	}
 
-	// Pengguna mengubah detail & prioritas; impor ulang tanpa perubahan tidak menyentuh apa pun.
-	web.do("PUT", "/api/todos/"+itoa(todoID), map[string]any{"notes": "catatanku", "priority": "low", "title": "Judul lokal"}, true)
+	// Impor ulang tanpa perubahan tidak menyentuh apa pun.
 	res, _, _ = rw.call("sync_external_todos", map[string]any{"provider": "meegle", "items": items[:1]})
 	if res["results"].([]any)[0].(map[string]any)["action"] != "unchanged" {
 		t.Fatalf("tidak berubah: %v", res)
 	}
 
-	// Berubah di Meegle: judul & tenggat ikut, detail & prioritas tetap milik pengguna.
-	changed := map[string]any{"external_id": "1001", "title": "Halaman login v2", "due_date": "2026-12-09", "notes": "x",
-		"priority": "high", "updated_at": "200"}
+	// Pengguna mengubah judul, detail & prioritas: judul kembali mengikuti Meegle, detail & prioritas tetap milik pengguna.
+	web.do("PUT", "/api/todos/"+itoa(todoID), map[string]any{"notes": "catatanku", "priority": "low", "title": "Judul lokal"}, true)
+	res, _, _ = rw.call("sync_external_todos", map[string]any{"provider": "meegle", "items": items[:1]})
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	td = out["todos"].([]any)[0].(map[string]any)
+	if res["results"].([]any)[0].(map[string]any)["action"] != "updated" || td["title"] != "Halaman login" || td["notes"] != "catatanku" {
+		t.Fatalf("judul milik Meegle: %v %v", res, td)
+	}
+
+	// Berubah di Meegle: judul, tenggat & blok info ikut (blok info di atas catatan pengguna), prioritas tetap.
+	changed := map[string]any{"external_id": "1001", "title": "[technical design] [bryant] Halaman login v2", "due_date": "2026-12-09",
+		"notes": "x", "priority": "high", "updated_at": "200",
+		"info": "https://project.example.com/story/1001?activeStateId=state_2\nstate: technical design\nnode owner: bryant"}
 	res, _, _ = rw.call("sync_external_todos", map[string]any{"provider": "meegle", "items": []any{changed}})
 	if res["results"].([]any)[0].(map[string]any)["action"] != "updated" {
 		t.Fatalf("diperbarui: %v", res)
 	}
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
 	td = out["todos"].([]any)[0].(map[string]any)
-	if td["title"] != "Halaman login v2" || td["dueDate"] != "2026-12-09" || td["notes"] != "catatanku" || td["priority"] != "low" {
+	if td["title"] != "[technical design] [bryant] Halaman login v2" || td["dueDate"] != "2026-12-09" || td["priority"] != "low" ||
+		td["notes"] != changed["info"].(string)+"\n\ncatatanku" {
 		t.Fatalf("pemilik field: %v", td)
+	}
+	// State & node owner berubah (updated_at sama pun tetap terbaca): judul & blok info diganti, catatan pengguna utuh.
+	changed["title"] = "[code review] [sinta] Halaman login v2"
+	changed["info"] = "https://project.example.com/story/1001?activeStateId=state_3\nstate: code review\nnode owner: sinta"
+	rw.call("sync_external_todos", map[string]any{"provider": "meegle", "items": []any{changed}})
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	td = out["todos"].([]any)[0].(map[string]any)
+	if td["title"] != "[code review] [sinta] Halaman login v2" || td["notes"] != changed["info"].(string)+"\n\ncatatanku" {
+		t.Fatalf("state berubah: %v", td)
 	}
 
 	// Selesai di Meegle → todo selesai; dibuka lagi di sana tidak membuka todo.

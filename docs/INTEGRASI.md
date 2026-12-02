@@ -58,14 +58,29 @@ Bisa diulang kapan saja (mis. tiap pagi) — impor **idempoten**: item yang sama
 | Hal | Perilaku |
 |---|---|
 | Item baru | jadi todo, `source = meegle`, kategori bawaan **Meegle** (bisa diganti lewat `list`) |
-| Judul & tenggat | **milik Meegle**: diperbarui saat item berubah di sana (`updated_at` berbeda dari impor sebelumnya) |
-| Detail, kategori, prioritas | hanya diisi saat todo dibuat; sesudahnya **milikmu** (tidak ditimpa) |
+| Judul | **milik Meegle**: `[priority][state][node owner] nama`, mis. `[p0][development][kiki] payment link feature` (prioritas huruf kecil; bagian yang kosong dilewati) — selalu disamakan tiap sinkron (state / owner berubah → judul ikut berubah; ubahan judul di AI Todo kembali ke versi Meegle) |
+| Tenggat | **milik Meegle**, disamakan tiap sinkron |
+| Blok info di awal detail | **milik Meegle**, disamakan tiap sinkron: tautan item (dengan `?activeStateId=`), `priority: …`, `state: …`, `node owner: …` |
+| Sisa detail (di bawah blok info), kategori, prioritas | hanya diisi saat todo dibuat; sesudahnya **milikmu** (tidak ditimpa) |
 | Jam tenggat, pengingat | milikmu; notifikasi tenggat, pengingat, ringkasan WhatsApp berjalan seperti todo biasa |
 | Selesai di Meegle | todo diselesaikan (pengingat sekali-jalan miliknya ikut mati) |
 | Dibuka lagi di Meegle | todo **tidak** dibuka lagi — selesai di AI Todo tetap selesai |
 | Item sudah selesai saat impor pertama | dilewati |
 | Todo kamu hapus | item itu tidak diimpor lagi (undo hapus → link-nya hidup lagi) |
 | Selesai / ubah di AI Todo | **tidak** dikirim ke Meegle (satu arah) |
+
+Contoh detail todo:
+
+```
+https://project.larksuite.com/spd/story/detail/24368313?activeStateId=state_2
+priority: p0
+state: technical design
+node owner: bryant
+
+(catatanmu sendiri di sini — tidak pernah ditimpa)
+```
+
+Blok info diganti persis seperti terakhir ditulis; kalau kamu mengubah isi blok itu, blok baru ditaruh di atasnya.
 
 Todo hasil impor menampilkan label **Meegle KEY** — web: klik label (membuka item di Meegle), lembar ubah: *Buka di
 Meegle*; Mac: klik kanan baris → *Buka di Meegle*. Hanya tautan `https` yang diterima.
@@ -83,7 +98,11 @@ Meegle*; Mac: klik kanan baris → *Buka di Meegle*. Hanya tautan `https` yang d
 - Sinkron dari Mac: `POST /api/integrations/meegle/sync` `{host, todo: [halaman…], done: [halaman…]}` — halaman = output
   JSON mentah `meegle mywork todo --format json` (maks. 20 halaman masing-masing, body maks. 4 MB, 30×/jam). Dibaca
   `internal/meegle` secara toleran (beberapa nama field dicoba: `work_item_info.work_item_id/work_item_name/
-  work_item_type_key/project_simple_name`, tenggat `end_time`/`plan_end_time`/…, stempel ms/detik atau `YYYY-MM-DD`).
+  work_item_type_key/project_simple_name`, tenggat `end_time`/`plan_end_time`/…, stempel ms/detik atau `YYYY-MM-DD`;
+  state/node dari `node_info` / `current_node(s)` / `state_info` / `nodes` (`node_name`/`state_name`/`name`, key
+  `node_key`/`state_key`/…), node owner dari `node_owners`/`owners`/… (teks atau objek `name_en`/`name`/…; `user_key`
+  angka diabaikan). Judul & blok info disusun `meegle.Title` / `meegle.Info`; blok info disimpan di
+  `external_links.info_block` supaya bisa diganti tanpa menyentuh catatan pengguna (`core.withInfo`).
   Tautan `https://{host}/{simple_name}/{type}/detail/{id}` hanya kalau semuanya ada. Format asing → 422 berisi **nama field
   saja** (juga di log) supaya pembacanya bisa diperbaiki cukup dengan deploy server. Hasil terakhir di prefs
   `meegleLastSync` / `meegleLastSummary` (hanya baca).

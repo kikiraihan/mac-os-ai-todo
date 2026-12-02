@@ -15,8 +15,10 @@ type ExternalLink struct {
 	Key             string
 	URL             string
 	RemoteUpdatedAt string
-	CreatedAt       string
-	UpdatedAt       string
+	// InfoBlock: blok info (tautan, state, node owner) yang terakhir ditulis di awal detail todo.
+	InfoBlock string
+	CreatedAt string
+	UpdatedAt string
 }
 
 // ExternalRef adalah tampilan ringkas link untuk klien (ikut di JSON todo).
@@ -26,13 +28,13 @@ type ExternalRef struct {
 	URL      string `json:"url,omitempty"`
 }
 
-const externalCols = `id, user_id, todo_id, provider, external_id, external_key, url, remote_updated_at, created_at, updated_at`
+const externalCols = `id, user_id, todo_id, provider, external_id, external_key, url, remote_updated_at, info_block, created_at, updated_at`
 
 func GetExternalLink(q Q, userID int64, provider, externalID string) (ExternalLink, error) {
 	var l ExternalLink
 	err := q.QueryRow(`SELECT `+externalCols+` FROM external_links WHERE user_id = ? AND provider = ? AND external_id = ?`,
 		userID, provider, externalID).Scan(&l.ID, &l.UserID, &l.TodoID, &l.Provider, &l.ExternalID, &l.Key, &l.URL,
-		&l.RemoteUpdatedAt, &l.CreatedAt, &l.UpdatedAt)
+		&l.RemoteUpdatedAt, &l.InfoBlock, &l.CreatedAt, &l.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrNotFound
 	}
@@ -41,8 +43,9 @@ func GetExternalLink(q Q, userID int64, provider, externalID string) (ExternalLi
 
 func InsertExternalLink(q Q, l ExternalLink) (ExternalLink, error) {
 	now := Now()
-	res, err := q.Exec(`INSERT INTO external_links (user_id, todo_id, provider, external_id, external_key, url, remote_updated_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, l.UserID, l.TodoID, l.Provider, l.ExternalID, l.Key, l.URL, l.RemoteUpdatedAt, now, now)
+	res, err := q.Exec(`INSERT INTO external_links (user_id, todo_id, provider, external_id, external_key, url, remote_updated_at, info_block,
+		created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, l.UserID, l.TodoID, l.Provider, l.ExternalID, l.Key, l.URL,
+		l.RemoteUpdatedAt, l.InfoBlock, now, now)
 	if err != nil {
 		return l, err
 	}
@@ -52,8 +55,8 @@ func InsertExternalLink(q Q, l ExternalLink) (ExternalLink, error) {
 }
 
 func UpdateExternalLink(q Q, l ExternalLink) error {
-	_, err := q.Exec(`UPDATE external_links SET external_key = ?, url = ?, remote_updated_at = ?, updated_at = ?
-		WHERE id = ? AND user_id = ?`, l.Key, l.URL, l.RemoteUpdatedAt, Now(), l.ID, l.UserID)
+	_, err := q.Exec(`UPDATE external_links SET external_key = ?, url = ?, remote_updated_at = ?, info_block = ?, updated_at = ?
+		WHERE id = ? AND user_id = ?`, l.Key, l.URL, l.RemoteUpdatedAt, l.InfoBlock, Now(), l.ID, l.UserID)
 	return err
 }
 

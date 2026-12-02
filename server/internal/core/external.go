@@ -14,8 +14,9 @@ import (
 // lewat MCP; server tidak pernah memegang token layanan luar itu.
 //
 // Pemilik field (supaya tidak saling timpa):
-//   - Judul & tenggat milik layanan luar: diperbarui saat item di sana berubah.
-//   - Detail, kategori, prioritas: hanya diisi saat todo dibuat, sesudahnya milik pengguna.
+//   - Judul, tenggat & blok info (tautan, state, node owner — di awal detail) milik layanan luar:
+//     selalu disamakan dengan data terbaru (hanya ditulis kalau berbeda).
+//   - Sisa detail, kategori, prioritas: hanya diisi saat todo dibuat, sesudahnya milik pengguna.
 //   - Selesai di sana → todo diselesaikan; dibuka lagi di sana tidak membuka todo
 //     (selesai di AI Todo tetap selesai).
 //   - Todo yang dihapus pengguna tidak diimpor ulang.
@@ -23,9 +24,10 @@ import (
 const (
 	ProviderMeegle = "meegle"
 
-	MaxExternalID  = 100
-	MaxExternalKey = 40
-	MaxExternalURL = 500
+	MaxExternalID   = 100
+	MaxExternalKey  = 40
+	MaxExternalURL  = 500
+	MaxExternalInfo = 1000
 )
 
 var ExternalProviders = map[string]string{ProviderMeegle: "Meegle"}
@@ -37,13 +39,15 @@ type ExternalItem struct {
 	URL        string `json:"url"`
 	Title      string `json:"title"`
 	Notes      string `json:"notes"`
+	// Info: blok detail milik layanan luar (mis. tautan, "state: …", "node owner: …"), ditulis di awal detail
+	// todo dan diperbarui tiap impor; catatan pengguna di bawahnya tidak disentuh.
+	Info string `json:"info"`
 	// DueDate: nil = tidak dikirim (tenggat todo tidak disentuh), "" = hapus tenggat.
 	DueDate  *string `json:"due_date"`
 	Priority string  `json:"priority"`
 	List     string  `json:"list"`
 	Done     bool    `json:"done"`
-	// UpdatedAt: stempel perubahan terakhir di layanan luar (bebas formatnya).
-	// Sama dengan impor sebelumnya = item tidak berubah → todo tidak disentuh.
+	// UpdatedAt: stempel perubahan terakhir di layanan luar (bebas formatnya), disimpan untuk referensi.
 	UpdatedAt string `json:"updated_at"`
 }
 
@@ -71,6 +75,10 @@ func validateExternal(provider string, it *ExternalItem) error {
 	it.Key = strings.ReplaceAll(clean(it.Key), "\n", " ")
 	it.URL = clean(it.URL)
 	it.UpdatedAt = clean(it.UpdatedAt)
+	it.Info = clean(it.Info)
+	if utf8.RuneCountInString(it.Info) > MaxExternalInfo {
+		return invalid("info maksimal %d karakter", MaxExternalInfo)
+	}
 	if it.ExternalID == "" {
 		return invalid("external_id wajib diisi")
 	}
@@ -113,13 +121,14 @@ func UpsertExternalTodo(c *Ctx, provider string, it ExternalItem) (ExternalResul
 		}
 		cc := *c
 		cc.Source = provider
-		t, err := CreateTodo(&cc, TodoInput{Title: &it.Title, Notes: &it.Notes, List: &list, Priority: optional(it.Priority),
+		notes := withInfo(clean(it.Notes), "", it.Info)
+		t, err := CreateTodo(&cc, TodoInput{Title: &it.Title, Notes: &notes, List: &list, Priority: optional(it.Priority),
 			DueDate: it.DueDate})
 		if err != nil {
 			return res, err
 		}
 		if _, err := db.InsertExternalLink(c.Q, db.ExternalLink{UserID: c.UserID, TodoID: t.ID, Provider: provider,
-			ExternalID: it.ExternalID, Key: it.Key, URL: it.URL, RemoteUpdatedAt: it.UpdatedAt}); err != nil {
+			ExternalID: it.ExternalID, Key: it.Key, URL: it.URL, RemoteUpdatedAt: it.UpdatedAt, InfoBlock: it.Info}); err != nil {
 			return res, err
 		}
 		res.Action, res.TodoID = ExtCreated, t.ID
@@ -136,36 +145,57 @@ func UpsertExternalTodo(c *Ctx, provider string, it ExternalItem) (ExternalResul
 	} else if err != nil {
 		return res, err
 	}
+	// Selalu bandingkan dengan data terbaru (state / node owner bisa berubah tanpa updated_at ikut berubah);
+	// hanya field yang berbeda yang ditulis, jadi impor berulang tanpa perubahan tidak menyentuh todo.
 	res.Action = ExtUnchanged
-	if it.UpdatedAt == "" || it.UpdatedAt != link.RemoteUpdatedAt {
-		in := TodoInput{}
-		if title := strings.ReplaceAll(clean(it.Title), "\n", " "); title != "" && title != t.Title {
-			in.Title = &title
-		}
-		if it.DueDate != nil {
-			if due := clean(*it.DueDate); due != t.DueDate {
-				in.DueDate = &due
-			}
-		}
-		if in.Title != nil || in.DueDate != nil {
-			if t, err = UpdateTodo(c, t.ID, in); err != nil {
-				return res, err
-			}
-			res.Action = ExtUpdated
-		}
-		if it.Done && t.Status == StatusOpen {
-			if _, err := CompleteTodo(c, t.ID); err != nil {
-				return res, err
-			}
-			res.Action = ExtCompleted
+	in := TodoInput{}
+	if title := strings.ReplaceAll(clean(it.Title), "\n", " "); title != "" && title != t.Title {
+		in.Title = &title
+	}
+	if it.DueDate != nil {
+		if due := clean(*it.DueDate); due != t.DueDate {
+			in.DueDate = &due
 		}
 	}
+	if notes := withInfo(t.Notes, link.InfoBlock, it.Info); notes != t.Notes {
+		in.Notes = &notes
+	}
+	if in.Title != nil || in.DueDate != nil || in.Notes != nil {
+		if t, err = UpdateTodo(c, t.ID, in); err != nil {
+			return res, err
+		}
+		res.Action = ExtUpdated
+	}
+	if it.Done && t.Status == StatusOpen {
+		if _, err := CompleteTodo(c, t.ID); err != nil {
+			return res, err
+		}
+		res.Action = ExtCompleted
+	}
 	// Link diperbarui terakhir: kalau perubahan todo gagal, item dicoba lagi di impor berikutnya.
-	link.Key, link.URL, link.RemoteUpdatedAt = it.Key, it.URL, it.UpdatedAt
+	link.Key, link.URL, link.RemoteUpdatedAt, link.InfoBlock = it.Key, it.URL, it.UpdatedAt, it.Info
 	if err := db.UpdateExternalLink(c.Q, link); err != nil {
 		return res, err
 	}
 	return res, nil
+}
+
+// withInfo menaruh blok info terbaru di awal detail: blok lama (persis seperti terakhir ditulis) diganti,
+// kalau tidak ditemukan (mis. diubah pengguna) blok baru ditaruh di atas; catatan pengguna tetap utuh.
+func withInfo(notes, oldBlock, newBlock string) string {
+	rest := notes
+	if oldBlock != "" && strings.HasPrefix(notes, oldBlock) {
+		rest = strings.TrimLeft(strings.TrimPrefix(notes, oldBlock), "\n")
+	} else if newBlock != "" && strings.HasPrefix(notes, newBlock) {
+		rest = strings.TrimLeft(strings.TrimPrefix(notes, newBlock), "\n")
+	}
+	switch {
+	case newBlock == "":
+		return rest
+	case rest == "":
+		return newBlock
+	}
+	return newBlock + "\n\n" + rest
 }
 
 func optional(s string) *string {
