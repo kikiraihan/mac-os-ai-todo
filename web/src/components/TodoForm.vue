@@ -80,8 +80,8 @@ async function save() {
     <form id="todo-form" @submit.prevent="save">
       <div v-if="error" class="error">{{ error }}</div>
       <p v-for="e in external" :key="e.provider + e.key" class="hint">
-        Dari {{ e.name }}{{ e.key ? ` ${e.key}` : '' }} — judul, tenggat & detail di bawah garis “sync from” mengikuti {{ e.name }};
-        tulis catatanmu di atas garis itu.
+        Dari {{ e.name }}{{ e.key ? ` ${e.key}` : '' }} — judul, tenggat & detail di antara garis “sync from” dan “end sync”
+        mengikuti {{ e.name }}; tulis catatanmu di atas atau di bawahnya.
         <a v-if="e.url" :href="e.url" target="_blank" rel="noopener noreferrer">Buka di {{ e.name }}</a>
       </p>
       <label class="field"><span>Judul</span>

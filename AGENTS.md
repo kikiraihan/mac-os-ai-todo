@@ -125,7 +125,8 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   `sync_external_todos`. Server tidak menyimpan login Meegle.
   Hanya jalan kalau pengguna mengaktifkannya (web → Pengaturan → Integrasi Meegle / Mac → Pengaturan → Umum, pref `meegle`).
   Link di tabel `external_links` (bukan kolom `todos`); judul (`[priority][state][node owner] nama`), tenggat & blok info di
-  detail **di bawah baris `----- sync from meegle -----`** (tautan, priority, state, node owner; atasnya catatan pengguna) milik Meegle dan disamakan tiap sinkron; sisa detail/kategori/prioritas milik pengguna,
+  detail **di antara `----- sync from meegle -----` dan `----- end sync -----`** (tautan, priority, state, node owner; di atas &
+  bawahnya catatan pengguna; garis rusak = blok baru ditambah di bawah, tidak pernah menghapus) milik Meegle dan disamakan tiap sinkron; sisa detail/kategori/prioritas milik pengguna,
   todo yang dihapus tidak diimpor ulang. Label "Meegle KEY" + "Buka di Meegle" (hanya https).
   **Format judul** (bagian & urutan, owner lengkap/depan, sembunyikan saya) = pref `meegleTitle`, diatur di web, Mac (Atur…) &
   Android (Pengaturan → Integrasi Meegle); judul disusun server dari `external_links.parts` — klien hanya pratinjau.

@@ -66,6 +66,7 @@ func TestMCPSyncExternalTodos(t *testing.T) {
 	}
 
 	const marker = "----- sync from meegle -----"
+	block := func(info any) string { return marker + "\n" + info.(string) + "\n----- end sync -----" }
 	// Berubah di Meegle: judul, tenggat & blok info ikut (blok info di bawah pemisah, catatan pengguna di atas), prioritas tetap.
 	changed := map[string]any{"external_id": "1001", "title": "[technical design] [bryant] Halaman login v2", "due_date": "2026-12-09",
 		"notes": "x", "priority": "high", "updated_at": "200",
@@ -77,26 +78,25 @@ func TestMCPSyncExternalTodos(t *testing.T) {
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
 	td = out["todos"].([]any)[0].(map[string]any)
 	if td["title"] != "[technical design] [bryant] Halaman login v2" || td["dueDate"] != "2026-12-09" || td["priority"] != "low" ||
-		td["notes"] != "catatanku\n\n"+marker+"\n"+changed["info"].(string) {
+		td["notes"] != "catatanku\n\n"+block(changed["info"]) {
 		t.Fatalf("pemilik field: %v", td)
 	}
-	// Pengguna menulis di atas pemisah & mengubah bagian bawahnya: atas tetap, bawah kembali ke data Meegle.
-	_, out = web.do("GET", "/api/todos?status=open", nil, true)
-	edited := "catatanku\nbaris baru\n\n" + marker + "\nubahan yang akan ditimpa"
+	// Pengguna menulis di atas & di bawah blok dan mengubah isi blok: atas & bawah tetap, isi blok kembali ke data Meegle.
+	edited := "catatanku\nbaris baru\n\n" + marker + "\nubahan yang akan ditimpa\n----- end sync -----\n\ncatatan bawah"
 	web.do("PUT", "/api/todos/"+itoa(todoID), map[string]any{"notes": edited}, true)
 	rw.call("sync_external_todos", map[string]any{"provider": "meegle", "items": []any{changed}})
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
-	if n := out["todos"].([]any)[0].(map[string]any)["notes"]; n != "catatanku\nbaris baru\n\n"+marker+"\n"+changed["info"].(string) {
-		t.Fatalf("hanya bawah pemisah yang disinkron: %q", n)
+	if n := out["todos"].([]any)[0].(map[string]any)["notes"]; n != "catatanku\nbaris baru\n\n"+block(changed["info"])+"\n\ncatatan bawah" {
+		t.Fatalf("hanya isi di antara garis yang disinkron: %q", n)
 	}
-	web.do("PUT", "/api/todos/"+itoa(todoID), map[string]any{"notes": "catatanku\n\n" + marker + "\n" + changed["info"].(string)}, true)
+	web.do("PUT", "/api/todos/"+itoa(todoID), map[string]any{"notes": "catatanku\n\n" + block(changed["info"])}, true)
 	// State & node owner berubah (updated_at sama pun tetap terbaca): judul & blok info diganti, catatan pengguna utuh.
 	changed["title"] = "[code review] [sinta] Halaman login v2"
 	changed["info"] = "https://project.example.com/story/1001?activeStateId=state_3\nstate: code review\nnode owner: sinta"
 	rw.call("sync_external_todos", map[string]any{"provider": "meegle", "items": []any{changed}})
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
 	td = out["todos"].([]any)[0].(map[string]any)
-	if td["title"] != "[code review] [sinta] Halaman login v2" || td["notes"] != "catatanku\n\n"+marker+"\n"+changed["info"].(string) {
+	if td["title"] != "[code review] [sinta] Halaman login v2" || td["notes"] != "catatanku\n\n"+block(changed["info"]) {
 		t.Fatalf("state berubah: %v", td)
 	}
 
