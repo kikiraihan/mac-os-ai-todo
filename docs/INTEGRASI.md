@@ -23,7 +23,8 @@ Server AI Todo **tidak pernah memegang login / token Meegle** — sesi Meegle te
 
 Selesai. Aplikasi Mac menjalankan `meegle mywork todo` (semua halaman *todo* + halaman pertama *done*) **saat terhubung /
 dibuka, tiap 15 menit, dan saat ↻ / ⌘R / tombol Sinkronkan** — juga saat ↻ di tab Todo Android / "Sinkronkan sekarang" di
-web ditekan (keduanya hanya *meminta*; yang menjalankan tetap aplikasi Mac yang sedang menyala), ditambah `meegle workitem get` per item (prioritas, node owner,
+web ditekan (keduanya hanya *meminta*; yang menjalankan tetap aplikasi Mac yang sedang menyala; ↻ yang ikut sinkron Meegle bisa
+dimatikan: Mac → Pengaturan → Umum / Android → Pengaturan → Integrasi Meegle "↻ sekalian sinkron Meegle"), ditambah `meegle workitem get` per item (prioritas, node owner,
 tautan), lalu mengirim output mentahnya ke server. Status terakhir
 tampil di Pengaturan (Mac & web): mis. "Terakhir hari ini 10.32 · 2 baru". Galat yang mungkin: meegle-cli belum terpasang /
 belum login (`meegle auth login`) / Meegle tidak bisa dihubungi (dicoba lagi 15 menit kemudian). Hanya berjalan selama Mac

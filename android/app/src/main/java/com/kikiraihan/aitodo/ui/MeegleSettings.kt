@@ -62,6 +62,16 @@ fun MeegleSettings(model: MainModel, info: MeegleInfo) {
     if (info.lastSync.isNotBlank()) {
         Text("Sinkron terakhir: ${info.lastSummary}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
     }
+    if (info.infoSupported) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("↻ sekalian sinkron Meegle")
+                Text("Tombol ↻ di tab Todo juga meminta aplikasi Mac (yang menyala) menjalankan sinkron Meegle.",
+                    style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            }
+            Switch(model.refreshMeegle, model::chooseRefreshMeegle)
+        }
+    }
     MeegleTitleEditor(info.title, model::saveMeegleTitle)
     if (info.infoSupported) MeegleInfoEditor(info.info, model::saveMeegleInfo)
 }

@@ -88,6 +88,14 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     var collapsedGroups by mutableStateOf(prefs.collapsedGroups)
         private set
     fun chooseCollapsibleGroups(on: Boolean) { collapsibleGroups = on; prefs.collapsibleGroups = on }
+
+    /** Tombol ↻ di tab Todo (Pengaturan → Tampilan) & apakah ↻ sekalian minta sinkron Meegle (Pengaturan → Integrasi Meegle). */
+    var showRefresh by mutableStateOf(prefs.showRefresh)
+        private set
+    var refreshMeegle by mutableStateOf(prefs.refreshMeegle)
+        private set
+    fun chooseShowRefresh(on: Boolean) { showRefresh = on; prefs.showRefresh = on }
+    fun chooseRefreshMeegle(on: Boolean) { refreshMeegle = on; prefs.refreshMeegle = on }
     fun toggleGroup(key: String) {
         collapsedGroups = if (key in collapsedGroups) collapsedGroups - key else collapsedGroups + key
         prefs.collapsedGroups = collapsedGroups
@@ -307,7 +315,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val a = api
-                val meegle = me?.meegle?.let { it.enabled && it.infoSupported } == true
+                val meegle = refreshMeegle && me?.meegle?.let { it.enabled && it.infoSupported } == true
                 if (meegle) runCatching { a.requestMeegleSync() }
                 me = a.me()
                 todos = a.todos("all")

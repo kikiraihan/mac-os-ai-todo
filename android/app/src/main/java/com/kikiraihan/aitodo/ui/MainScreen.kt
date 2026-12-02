@@ -152,7 +152,7 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
     val headerActions: @Composable () -> Unit = {
         if (!model.online) Icon(Icons.Outlined.CloudOff, "Offline", Modifier.padding(horizontal = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         // ↻ di tab Todo: muat ulang dari server + minta Mac sinkron Meegle (kalau aktif).
-        if (current == Tab.Todo) {
+        if (current == Tab.Todo && model.showRefresh) {
             if (style == NavStyle.Drawer) {
                 IconButton(onClick = model::resync, enabled = !model.syncing) { Icon(Icons.Outlined.Refresh, "Sinkronkan sekarang") }
             } else {

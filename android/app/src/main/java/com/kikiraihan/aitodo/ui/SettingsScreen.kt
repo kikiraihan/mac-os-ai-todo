@@ -152,6 +152,14 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
                     }
                     Switch(model.collapsibleGroups, model::chooseCollapsibleGroups)
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tombol ↻ di tab Todo")
+                        Text("Muat ulang semua data dari server sekarang.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(model.showRefresh, model::chooseShowRefresh)
+                }
             }
 
             GroupCard("Asisten") { ModelPicker(model) }

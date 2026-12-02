@@ -25,6 +25,7 @@ import com.kikiraihan.aitodo.ui.SettingsScreen
 import com.kikiraihan.aitodo.ui.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -131,6 +132,17 @@ class UiTest {
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
     }
 
+    @Test fun refreshButtonConfigurable() {
+        val m = model()
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        compose.onNodeWithContentDescription("Sinkronkan sekarang").assertExists() // bawaan tampil
+        compose.runOnIdle { m.chooseShowRefresh(false) }
+        compose.onNodeWithContentDescription("Sinkronkan sekarang").assertDoesNotExist()
+        assertFalse(m.prefs.showRefresh)
+        compose.runOnIdle { m.chooseShowRefresh(true); m.chooseRefreshMeegle(false) }
+        assertFalse(m.prefs.refreshMeegle)
+    }
+
     @Test fun collapsibleGroups() {
         val m = model()
         m.chooseTodoGroup(Grouping.Category)
@@ -191,6 +203,7 @@ class UiTest {
         compose.onNodeWithText("Contoh: [p0][Backend Development][Budi Santoso] Payment link feature").assertExists()
         compose.onNodeWithText("ID tiket").assertExists()
         compose.onNodeWithText("Inisial").assertExists()
+        compose.onNodeWithText("↻ sekalian sinkron Meegle").assertExists()
         compose.onNodeWithText("Sembunyikan owner kalau itu saya").performScrollTo()
         shot("10-pengaturan-meegle")
         compose.onNodeWithText("Lama berjalan (on going)").performScrollTo()

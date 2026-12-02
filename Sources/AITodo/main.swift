@@ -144,6 +144,18 @@ enum LocalPrefs {
         set { d.set(newValue.map(Int.init), forKey: "reminderOrder") }
     }
 
+    /// Tombol ↻ di header popover tampil (Pengaturan → Umum). Bawaan nyala; jalan lain tetap ada: klik kanan ikon menu bar.
+    static var showResyncButton: Bool {
+        get { flag("showResyncButton", default: true) }
+        set { d.set(newValue, forKey: "showResyncButton") }
+    }
+
+    /// ↻ / ⌘R / "Sinkronkan sekarang" sekalian menjalankan sinkron Meegle (Pengaturan → Umum). Bawaan nyala.
+    static var resyncMeegle: Bool {
+        get { flag("resyncMeegle", default: true) }
+        set { d.set(newValue, forKey: "resyncMeegle") }
+    }
+
     /// Judul kelompok di tab Todo, Pengingat & Catatan bisa diklik untuk dilipat (Pengaturan → Umum). Bawaan mati.
     static var collapsibleGroups: Bool {
         get { flag("collapsibleGroups", default: false) }
@@ -432,7 +444,7 @@ final class Store {
     /// Long-poll yang sedang menunggu jeda karena gagal (offline) dimulai ulang, supaya tidak menunggu sampai 60 dtk.
     func resync(_ done: @escaping () -> Void) {
         guard api.isConfigured, !needsLogin else { return done() }
-        syncMeegle(force: true)
+        if LocalPrefs.resyncMeegle { syncMeegle(force: true) }
         guard failures > 0 else { return refresh(done) }
         failures = 0
         generation += 1
@@ -2070,7 +2082,7 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         clearButton.isEnabled = !busy && store.connected && mode == .chat
         // Di tab Todo & Pengingat tempatnya dipakai tombol cari
         clearButton.isHidden = mode != .chat
-        resyncButton.isHidden = !store.connected
+        resyncButton.isHidden = !store.connected || !LocalPrefs.showResyncButton
     }
 
     private func setBatch(_ b: BatchView?) {
@@ -6034,6 +6046,8 @@ final class SettingsWindow: NSObject {
     private lazy var loginSwitch = Form.toggle(self, #selector(loginChanged(_:)))
     private lazy var suggestSwitch = Form.toggle(self, #selector(suggestChanged(_:)))
     private lazy var foldSwitch = Form.toggle(self, #selector(foldChanged(_:)))
+    private lazy var resyncButtonSwitch = Form.toggle(self, #selector(resyncButtonChanged(_:)))
+    private lazy var resyncMeegleSwitch = Form.toggle(self, #selector(resyncMeegleChanged(_:)))
     /// Integrasi Meegle: izinkan AI (lewat MCP) mengimpor work item Meegle (disimpan di server, sama dengan web).
     private lazy var meegleSwitch = Form.toggle(self, #selector(meegleChanged(_:)))
     private lazy var meegleStatus = Form.note("", width: 240)
@@ -6115,6 +6129,8 @@ final class SettingsWindow: NSObject {
                 Form.row("Kelompokkan todo", "Daftar di tab Todo: per waktu (tanggal) atau per kategori. Juga lewat klik kanan filter.", groupControl),
                 Form.row("Kelompok bisa dilipat", "Klik judul kelompok di tab Todo, Pengingat & Catatan untuk buka/tutup. " +
                          "Saat mencari, semua kelompok terbuka.", foldSwitch),
+                Form.row("Tombol ↻ di header", "Sinkron ulang dari server (⌘R). Kalau disembunyikan: klik kanan ikon menu bar → " +
+                         "Sinkronkan sekarang.", resyncButtonSwitch),
             ]),
             Form.section("Asisten AI", [
                 Form.row("Model bawaan", "Dipakai otomatis saat mulai chat di Mac maupun web. Tetap bisa diganti langsung di kotak chat.", defaultModelPopup),
@@ -6122,6 +6138,8 @@ final class SettingsWindow: NSObject {
                 Form.row("Impor dari Meegle", "Work item Meegle yang ditugaskan kepadamu masuk jadi todo: Mac ini menjalankan meegle-cli " +
                          "(login akun Meegle-mu) saat terhubung & tiap 15 menit. Judul & tenggat mengikuti Meegle.", meegleSwitch),
                 Form.row("Sinkron Meegle", nil, UI.stack([meegleStatus, meegleSyncButton], vertical: false, spacing: 8)),
+                Form.row("↻ sekalian sinkron Meegle", "Tombol ↻ / ⌘R / Sinkronkan sekarang juga menjalankan meegle-cli. " +
+                         "Kalau mati, Meegle tetap sinkron otomatis tiap 15 menit.", resyncMeegleSwitch),
                 Form.row("Format judul Meegle", "Bagian di depan judul todo Meegle (prioritas, state, owner, …) & urutannya. " +
                          "Sama dengan web & Android.", meegleTitleButton),
                 Form.row("Info di detail Meegle", "Baris di blok “sync from meegle” pada detail todo (tautan, prioritas, state, owner, " +
@@ -6180,6 +6198,8 @@ final class SettingsWindow: NSObject {
         notifySwitch.state = LocalPrefs.notifications ? .on : .off
         suggestSwitch.state = LocalPrefs.showSuggestions ? .on : .off
         foldSwitch.state = LocalPrefs.collapsibleGroups ? .on : .off
+        resyncButtonSwitch.state = LocalPrefs.showResyncButton ? .on : .off
+        resyncMeegleSwitch.state = LocalPrefs.resyncMeegle ? .on : .off
         meegleSwitch.state = (app.store.me?.prefs.meegle ?? false) ? .on : .off
         meegleSwitch.isEnabled = app.store.connected && app.store.me?.prefs.meegle != nil
         updateMeegleStatus()
@@ -6293,6 +6313,8 @@ final class SettingsWindow: NSObject {
     @objc func suggestChanged(_ s: NSSwitch) { if (s.state == .on) != LocalPrefs.showSuggestions { app.toggleSuggestions() } }
     @objc func groupChanged(_ c: NSSegmentedControl) { app.setTodoGroup(c.selectedSegment) }
     @objc func foldChanged(_ s: NSSwitch) { app.setCollapsibleGroups(s.state == .on) }
+    @objc func resyncButtonChanged(_ s: NSSwitch) { app.setShowResyncButton(s.state == .on) }
+    @objc func resyncMeegleChanged(_ s: NSSwitch) { LocalPrefs.resyncMeegle = s.state == .on }
     /// Baris status sinkron Meegle: sedang berjalan / galat di Mac ini / hasil terakhir dari server.
     private func updateMeegleStatus() {
         let s = app.store
@@ -7073,6 +7095,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Pengelompokan daftar tab Todo (0 = Waktu, 1 = Kategori): klik kanan filter di popover, atau Pengaturan → Umum.
     /// Pengaturan → Umum → "Kelompok bisa dilipat": mati = judul kelompok biasa, semua terbuka.
+    func setShowResyncButton(_ on: Bool) {
+        guard on != LocalPrefs.showResyncButton else { return }
+        LocalPrefs.showResyncButton = on
+        stateChanged()
+    }
+
     func setCollapsibleGroups(_ on: Bool) {
         guard on != LocalPrefs.collapsibleGroups else { return }
         LocalPrefs.collapsibleGroups = on
