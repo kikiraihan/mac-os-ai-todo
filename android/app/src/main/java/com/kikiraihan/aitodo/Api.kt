@@ -196,6 +196,9 @@ class Api(val base: String, private val token: String?) {
         put("/me/prefs", JSONObject().put("waNumbers", JSONArray(w.numbers.filter { it.isNotBlank() })).put("waMorningTime", w.morning)
             .put("waEveningTime", w.evening).put("waReminders", w.reminders)).getJSONObject("prefs"),
     )
+    /** Integrasi Meegle: aktif/mati & format judul todo (server langsung menyusun ulang judul todo Meegle). */
+    suspend fun setMeegle(on: Boolean) = put("/me/prefs", JSONObject().put("meegle", on))
+    suspend fun saveMeegleTitle(f: MeegleTitle) = put("/me/prefs", JSONObject().put("meegleTitle", f.toJson()))
     /** Kirim pesan tes ke semua nomor WhatsApp yang tersimpan; kembalikan jumlah yang terkirim. */
     suspend fun testWhatsApp() = post("/whatsapp/test").optInt("sent")
     suspend fun batchAction(id: Long, action: String) = Parse.batch(post("/chat/batches/$id/$action").getJSONObject("batch"))

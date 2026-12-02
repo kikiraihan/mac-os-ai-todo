@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -176,6 +177,21 @@ class UiTest {
         compose.onNodeWithText("＋ Tambah nomor").performClick()
         compose.onNodeWithText("Nomor WhatsApp 2").assertExists()
         shot("9-pengaturan-whatsapp")
+    }
+
+    @Test fun meegleSettings() {
+        val m = model()
+        m.demo(
+            me = Me(User(1, "budi", "Budi"), "Asia/Jakarta", false, 5, "0.34.0",
+                meegle = MeegleInfo(true, MeegleTitle.STANDARD, "2026-12-02T03:00:00Z", "2 baru")),
+            todos = emptyList(), reminders = emptyList(), notes = emptyList(), chat = emptyList(), batches = emptyList(),
+        )
+        compose.setContent { AITodoTheme { SettingsScreen(m) {} } }
+        compose.onNodeWithText("Format judul todo").performScrollTo()
+        compose.onNodeWithText("Contoh: [p0][Backend Development][Budi Santoso] Payment link feature").assertExists()
+        compose.onNodeWithText("ID tiket").assertExists()
+        compose.onNodeWithText("Sembunyikan owner kalau itu saya").performScrollTo()
+        shot("10-pengaturan-meegle")
     }
 
     @Test fun notificationActionsAndCopy() {

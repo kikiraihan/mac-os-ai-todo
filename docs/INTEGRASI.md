@@ -61,8 +61,8 @@ Bisa diulang kapan saja (mis. tiap pagi) — impor **idempoten**: item yang sama
 | Item baru | jadi todo, `source = meegle`, kategori bawaan **Meegle** (bisa diganti lewat `list`) |
 | Judul | **milik Meegle**: `[priority][state][node owner] nama`, mis. `[p0][development][kiki] payment link feature` (prioritas huruf kecil; bagian yang kosong dilewati) — selalu disamakan tiap sinkron (state / owner berubah → judul ikut berubah; ubahan judul di AI Todo kembali ke versi Meegle) |
 | Tenggat | **milik Meegle**, disamakan tiap sinkron |
-| Blok info di awal detail | **milik Meegle**, disamakan tiap sinkron: tautan item (dengan `?activeStateId=`), `priority: …`, `state: …`, `node owner: …` |
-| Sisa detail (di bawah blok info), kategori, prioritas | hanya diisi saat todo dibuat; sesudahnya **milikmu** (tidak ditimpa) |
+| Detail **di antara** `----- sync from meegle -----` dan `----- end sync -----` | **milik Meegle**, ditulis ulang tiap sinkron: tautan item (dengan `?activeStateId=`), `priority: …`, `state: …`, `node owner: …` — ubahan di bagian ini akan tertimpa |
+| Detail **di atas & di bawah** blok itu, kategori, prioritas | **milikmu** (tidak pernah ditimpa); prioritas & kategori hanya diisi saat todo dibuat |
 | Jam tenggat, pengingat | milikmu; notifikasi tenggat, pengingat, ringkasan WhatsApp berjalan seperti todo biasa |
 | Selesai di Meegle | todo diselesaikan (pengingat sekali-jalan miliknya ikut mati) |
 | Dibuka lagi di Meegle | todo **tidak** dibuka lagi — selesai di AI Todo tetap selesai |
@@ -70,18 +70,31 @@ Bisa diulang kapan saja (mis. tiap pagi) — impor **idempoten**: item yang sama
 | Todo kamu hapus | item itu tidak diimpor lagi (undo hapus → link-nya hidup lagi) |
 | Selesai / ubah di AI Todo | **tidak** dikirim ke Meegle (satu arah) |
 
+**Format judul bisa diatur** (web → Pengaturan → Integrasi Meegle, Mac → Pengaturan → Umum → Format judul Meegle, Android →
+Pengaturan → Integrasi Meegle; berlaku untuk semua perangkat): centang bagian yang tampil — prioritas, state / node, node owner,
+ID tiket (`#23487115`), jenis (`Features`), proyek — dan seret untuk mengubah urutan; nama owner lengkap / nama depan saja;
+"sembunyikan owner kalau itu saya" (dikenali dari `meegle user me` saat sinkron Mac). Judul todo Meegle yang sudah ada langsung
+disusun ulang; blok info di detail tetap lengkap.
+
 Contoh detail todo:
 
 ```
+(catatanmu di atas — bebas diubah, tidak pernah ditimpa)
+
+----- sync from meegle -----
 https://project.larksuite.com/spd/story/detail/24368313?activeStateId=state_2
 priority: p0
 state: technical design
 node owner: bryant
+----- end sync -----
 
-(catatanmu sendiri di sini — tidak pernah ditimpa)
+(catatanmu di bawah — juga aman)
 ```
 
-Blok info diganti persis seperti terakhir ditulis; kalau kamu mengubah isi blok itu, blok baru ditaruh di atasnya.
+Hanya isi di antara kedua garis yang diganti tiap sinkron; teks di atas & di bawahnya tidak disentuh. Tiap garis harus satu baris
+utuh. **Kalau salah satu garis terhapus / rusak, tidak ada yang dihapus**: blok baru ditambahkan utuh di bagian bawah, sisa blok
+lama tetap ada (hapus sendiri kalau mau) — lebih baik dobel daripada catatanmu hilang. Todo lama (blok info di awal detail, sebelum
+0.34) otomatis dipindah ke format ini pada sinkron berikutnya: blok lama dibuang dari awal, sisanya jadi catatanmu di atas blok.
 
 Todo hasil impor menampilkan label **Meegle KEY** — web: klik label (membuka item di Meegle), lembar ubah: *Buka di
 Meegle*; Mac: klik kanan baris → *Buka di Meegle*. Hanya tautan `https` yang diterima.
@@ -109,12 +122,17 @@ Meegle*; Mac: klik kanan baris → *Buka di Meegle*. Hanya tautan `https` yang d
   dan mengirim output mentahnya di `details` (maks. 100); `meegle.ParseDetail` membaca prioritas
   (`work_item_fields[key=priority].value.label`), node owner (`work_item_current_node[].owners[].name` untuk node baris itu,
   lalu semua node berjalan, lalu `current_status_operator`) dan `owned_project.simple_name` + `work_item_type.key` untuk tautan.
-  Judul & blok info disusun `meegle.Title` / `meegle.Info`; blok info disimpan di
-  `external_links.info_block` supaya bisa diganti tanpa menyentuh catatan pengguna (`core.withInfo`).
+  Judul & blok info disusun `meegle.Title` / `meegle.Info`; blok info ditulis di antara
+  `----- sync from meegle -----` (`core.syncMarker`) dan `----- end sync -----` (`core.SyncEndMarker`); `core.withInfo` hanya
+  mengganti isi pasangan utuh terakhir, tanpa pasangan utuh blok baru ditambahkan di bawah (tidak menghapus apa pun);
+  `external_links.info_block` dipakai untuk memindahkan todo format lama.
   Tautan `https://{host}/{simple_name}/{type}/detail/{id}` hanya kalau semuanya ada (host dari `meegle auth status`);
   kalau detail sebuah item gagal diambil, tautan yang sudah tersimpan tetap dipakai. Format asing → 422 berisi **nama field
   saja** (juga di log) supaya pembacanya bisa diperbaiki cukup dengan deploy server. Hasil terakhir di prefs
   `meegleLastSync` / `meegleLastSummary` (hanya baca).
+- Format judul: pref `meegleTitle` (`core.TitleFormat`, `PUT /api/me/prefs`), disusun `core.RenderTitle` dari
+  `external_links.parts` (JSON `core.ExternalParts`: nama, prioritas, state, owner {name, key}, id, jenis, proyek — tanpa email);
+  format berubah → `core.RetitleExternal`. "Saya" = `meegle user me` (body sinkron `me`, setting `meegle_self`).
 - Mac: `MeegleCLI` (Client.swift, hanya Foundation) menjalankan CLI, `Store.syncMeegle` mengatur jadwal.
 - Tes: `internal/meegle/parse_test.go`, `internal/httpapi/external_test.go`, Swift ClientCheck (meegle-cli palsu).
 - Rencana berikutnya (belum): impor di server tanpa Mac (OpenAPI Meegle + plugin), sinkron status dua arah, Lark Tasks.

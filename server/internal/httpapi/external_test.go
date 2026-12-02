@@ -65,7 +65,9 @@ func TestMCPSyncExternalTodos(t *testing.T) {
 		t.Fatalf("judul milik Meegle: %v %v", res, td)
 	}
 
-	// Berubah di Meegle: judul, tenggat & blok info ikut (blok info di atas catatan pengguna), prioritas tetap.
+	const marker = "----- sync from meegle -----"
+	block := func(info any) string { return marker + "\n" + info.(string) + "\n----- end sync -----" }
+	// Berubah di Meegle: judul, tenggat & blok info ikut (blok info di bawah pemisah, catatan pengguna di atas), prioritas tetap.
 	changed := map[string]any{"external_id": "1001", "title": "[technical design] [bryant] Halaman login v2", "due_date": "2026-12-09",
 		"notes": "x", "priority": "high", "updated_at": "200",
 		"info": "https://project.example.com/story/1001?activeStateId=state_2\nstate: technical design\nnode owner: bryant"}
@@ -76,16 +78,25 @@ func TestMCPSyncExternalTodos(t *testing.T) {
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
 	td = out["todos"].([]any)[0].(map[string]any)
 	if td["title"] != "[technical design] [bryant] Halaman login v2" || td["dueDate"] != "2026-12-09" || td["priority"] != "low" ||
-		td["notes"] != changed["info"].(string)+"\n\ncatatanku" {
+		td["notes"] != "catatanku\n\n"+block(changed["info"]) {
 		t.Fatalf("pemilik field: %v", td)
 	}
+	// Pengguna menulis di atas & di bawah blok dan mengubah isi blok: atas & bawah tetap, isi blok kembali ke data Meegle.
+	edited := "catatanku\nbaris baru\n\n" + marker + "\nubahan yang akan ditimpa\n----- end sync -----\n\ncatatan bawah"
+	web.do("PUT", "/api/todos/"+itoa(todoID), map[string]any{"notes": edited}, true)
+	rw.call("sync_external_todos", map[string]any{"provider": "meegle", "items": []any{changed}})
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	if n := out["todos"].([]any)[0].(map[string]any)["notes"]; n != "catatanku\nbaris baru\n\n"+block(changed["info"])+"\n\ncatatan bawah" {
+		t.Fatalf("hanya isi di antara garis yang disinkron: %q", n)
+	}
+	web.do("PUT", "/api/todos/"+itoa(todoID), map[string]any{"notes": "catatanku\n\n" + block(changed["info"])}, true)
 	// State & node owner berubah (updated_at sama pun tetap terbaca): judul & blok info diganti, catatan pengguna utuh.
 	changed["title"] = "[code review] [sinta] Halaman login v2"
 	changed["info"] = "https://project.example.com/story/1001?activeStateId=state_3\nstate: code review\nnode owner: sinta"
 	rw.call("sync_external_todos", map[string]any{"provider": "meegle", "items": []any{changed}})
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
 	td = out["todos"].([]any)[0].(map[string]any)
-	if td["title"] != "[code review] [sinta] Halaman login v2" || td["notes"] != changed["info"].(string)+"\n\ncatatanku" {
+	if td["title"] != "[code review] [sinta] Halaman login v2" || td["notes"] != "catatanku\n\n"+block(changed["info"]) {
 		t.Fatalf("state berubah: %v", td)
 	}
 
@@ -185,12 +196,54 @@ func TestMeegleSyncEndpoint(t *testing.T) {
 		td["external"].([]any)[0].(map[string]any)["url"] != "https://meegle.com/app/story/detail/502?activeStateId=be_dev" {
 		t.Fatalf("todo dengan detail: %v", td)
 	}
+	// Format judul bawaan terlihat di prefs; diubah → judul todo Meegle langsung disusun ulang tanpa sinkron.
+	_, out = web.do("GET", "/api/me", nil, true)
+	if parts := out["prefs"].(map[string]any)["meegleTitle"].(map[string]any)["parts"].([]any); len(parts) != 6 ||
+		parts[0].(map[string]any)["part"] != "priority" || parts[0].(map[string]any)["show"] != true || parts[3].(map[string]any)["show"] != false {
+		t.Fatalf("format bawaan: %v", parts)
+	}
+	if code, _ := web.do("PUT", "/api/me/prefs", map[string]any{"meegleTitle": map[string]any{"owner": "nickname"}}, true); code != 400 {
+		t.Fatalf("owner tidak dikenal harus 400, dapat %d", code)
+	}
+	format := map[string]any{"owner": "first", "parts": []any{
+		map[string]any{"part": "state", "show": true}, map[string]any{"part": "id", "show": true},
+		map[string]any{"part": "priority", "show": true}, map[string]any{"part": "owner", "show": false}, map[string]any{"part": "bogus", "show": true}}}
+	if code, out := web.do("PUT", "/api/me/prefs", map[string]any{"meegleTitle": format}, true); code != 200 ||
+		len(out["prefs"].(map[string]any)["meegleTitle"].(map[string]any)["parts"].([]any)) != 6 {
+		t.Fatalf("simpan format: %d %v", code, out)
+	}
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	if title := out["todos"].([]any)[0].(map[string]any)["title"]; title != "[Backend Development][#502][p1] Voucher" {
+		t.Fatalf("judul disusun ulang: %v", title)
+	}
+	// Sinkron berikutnya memakai format itu; owner "saya sendiri" (dari `user me`) disembunyikan.
+	format["parts"].([]any)[3].(map[string]any)["show"] = true
+	format["hideSelf"] = true
+	web.do("PUT", "/api/me/prefs", map[string]any{"meegleTitle": format}, true)
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	if title := out["todos"].([]any)[0].(map[string]any)["title"]; title != "[Backend Development][#502][p1][Kiki] Voucher" {
+		t.Fatalf("owner nama depan: %v", title)
+	}
+	me := map[string]any{"name": "Kiki Raihan", "user_key": "7641926886729338394", "email": "kiki@example.com"}
+	web.do("POST", "/api/integrations/meegle/sync", map[string]any{"host": "meegle.com", "todo": []any{page2},
+		"details": []any{detail}, "me": me}, true)
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	if title := out["todos"].([]any)[0].(map[string]any)["title"]; title != "[Backend Development][#502][p1] Voucher" {
+		t.Fatalf("owner saya sendiri disembunyikan: %v", title)
+	}
+	web.do("PUT", "/api/me/prefs", map[string]any{"meegleTitle": map[string]any{"parts": []any{}}}, true) // kosong = bawaan
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	if title := out["todos"].([]any)[0].(map[string]any)["title"]; title != "[p1][Backend Development][Kiki] Voucher" {
+		t.Fatalf("kembali ke bawaan: %v", title)
+	}
+
 	// Detail gagal diambil di sinkron berikutnya → tautan tiket tetap ada (judul & state tetap mengikuti mywork).
 	web.do("POST", "/api/integrations/meegle/sync", map[string]any{"host": "meegle.com", "todo": []any{page2}}, true)
 	_, out = web.do("GET", "/api/todos?status=open", nil, true)
 	td = out["todos"].([]any)[0].(map[string]any)
 	link := "https://meegle.com/app/story/detail/502?activeStateId=be_dev"
-	if td["external"].([]any)[0].(map[string]any)["url"] != link || !strings.HasPrefix(td["notes"].(string), link+"\nstate: Backend Development") {
+	if td["external"].([]any)[0].(map[string]any)["url"] != link ||
+		!strings.HasPrefix(td["notes"].(string), "----- sync from meegle -----\n"+link+"\nstate: Backend Development") {
 		t.Fatalf("tautan harus tetap ada: %v", td)
 	}
 	// Format asing → 422 dengan nama field saja.

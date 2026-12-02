@@ -37,6 +37,8 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 		Done []json.RawMessage `json:"done"`
 		// Details: output `meegle workitem get` per item (prioritas, node owner, simple_name); opsional.
 		Details []json.RawMessage `json:"details"`
+		// Me: output `meegle user me` (pengguna sendiri, untuk "sembunyikan owner kalau saya sendiri"); opsional.
+		Me json.RawMessage `json:"me"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -105,11 +107,24 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 	if len(order) > meegleMaxItems {
 		order = order[:meegleMaxItems]
 	}
+	// Pengguna sendiri di Meegle: dari `user me` kalau dikirim (disimpan), kalau tidak pakai yang tersimpan.
+	selfRaw := m[scheduler.KeyMeegleSelf]
+	if len(in.Me) > 0 {
+		if me, ok := meegle.ParseSelf(in.Me); ok {
+			b, _ := json.Marshal(me)
+			selfRaw = string(b)
+		}
+	}
+	self := parseSelf(selfRaw)
+	format := core.ParseTitleFormat(m[scheduler.KeyMeegleTitle])
 	counts := map[string]int{}
 	err = s.DB.Tx(func(tx *sql.Tx) error {
 		c := &core.Ctx{Q: tx, UserID: u.ID, Loc: loc, Source: core.ProviderMeegle}
 		for _, id := range order {
 			it := byID[id]
+			if it.Parts != nil {
+				it.Title = core.RenderTitle(*it.Parts, format, self)
+			}
 			// Tautan tiket tidak boleh hilang hanya karena `workitem get` item ini gagal sekali (atau aplikasi Mac
 			// lama tanpa detail): pakai tautan yang sudah tersimpan, tetap di baris pertama blok info.
 			if it.URL == "" {
@@ -138,9 +153,33 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 	now := db.Now()
 	s.DB.SetUserSetting(u.ID, scheduler.KeyMeegleLastSync, now)
 	s.DB.SetUserSetting(u.ID, scheduler.KeyMeegleLastSummary, summary)
+	if selfRaw != m[scheduler.KeyMeegleSelf] {
+		s.DB.SetUserSetting(u.ID, scheduler.KeyMeegleSelf, selfRaw)
+	}
 	log.Printf("meegle: pengguna %d sinkron %d halaman, %d item: %v", u.ID, pages, len(order), counts)
 	s.Hub.Bump(u.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"counts": counts, "items": len(order), "summary": summary, "lastSync": now})
+}
+
+// parseSelf: pengguna sendiri di Meegle yang tersimpan (JSON core.ExternalPerson); kosong kalau belum ada.
+func parseSelf(raw string) core.ExternalPerson {
+	var p core.ExternalPerson
+	if raw != "" {
+		_ = json.Unmarshal([]byte(raw), &p)
+	}
+	return p
+}
+
+// retitleMeegle menyusun ulang judul semua todo Meegle pengguna dengan format baru (satu transaksi).
+func (s *Server) retitleMeegle(u db.User, f core.TitleFormat, selfRaw string) error {
+	return s.DB.Tx(func(tx *sql.Tx) error {
+		c := &core.Ctx{Q: tx, UserID: u.ID, Loc: s.loc(u), Source: core.ProviderMeegle}
+		n, err := core.RetitleExternal(c, core.ProviderMeegle, f, parseSelf(selfRaw))
+		if n > 0 {
+			log.Printf("meegle: pengguna %d format judul diubah, %d todo disusun ulang", u.ID, n)
+		}
+		return err
+	})
 }
 
 // meegleSummary: ringkasan pendek untuk Pengaturan, mis. "2 baru · 1 diperbarui".

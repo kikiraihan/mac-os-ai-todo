@@ -19,6 +19,22 @@ class ParseTest {
         assertEquals(WhatsAppPrefs(emptyList(), "09:00", "21:00", true), Parse.whatsAppPrefs(JSONObject("{}")))
     }
 
+    @Test fun meegleTitleFromMe() {
+        val base = """"user":{"id":1,"username":"budi","displayName":"Budi"},"timezone":"Asia/Jakarta","sessionId":5,"version":"0.34.0""""
+        assertNull(Parse.me(JSONObject("""{$base,"prefs":{"meegle":true}}""")).meegle) // server lama
+        val m = Parse.me(JSONObject("""{$base,"prefs":{"meegle":true,"meegleLastSync":"2026-12-02T03:00:00Z","meegleLastSummary":"2 baru",
+            "meegleTitle":{"owner":"first","hideSelf":true,"parts":[{"part":"state","show":true},{"part":"bogus","show":true},
+            {"part":"priority","show":true}]}}}""")).meegle!!
+        assertTrue(m.enabled)
+        assertEquals("2 baru", m.lastSummary)
+        assertEquals(listOf("state", "priority", "owner", "id", "type", "project"), m.title.parts.map { it.part })
+        assertEquals("[Backend Development][p0] Payment link feature", m.title.preview())
+        val moved = m.title.copy(parts = m.title.parts.map { it.copy(show = it.part == "owner" || it.show) }).moved(2, 0)
+        assertEquals("[Budi][Backend Development][p0] Payment link feature", moved.preview())
+        assertEquals("[p0][Backend Development][Budi Santoso] Payment link feature", MeegleTitle.STANDARD.preview())
+        assertEquals("first", JSONObject(moved.toJson().toString()).getString("owner"))
+    }
+
     @Test fun sseParser() {
         val p = SseParser()
         val raw = listOf(": ping", "", "event: delta", "data: {\"text\":\"Ha\"}", "", "event: done", "data: {\"a\":1}", "data: x", "", "")

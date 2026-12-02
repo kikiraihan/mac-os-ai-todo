@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"net/url"
 	"strings"
@@ -14,7 +15,8 @@ import (
 // lewat MCP; server tidak pernah memegang token layanan luar itu.
 //
 // Pemilik field (supaya tidak saling timpa):
-//   - Judul, tenggat & blok info (tautan, state, node owner — di awal detail) milik layanan luar:
+//   - Judul, tenggat & blok info (tautan, state, node owner — di detail, di antara baris "----- sync from … -----"
+//     dan "----- end sync -----"; catatan pengguna di atas & bawahnya) milik layanan luar:
 //     selalu disamakan dengan data terbaru (hanya ditulis kalau berbeda).
 //   - Sisa detail, kategori, prioritas: hanya diisi saat todo dibuat, sesudahnya milik pengguna.
 //   - Selesai di sana → todo diselesaikan; dibuka lagi di sana tidak membuka todo
@@ -49,6 +51,9 @@ type ExternalItem struct {
 	Done     bool    `json:"done"`
 	// UpdatedAt: stempel perubahan terakhir di layanan luar (bebas formatnya), disimpan untuk referensi.
 	UpdatedAt string `json:"updated_at"`
+	// Parts: bagian judul (hanya dari sinkron Mac, bukan MCP); disimpan supaya judul bisa disusun ulang
+	// saat format judul diubah. Title tetap judul yang dipakai (sudah disusun pemanggil).
+	Parts *ExternalParts `json:"-"`
 }
 
 // Hasil impor per item.
@@ -121,14 +126,15 @@ func UpsertExternalTodo(c *Ctx, provider string, it ExternalItem) (ExternalResul
 		}
 		cc := *c
 		cc.Source = provider
-		notes := withInfo(clean(it.Notes), "", it.Info)
+		notes := withInfo(clean(it.Notes), "", it.Info, syncMarker(provider), SyncEndMarker)
 		t, err := CreateTodo(&cc, TodoInput{Title: &it.Title, Notes: &notes, List: &list, Priority: optional(it.Priority),
 			DueDate: it.DueDate})
 		if err != nil {
 			return res, err
 		}
 		if _, err := db.InsertExternalLink(c.Q, db.ExternalLink{UserID: c.UserID, TodoID: t.ID, Provider: provider,
-			ExternalID: it.ExternalID, Key: it.Key, URL: it.URL, RemoteUpdatedAt: it.UpdatedAt, InfoBlock: it.Info}); err != nil {
+			ExternalID: it.ExternalID, Key: it.Key, URL: it.URL, RemoteUpdatedAt: it.UpdatedAt, InfoBlock: it.Info,
+			Parts: partsJSON(it.Parts)}); err != nil {
 			return res, err
 		}
 		res.Action, res.TodoID = ExtCreated, t.ID
@@ -157,7 +163,7 @@ func UpsertExternalTodo(c *Ctx, provider string, it ExternalItem) (ExternalResul
 			in.DueDate = &due
 		}
 	}
-	if notes := withInfo(t.Notes, link.InfoBlock, it.Info); notes != t.Notes {
+	if notes := withInfo(t.Notes, link.InfoBlock, it.Info, syncMarker(provider), SyncEndMarker); notes != t.Notes {
 		in.Notes = &notes
 	}
 	if in.Title != nil || in.DueDate != nil || in.Notes != nil {
@@ -174,28 +180,104 @@ func UpsertExternalTodo(c *Ctx, provider string, it ExternalItem) (ExternalResul
 	}
 	// Link diperbarui terakhir: kalau perubahan todo gagal, item dicoba lagi di impor berikutnya.
 	link.Key, link.URL, link.RemoteUpdatedAt, link.InfoBlock = it.Key, it.URL, it.UpdatedAt, it.Info
+	link.Parts = partsJSON(it.Parts)
 	if err := db.UpdateExternalLink(c.Q, link); err != nil {
 		return res, err
 	}
 	return res, nil
 }
 
-// withInfo menaruh blok info terbaru di awal detail: blok lama (persis seperti terakhir ditulis) diganti,
-// kalau tidak ditemukan (mis. diubah pengguna) blok baru ditaruh di atas; catatan pengguna tetap utuh.
-func withInfo(notes, oldBlock, newBlock string) string {
-	rest := notes
-	if oldBlock != "" && strings.HasPrefix(notes, oldBlock) {
-		rest = strings.TrimLeft(strings.TrimPrefix(notes, oldBlock), "\n")
-	} else if newBlock != "" && strings.HasPrefix(notes, newBlock) {
-		rest = strings.TrimLeft(strings.TrimPrefix(notes, newBlock), "\n")
+// SyncEndMarker: baris penutup blok info layanan luar di detail todo.
+const SyncEndMarker = "----- end sync -----"
+
+// syncMarker: baris pembuka blok info layanan luar di detail todo, mis. "----- sync from meegle -----".
+// Hanya isi di antara pembuka & penutup yang ditulis ulang tiap sinkron; teks di atas & di bawahnya milik pengguna.
+func syncMarker(provider string) string {
+	return "----- sync from " + strings.ToLower(ExternalProviders[provider]) + " -----"
+}
+
+// withInfo menaruh blok info terbaru di detail todo di antara baris pembuka (start) & penutup (end):
+//   - Pasangan pembuka→penutup yang utuh (tanpa pembuka lain di antaranya; kalau ada beberapa, yang terakhir):
+//     hanya isi di antaranya yang diganti. Teks di atas & di bawahnya tidak disentuh.
+//   - Tidak ada pasangan utuh (garis terhapus / rusak): TIDAK ada yang dihapus — blok baru ditambahkan utuh di
+//     bawah; sisa blok lama tetap ada supaya catatan pengguna tidak pernah hilang. Pengecualian yang pasti aman:
+//     detail format lama yang diawali persis blok info terakhir (≤0.33: blok di awal; atau "pembuka + blok" tanpa
+//     penutup) — blok lama itu dibuang dulu.
+//   - newBlock kosong: blok (beserta garisnya) dihapus.
+func withInfo(notes, oldBlock, newBlock, start, end string) string {
+	block := ""
+	if newBlock != "" {
+		block = start + "\n" + newBlock + "\n" + end
 	}
-	switch {
-	case newBlock == "":
-		return rest
-	case rest == "":
-		return newBlock
+	if s, e, ok := syncPair(notes, start, end); ok {
+		return joinNotes(notes[:s], block, notes[e:])
 	}
-	return newBlock + "\n\n" + rest
+	user := notes
+	if oldBlock != "" {
+		for _, legacy := range []string{start + "\n" + oldBlock, oldBlock} {
+			if user == legacy || strings.HasPrefix(user, legacy+"\n") {
+				user = strings.TrimPrefix(user, legacy)
+				break
+			}
+		}
+		// Format sementara "catatan + pembuka + blok" (tanpa penutup) di akhir detail.
+		if legacy := "\n" + start + "\n" + oldBlock; strings.HasSuffix(user, legacy) {
+			user = strings.TrimSuffix(user, legacy)
+		}
+	}
+	return joinNotes(strings.TrimLeft(user, "\r\n"), block, "")
+}
+
+// syncPair: posisi awal baris pembuka & akhir baris penutup dari pasangan utuh terakhir.
+func syncPair(notes, start, end string) (int, int, bool) {
+	type line struct {
+		text     string
+		from, to int
+	}
+	var lines []line
+	for off := 0; off <= len(notes); {
+		n := strings.IndexByte(notes[off:], '\n')
+		to := len(notes)
+		if n >= 0 {
+			to = off + n
+		}
+		lines = append(lines, line{strings.TrimRight(notes[off:to], "\r \t"), off, to})
+		if n < 0 {
+			break
+		}
+		off = to + 1
+	}
+	s, e, found, open := 0, 0, false, -1
+	for _, l := range lines {
+		switch l.text {
+		case start:
+			open = l.from
+		case end:
+			if open >= 0 {
+				s, e, found, open = open, l.to, true, -1
+			}
+		}
+	}
+	return s, e, found
+}
+
+// joinNotes menyambung bagian atas, blok & bagian bawah dengan satu baris kosong di antaranya.
+func joinNotes(before, block, after string) string {
+	var parts []string
+	for _, p := range []string{strings.TrimRight(before, " \t\r\n"), block, strings.TrimLeft(after, " \t\r\n")} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func partsJSON(p *ExternalParts) string {
+	if p == nil {
+		return ""
+	}
+	b, _ := json.Marshal(p)
+	return string(b)
 }
 
 func optional(s string) *string {

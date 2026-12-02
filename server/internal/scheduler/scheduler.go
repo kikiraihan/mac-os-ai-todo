@@ -43,7 +43,11 @@ const (
 	// Hasil sinkron otomatis terakhir dari aplikasi Mac (hanya dibaca klien).
 	KeyMeegleLastSync    = "meegle_last_sync"    // RFC3339 UTC
 	KeyMeegleLastSummary = "meegle_last_summary" // mis. "2 baru · 1 diperbarui"
-	keyLastWAEvening     = "last_wa_evening_date"
+	// Format judul todo Meegle (JSON core.TitleFormat) & pengguna sendiri di Meegle (JSON core.ExternalPerson,
+	// dari `meegle user me` saat sinkron; untuk "sembunyikan owner kalau saya sendiri").
+	KeyMeegleTitle   = "meegle_title"
+	KeyMeegleSelf    = "meegle_self"
+	keyLastWAEvening = "last_wa_evening_date"
 
 	DefaultBriefTime     = "06:30"
 	DefaultNudgeTime     = "19:00"
@@ -68,6 +72,8 @@ type UserPrefs struct {
 	// Sinkron otomatis terakhir (dari aplikasi Mac lewat meegle-cli); tidak bisa diubah lewat PUT /me/prefs.
 	MeegleLastSync    string `json:"meegleLastSync"`
 	MeegleLastSummary string `json:"meegleLastSummary"`
+	// Format judul todo Meegle: bagian yang tampil & urutannya (diatur di web, Mac, Android).
+	MeegleTitle core.TitleFormat `json:"meegleTitle"`
 }
 
 func PrefsFrom(m map[string]string) UserPrefs {
@@ -95,6 +101,7 @@ func PrefsFrom(m map[string]string) UserPrefs {
 	p.DueNotify = m[KeyDueNotify] != "0"
 	p.Meegle = m[KeyMeegle] == "1"
 	p.MeegleLastSync, p.MeegleLastSummary = m[KeyMeegleLastSync], m[KeyMeegleLastSummary]
+	p.MeegleTitle = core.ParseTitleFormat(m[KeyMeegleTitle])
 	if v := strings.TrimSpace(m[KeyDefaultModelID]); v != "" {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil && id > 0 {
 			p.DefaultModelID = id

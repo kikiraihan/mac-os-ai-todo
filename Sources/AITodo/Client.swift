@@ -35,6 +35,61 @@ struct Prefs: Codable {
     /// Sinkron otomatis Meegle terakhir (RFC3339 UTC) & ringkasannya, mis. "2 baru · 1 diperbarui".
     var meegleLastSync: String? = nil
     var meegleLastSummary: String? = nil
+    /// Format judul todo Meegle (nil = server lama), disusun server — lihat MeegleTitle.
+    var meegleTitle: MeegleTitle? = nil
+}
+
+/// Format judul todo Meegle (pref "meegleTitle", sama dengan web & Android): bagian yang tampil di depan nama
+/// item & urutannya. Judul disusun server (core.RenderTitle); di sini hanya label, bawaan & pratinjau.
+struct MeegleTitle: Codable, Equatable {
+    struct Part: Codable, Equatable { var part: String; var show: Bool }
+    var parts: [Part]
+    /// "full" = nama lengkap, "first" = nama depan saja.
+    var owner: String
+    /// Owner yang adalah saya sendiri tidak ditulis.
+    var hideSelf: Bool
+
+    static let labels: [(id: String, title: String)] = [
+        ("priority", "Prioritas"), ("state", "State / node"), ("owner", "Node owner"),
+        ("id", "ID tiket"), ("type", "Jenis"), ("project", "Proyek"),
+    ]
+    static func label(_ id: String) -> String { labels.first { $0.id == id }?.title ?? id }
+
+    static var standard: MeegleTitle {
+        MeegleTitle(parts: labels.enumerated().map { Part(part: $0.element.id, show: $0.offset < 3) }, owner: "full", hideSelf: false)
+    }
+
+    /// Bagian tidak dikenal / ganda dibuang, yang belum ada ditambahkan di akhir (tersembunyi); kosong = bawaan.
+    var normalized: MeegleTitle {
+        var seen = Set<String>()
+        var out = parts.filter { p in MeegleTitle.labels.contains { $0.id == p.part } && seen.insert(p.part).inserted }
+        if out.isEmpty { return MeegleTitle(parts: MeegleTitle.standard.parts, owner: owner == "first" ? "first" : "full", hideSelf: hideSelf) }
+        for l in MeegleTitle.labels where !seen.contains(l.id) { out.append(Part(part: l.id, show: false)) }
+        return MeegleTitle(parts: out, owner: owner == "first" ? "first" : "full", hideSelf: hideSelf)
+    }
+
+    mutating func move(from: Int, to: Int) {
+        guard parts.indices.contains(from), to >= 0, to <= parts.count, from != to else { return }
+        let p = parts.remove(at: from)
+        parts.insert(p, at: to > from ? to - 1 : to)
+    }
+
+    /// Pratinjau dengan contoh tetap (sama dengan web).
+    var preview: String {
+        let sample = ["priority": "P0", "state": "Backend Development", "owner": "Budi Santoso", "id": "#23487115",
+                      "type": "Features", "project": "Singapay APP"]
+        let tags = parts.filter(\.show).compactMap { p -> String? in
+            guard var v = sample[p.part] else { return nil }
+            if p.part == "priority" { v = v.lowercased() }
+            if p.part == "owner", owner == "first" { v = String(v.split(separator: " ").first ?? "") }
+            return "[\(v)]"
+        }
+        return (tags.isEmpty ? "" : tags.joined() + " ") + "Payment link feature"
+    }
+
+    var dictionary: [String: Any] {
+        ["parts": parts.map { ["part": $0.part, "show": $0.show] }, "owner": owner, "hideSelf": hideSelf]
+    }
 }
 
 /// Notifikasi WhatsApp aktif di server untuk akun ini (WAHA terpasang & username diizinkan).
@@ -687,10 +742,16 @@ final class APIClient {
         send("PUT", "/me/prefs", body: ["meegle": on], as: PrefsResult.self, completion: c)
     }
 
+    /// Simpan format judul todo Meegle; server langsung menyusun ulang judul todo Meegle yang sudah ada.
+    func setMeegleTitle(_ f: MeegleTitle, _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
+        send("PUT", "/me/prefs", body: ["meegleTitle": f.dictionary], as: PrefsResult.self, completion: c)
+    }
+
     struct MeegleSyncResult: Decodable { let summary: String; let items: Int; let lastSync: String }
     /// Kirim output mentah meegle-cli (halaman todo & done) ke server untuk diimpor jadi todo.
     func syncMeegle(_ pages: MeegleCLI.Pages, _ c: @escaping (Result<MeegleSyncResult, APIError>) -> Void) {
-        send("POST", "/integrations/meegle/sync", body: ["host": pages.host, "todo": pages.todo, "done": pages.done, "details": pages.details],
+        send("POST", "/integrations/meegle/sync", body: ["host": pages.host, "todo": pages.todo, "done": pages.done, "details": pages.details,
+                                                            "me": pages.me ?? NSNull()],
              timeout: 60,
              as: MeegleSyncResult.self, completion: c)
     }
@@ -1247,7 +1308,7 @@ enum MeegleCLI {
         return out
     }
 
-    struct Pages { let host: String; let todo: [Any]; let done: [Any]; var details: [Any] = [] }
+    struct Pages { let host: String; let todo: [Any]; let done: [Any]; var details: [Any] = []; var me: Any? = nil }
 
     /// Ambil work item yang ditugaskan ke pengguna (belum selesai, semua halaman) + yang baru selesai (halaman 1).
     static func collect() -> Result<Pages, Failure> {
@@ -1288,6 +1349,9 @@ enum MeegleCLI {
                          "--format", "json"])
             if o.status == 0, let v = try? JSONSerialization.jsonObject(with: o.stdout) { details.append(v) }
         }
-        return .success(Pages(host: host, todo: todo, done: done, details: details))
+        // Pengguna sendiri (untuk "sembunyikan owner kalau itu saya"); opsional.
+        let meOut = run(["user", "me", "--format", "json"])
+        let me = meOut.status == 0 ? try? JSONSerialization.jsonObject(with: meOut.stdout) : nil
+        return .success(Pages(host: host, todo: todo, done: done, details: details, me: me))
     }
 }

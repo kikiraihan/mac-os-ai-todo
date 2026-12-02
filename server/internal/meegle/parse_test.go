@@ -157,7 +157,7 @@ func TestParseWithDetail(t *testing.T) {
 		{"id":"fe_dev","name":"Web Frontend Development","owners":[{"email":"sinta@example.com","key":"1","name":"Sinta"}]}],
 	 "work_item_fields":[{"key":"priority","name":"Priority","value":{"label":"P0","value":"0"}}]}`)
 	d, ok := ParseDetail(detail)
-	if !ok || d.ID != "101" || d.Simple != "spapp" || d.Priority != "P0" || len(d.Nodes) != 2 || d.Nodes[0].Owners[0] != "Kiki" {
+	if !ok || d.ID != "101" || d.Simple != "spapp" || d.Priority != "P0" || len(d.Nodes) != 2 || d.Nodes[0].Owners[0].Name != "Kiki" {
 		t.Fatalf("detail: %+v", d)
 	}
 	issue, _ := ParseDetail(json.RawMessage(`{"work_item_attribute":{"owned_project":{"simple_name":"spb"},"work_item_id":"103",
@@ -183,5 +183,19 @@ func TestParseWithDetail(t *testing.T) {
 	}
 	if c := items[2]; c.Title != "[QA] Tanpa detail" || c.URL != "" {
 		t.Fatalf("tanpa detail: %+v", c)
+	}
+}
+
+func TestParseSelf(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"name":"Kiki","user_key":"76","email":"k@example.com"}`: "Kiki/76",
+		`{"data":{"user":{"name_en":"Kiki R","key":"77"}}}`:       "Kiki R/77",
+		`[{"name":"Kiki","userkey":"78"}]`:                        "Kiki/78",
+		`{"authenticated":true}`:                                  "/",
+	} {
+		p, _ := ParseSelf(json.RawMessage(raw))
+		if p.Name+"/"+p.Key != want {
+			t.Fatalf("%s → %+v", raw, p)
+		}
 	}
 }

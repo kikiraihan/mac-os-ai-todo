@@ -337,16 +337,17 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 	}
 	p := scheduler.PrefsFrom(curMap)
 	var in struct {
-		BriefTime      *string   `json:"briefTime"`
-		NudgeTime      *string   `json:"nudgeTime"`
-		HideContent    *bool     `json:"hideContent"`
-		DueNotify      *bool     `json:"dueNotify"`
-		DefaultModelID *int64    `json:"defaultModelId"`
-		WANumbers      *[]string `json:"waNumbers"`
-		WAMorningTime  *string   `json:"waMorningTime"`
-		WAEveningTime  *string   `json:"waEveningTime"`
-		WAReminders    *bool     `json:"waReminders"`
-		Meegle         *bool     `json:"meegle"`
+		BriefTime      *string           `json:"briefTime"`
+		NudgeTime      *string           `json:"nudgeTime"`
+		HideContent    *bool             `json:"hideContent"`
+		DueNotify      *bool             `json:"dueNotify"`
+		DefaultModelID *int64            `json:"defaultModelId"`
+		WANumbers      *[]string         `json:"waNumbers"`
+		WAMorningTime  *string           `json:"waMorningTime"`
+		WAEveningTime  *string           `json:"waEveningTime"`
+		WAReminders    *bool             `json:"waReminders"`
+		Meegle         *bool             `json:"meegle"`
+		MeegleTitle    *core.TitleFormat `json:"meegleTitle"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -401,6 +402,14 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 	if in.Meegle != nil {
 		p.Meegle = *in.Meegle
 	}
+	oldTitle := p.MeegleTitle.String()
+	if in.MeegleTitle != nil {
+		if o := in.MeegleTitle.Owner; o != "" && o != core.OwnerFull && o != core.OwnerFirst {
+			writeErr(w, http.StatusBadRequest, "format nama owner tidak dikenal")
+			return
+		}
+		p.MeegleTitle = in.MeegleTitle.Normalize()
+	}
 	for _, t := range []string{p.BriefTime, p.NudgeTime, p.WAMorningTime, p.WAEveningTime} {
 		if t != "" && !schedule.ValidTime(t) {
 			writeErr(w, http.StatusBadRequest, "jam harus HH:MM atau kosong")
@@ -428,8 +437,16 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		scheduler.KeyWAEveningTime:  p.WAEveningTime,
 		scheduler.KeyWAReminders:    b(p.WAReminders),
 		scheduler.KeyMeegle:         b(p.Meegle),
+		scheduler.KeyMeegleTitle:    p.MeegleTitle.String(),
 	} {
 		if err := s.DB.SetUserSetting(u.ID, k, v); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	// Format judul Meegle berubah → judul todo Meegle langsung disusun ulang (tanpa menunggu sinkron Mac).
+	if p.MeegleTitle.String() != oldTitle {
+		if err := s.retitleMeegle(u, p.MeegleTitle, curMap[scheduler.KeyMeegleSelf]); err != nil {
 			fail(w, err)
 			return
 		}

@@ -21,6 +21,8 @@ data class Me(
     val defaultModelId: Long = 0,
     /** Notifikasi WhatsApp; null = server belum memasang WAHA / akun ini tidak diizinkan (WAHA_USERS). */
     val whatsapp: WhatsAppPrefs? = null,
+    /** Integrasi Meegle (impor dari aplikasi Mac) & format judulnya; null = server lama. */
+    val meegle: MeegleInfo? = null,
 )
 
 /** Pengaturan WhatsApp (sama dengan web → Pengaturan → WhatsApp). Jam "" = pesan rutin itu mati. */
@@ -154,7 +156,12 @@ object Parse {
         ai = o.optJSONObject("ai")?.let(::aiInfo),
         defaultModelId = o.optJSONObject("prefs")?.long("defaultModelId") ?: 0,
         whatsapp = if (o.optJSONObject("whatsapp")?.optBoolean("enabled") == true) whatsAppPrefs(o.optJSONObject("prefs") ?: JSONObject()) else null,
+        meegle = o.optJSONObject("prefs")?.let(::meegle),
     )
+
+    fun meegle(p: JSONObject) = MeegleTitle.parse(p.optJSONObject("meegleTitle"))?.let {
+        MeegleInfo(p.optBoolean("meegle"), it, p.str("meegleLastSync"), p.str("meegleLastSummary"))
+    }
 
     fun whatsAppPrefs(p: JSONObject) = WhatsAppPrefs(
         numbers = p.optJSONArray("waNumbers")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),

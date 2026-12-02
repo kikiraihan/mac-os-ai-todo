@@ -135,6 +135,8 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
 
             model.me?.whatsapp?.let { w -> GroupCard("WhatsApp") { WhatsAppSettings(model, w) } }
 
+            model.me?.meegle?.let { m -> GroupCard("Integrasi Meegle") { MeegleSettings(model, m) } }
+
             GroupCard("Tampilan") {
                 NavStylePicker(model.navStyle, model::chooseNavStyle)
                 Text("Kelompokkan daftar menurut hari atau kategori. Bawaan: tanpa kelompok.",

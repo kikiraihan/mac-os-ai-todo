@@ -360,6 +360,24 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
+## v0.34.0 — format judul todo Meegle bisa diatur (web, Mac, Android)
+
+- [x] Pref `meegleTitle` (`core.TitleFormat`: `parts` [{part, show}] berurutan — priority, state, owner, id, type, project;
+      `owner` full/first; `hideSelf`), bawaan = `[priority][state][owner]`; disimpan `meegle_title`, dinormalkan server
+- [x] Bagian judul terakhir disimpan per link (`external_links.parts`, `core.ExternalParts`) → format diubah = semua judul todo
+      Meegle langsung disusun ulang (`core.RetitleExternal`), tanpa menunggu sinkron Mac
+- [x] "Saya sendiri" dari `meegle user me` (dikirim Mac saat sinkron, `meegle.ParseSelf`, setting `meegle_self`) untuk
+      "Sembunyikan owner kalau itu saya"
+- [x] Web: Pengaturan → Integrasi Meegle → `MeegleTitleFormat.vue` (centang + seret ≡ pointer events, ↑/↓ papan ketik, pratinjau)
+- [x] Mac: Pengaturan → Umum → Format judul Meegle → Atur… (`MeegleTitleEditor`: NSAlert + NSTableView seret baris, klik kanan
+      Naikkan/Turunkan, Bawaan); model `MeegleTitle` di Client.swift
+- [x] Android: Pengaturan → Integrasi Meegle (baru: aktif/mati, status, format judul) — `MeegleSettings.kt`, seret ≡ dengan
+      getar tiap pindah, ketuk ≡ → Naikkan/Turunkan; model `MeegleTitle.kt`
+- [x] Detail todo Meegle: info Meegle di antara `----- sync from meegle -----` dan `----- end sync -----`; hanya isi di antara
+      garis yang disinkron, catatan pengguna di atas & bawah aman (`core.withInfo`, tes `TestWithInfo`); garis rusak = blok baru
+      ditambah di bawah tanpa menghapus apa pun; todo format lama dipindahkan otomatis
+- [ ] Pemilik: coba di akun asli
+
 ## v0.33.0 — Meegle: prioritas, node owner & tautan dari `workitem get`
 
 - [x] Satu work item muncul per node / sub-tugas → digabung jadi satu todo, state disambung
