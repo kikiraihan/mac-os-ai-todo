@@ -26,6 +26,7 @@ const (
 	meegleMaxBody      = 4 << 20 // beberapa halaman × 50 item output CLI
 	meegleMaxPages     = 20
 	meegleMaxItems     = 500
+	meegleMaxDetails   = 100
 	meegleSyncsPerHour = 30
 )
 
@@ -34,6 +35,8 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 		Host string            `json:"host"`
 		Todo []json.RawMessage `json:"todo"`
 		Done []json.RawMessage `json:"done"`
+		// Details: output `meegle workitem get` per item (prioritas, node owner, simple_name); opsional.
+		Details []json.RawMessage `json:"details"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -57,6 +60,10 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, fmt.Sprintf("kirim 1–%d halaman todo/done", meegleMaxPages))
 		return
 	}
+	if len(in.Details) > meegleMaxDetails {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("detail work item maksimal %d", meegleMaxDetails))
+		return
+	}
 	if !s.chatLimit.allow(fmt.Sprintf("meegle:%d", u.ID), meegleSyncsPerHour, time.Hour) {
 		writeErr(w, http.StatusTooManyRequests, "terlalu sering sinkron Meegle, coba lagi nanti")
 		return
@@ -65,11 +72,17 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 	// Halaman todo dulu, lalu done (item yang sama di keduanya = selesai).
 	byID := map[string]core.ExternalItem{}
 	var order []string
+	details := map[string]meegle.Detail{}
+	for _, raw := range in.Details {
+		if d, ok := meegle.ParseDetail(raw); ok {
+			details[d.ID] = d
+		}
+	}
 	var unknown *meegle.Unknown
 	pages := 0
 	for i, raws := range [][]json.RawMessage{in.Todo, in.Done} {
 		for _, raw := range raws {
-			items, unk := meegle.Parse(raw, in.Host, loc, i == 1)
+			items, unk := meegle.Parse(raw, in.Host, loc, i == 1, details)
 			if unk != nil && unknown == nil {
 				unknown = unk
 			}
@@ -96,7 +109,16 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 	err = s.DB.Tx(func(tx *sql.Tx) error {
 		c := &core.Ctx{Q: tx, UserID: u.ID, Loc: loc, Source: core.ProviderMeegle}
 		for _, id := range order {
-			res, err := core.UpsertExternalTodo(c, core.ProviderMeegle, byID[id])
+			it := byID[id]
+			// Tautan tiket tidak boleh hilang hanya karena `workitem get` item ini gagal sekali (atau aplikasi Mac
+			// lama tanpa detail): pakai tautan yang sudah tersimpan, tetap di baris pertama blok info.
+			if it.URL == "" {
+				if l, err := db.GetExternalLink(tx, u.ID, core.ProviderMeegle, id); err == nil && l.URL != "" {
+					it.URL = l.URL
+					it.Info = strings.TrimSpace(l.URL + "\n" + it.Info)
+				}
+			}
+			res, err := core.UpsertExternalTodo(c, core.ProviderMeegle, it)
 			var ve *core.ValidationError
 			if errors.As(err, &ve) {
 				counts["error"]++

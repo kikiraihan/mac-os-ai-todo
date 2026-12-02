@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -165,6 +166,32 @@ func TestMeegleSyncEndpoint(t *testing.T) {
 	body = map[string]any{"host": "meegle.com", "done": []any{page}}
 	if _, out = web.do("POST", "/api/integrations/meegle/sync", body, true); out["summary"] != "1 selesai" {
 		t.Fatalf("selesai: %v", out)
+	}
+	// Detail `workitem get` melengkapi prioritas, node owner & tautan.
+	page2 := map[string]any{"list": []any{map[string]any{"node_info": map[string]any{"node_name": "Backend Development",
+		"node_state_key": "node_be_dev_502"}, "work_item_info": map[string]any{"work_item_id": 502, "work_item_name": "Voucher"}}}}
+	detail := map[string]any{"work_item_attribute": map[string]any{"work_item_id": "502", "owned_project": map[string]any{"simple_name": "app"},
+		"work_item_type": map[string]any{"key": "story"}},
+		"work_item_current_node": []any{map[string]any{"id": "be_dev", "name": "Backend Development",
+			"owners": []any{map[string]any{"name": "Kiki", "key": "7641926886729338394"}}}},
+		"work_item_fields": []any{map[string]any{"key": "priority", "value": map[string]any{"label": "P1"}}}}
+	if code, out := web.do("POST", "/api/integrations/meegle/sync", map[string]any{"host": "meegle.com", "todo": []any{page2},
+		"details": []any{detail}}, true); code != 200 || out["summary"] != "1 baru" {
+		t.Fatalf("sinkron dengan detail: %d %v", code, out)
+	}
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	td = out["todos"].([]any)[0].(map[string]any)
+	if td["title"] != "[p1][Backend Development][Kiki] Voucher" || td["priority"] != "high" ||
+		td["external"].([]any)[0].(map[string]any)["url"] != "https://meegle.com/app/story/detail/502?activeStateId=be_dev" {
+		t.Fatalf("todo dengan detail: %v", td)
+	}
+	// Detail gagal diambil di sinkron berikutnya → tautan tiket tetap ada (judul & state tetap mengikuti mywork).
+	web.do("POST", "/api/integrations/meegle/sync", map[string]any{"host": "meegle.com", "todo": []any{page2}}, true)
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	td = out["todos"].([]any)[0].(map[string]any)
+	link := "https://meegle.com/app/story/detail/502?activeStateId=be_dev"
+	if td["external"].([]any)[0].(map[string]any)["url"] != link || !strings.HasPrefix(td["notes"].(string), link+"\nstate: Backend Development") {
+		t.Fatalf("tautan harus tetap ada: %v", td)
 	}
 	// Format asing → 422 dengan nama field saja.
 	code, out = web.do("POST", "/api/integrations/meegle/sync", map[string]any{"todo": []any{map[string]any{"list": []any{map[string]any{"x": 1}}}}}, true)

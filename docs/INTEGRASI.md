@@ -22,7 +22,8 @@ Server AI Todo **tidak pernah memegang login / token Meegle** — sesi Meegle te
 2. Nyalakan **Impor dari Meegle**: Mac → Pengaturan → Umum (atau web → Pengaturan → Integrasi Meegle).
 
 Selesai. Aplikasi Mac menjalankan `meegle mywork todo` (semua halaman *todo* + halaman pertama *done*) **saat terhubung /
-dibuka, tiap 15 menit, dan saat ↻ / ⌘R / tombol Sinkronkan**, lalu mengirim output mentahnya ke server. Status terakhir
+dibuka, tiap 15 menit, dan saat ↻ / ⌘R / tombol Sinkronkan**, ditambah `meegle workitem get` per item (prioritas, node owner,
+tautan), lalu mengirim output mentahnya ke server. Status terakhir
 tampil di Pengaturan (Mac & web): mis. "Terakhir hari ini 10.32 · 2 baru". Galat yang mungkin: meegle-cli belum terpasang /
 belum login (`meegle auth login`) / Meegle tidak bisa dihubungi (dicoba lagi 15 menit kemudian). Hanya berjalan selama Mac
 menyala; hasilnya terlihat di web & Android juga.
@@ -95,15 +96,23 @@ Meegle*; Mac: klik kanan baris → *Buka di Meegle*. Hanya tautan `https` yang d
 - Tool MCP `sync_external_todos` (scope tulis, maks. 100 item per panggilan, satu transaksi; item tidak valid dilaporkan
   `error` tanpa menggagalkan yang lain). Ditolak kalau setting pengguna `integration_meegle` ≠ `1`
   (`PUT /api/me/prefs {"meegle": true}`).
-- Sinkron dari Mac: `POST /api/integrations/meegle/sync` `{host, todo: [halaman…], done: [halaman…]}` — halaman = output
+- Sinkron dari Mac: `POST /api/integrations/meegle/sync` `{host, todo: [halaman…], done: [halaman…], details: [workitem get…]}` — halaman = output
   JSON mentah `meegle mywork todo --format json` (maks. 20 halaman masing-masing, body maks. 4 MB, 30×/jam). Dibaca
   `internal/meegle` secara toleran (beberapa nama field dicoba: `work_item_info.work_item_id/work_item_name/
   work_item_type_key/project_simple_name`, tenggat `end_time`/`plan_end_time`/…, stempel ms/detik atau `YYYY-MM-DD`;
   state/node dari `node_info` / `current_node(s)` / `state_info` / `nodes` (`node_name`/`state_name`/`name`, key
   `node_key`/`state_key`/…), node owner dari `node_owners`/`owners`/… (teks atau objek `name_en`/`name`/…; `user_key`
-  angka diabaikan). Judul & blok info disusun `meegle.Title` / `meegle.Info`; blok info disimpan di
+  angka diabaikan). Output asli `mywork todo` berisi satu baris per node / sub-tugas (`node_info.node_name`,
+  `node_info.node_state_key`, `state_info.start_state_key_name`, `project_key`) tanpa prioritas, owner, maupun `simple_name`:
+  baris dengan `work_item_id` sama digabung jadi satu todo (state disambung koma). Karena itu aplikasi Mac juga menjalankan
+  `meegle workitem get --work-item-id ID --project-key KEY --fields '["priority"]' --format json` per item (maks. 50 per sinkron)
+  dan mengirim output mentahnya di `details` (maks. 100); `meegle.ParseDetail` membaca prioritas
+  (`work_item_fields[key=priority].value.label`), node owner (`work_item_current_node[].owners[].name` untuk node baris itu,
+  lalu semua node berjalan, lalu `current_status_operator`) dan `owned_project.simple_name` + `work_item_type.key` untuk tautan.
+  Judul & blok info disusun `meegle.Title` / `meegle.Info`; blok info disimpan di
   `external_links.info_block` supaya bisa diganti tanpa menyentuh catatan pengguna (`core.withInfo`).
-  Tautan `https://{host}/{simple_name}/{type}/detail/{id}` hanya kalau semuanya ada. Format asing → 422 berisi **nama field
+  Tautan `https://{host}/{simple_name}/{type}/detail/{id}` hanya kalau semuanya ada (host dari `meegle auth status`);
+  kalau detail sebuah item gagal diambil, tautan yang sudah tersimpan tetap dipakai. Format asing → 422 berisi **nama field
   saja** (juga di log) supaya pembacanya bisa diperbaiki cukup dengan deploy server. Hasil terakhir di prefs
   `meegleLastSync` / `meegleLastSummary` (hanya baca).
 - Mac: `MeegleCLI` (Client.swift, hanya Foundation) menjalankan CLI, `Store.syncMeegle` mengatur jadwal.

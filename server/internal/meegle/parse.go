@@ -34,8 +34,8 @@ var (
 	// State / node saat ini & pemiliknya (node owner). Dicari di objek-objek ini (yang pertama ada),
 	// termasuk elemen pertama array current_nodes / nodes.
 	stateScopeKeys = []string{"node_info", "current_node", "current_nodes", "state_info", "nodes", "work_item_status", "status"}
-	stateNameKeys  = []string{"node_name", "state_name", "end_state_key_name", "state_key_name", "name"}
-	stateKeyKeys   = []string{"node_key", "state_key", "node_id", "state_id", "id", "key"}
+	stateNameKeys  = []string{"node_name", "state_name", "end_state_key_name", "start_state_key_name", "state_key_name", "name"}
+	stateKeyKeys   = []string{"node_key", "node_state_key", "state_key", "node_id", "state_id", "id", "key"}
 	ownerKeys      = []string{"node_owners", "owners", "owner", "assignee", "operators", "current_owners"}
 	personKeys     = []string{"name_en", "name", "en_name", "username", "name_cn", "display_name", "email"}
 )
@@ -54,9 +54,17 @@ type Unknown struct {
 	Keys []string `json:"keys"`
 }
 
+// entry: satu work item selama dibaca (gabungan semua barisnya).
+type entry struct {
+	id, name, typ, simple, prio, key, updated string
+	states, owners, keys                      []string
+	due                                       *string
+}
+
 // Parse membaca satu halaman output `meegle mywork todo --format json`.
 // done = halaman dari --action done (item sudah selesai di Meegle).
-func Parse(raw json.RawMessage, host string, loc *time.Location, done bool) ([]core.ExternalItem, *Unknown) {
+// details (boleh nil) = hasil ParseDetail per id work item: prioritas, node owner, simple_name.
+func Parse(raw json.RawMessage, host string, loc *time.Location, done bool, details map[string]Detail) ([]core.ExternalItem, *Unknown) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
@@ -64,7 +72,10 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool) ([]c
 		return nil, &Unknown{}
 	}
 	list := findList(v, 0)
-	var out []core.ExternalItem
+	// Satu work item bisa muncul berkali-kali (satu baris per node / sub-tugas yang ditugaskan kepadamu):
+	// digabung jadi satu todo, state-nya disambung ("Web Frontend Development, Backend Development").
+	var entries []*entry
+	byID := map[string]*entry{}
 	var unknown *Unknown
 	for _, el := range list {
 		m, ok := el.(map[string]any)
@@ -85,26 +96,80 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool) ([]c
 			continue
 		}
 		st := stateOf(m)
-		prio := priorityLabel(scopes)
-		it := core.ExternalItem{ExternalID: id, Key: "#" + id, Title: Title(prio, st.Name, st.Owners, name), Done: done,
-			UpdatedAt: firstString(scopes, updatedKeys)}
-		if typ, simple := firstString(own, typeKeys), firstString(own, simpleKeys); typ != "" && simple != "" && ValidHost(host) {
-			it.URL = "https://" + host + "/" + url.PathEscape(simple) + "/" + url.PathEscape(typ) + "/detail/" + url.PathEscape(id)
-			if st.Key != "" {
-				it.URL += "?activeStateId=" + url.QueryEscape(st.Key)
+		e := byID[id]
+		if e == nil {
+			e = &entry{id: id, name: name}
+			byID[id] = e
+			entries = append(entries, e)
+		}
+		if e.typ == "" {
+			e.typ = firstString(own, typeKeys)
+		}
+		if e.simple == "" {
+			e.simple = firstString(own, simpleKeys)
+		}
+		if e.prio == "" {
+			e.prio = priorityLabel(scopes)
+		}
+		if k := stateKey(st.Key, id); k != "" {
+			e.keys = appendUnique(e.keys, k)
+			if e.key == "" {
+				e.key = k
 			}
 		}
-		it.Info = Info(it.URL, prio, st.Name, st.Owners)
-		if due, ok := dueDate(scopes, loc); ok {
-			it.DueDate = &due
+		if e.updated == "" {
+			e.updated = firstString(scopes, updatedKeys)
 		}
-		it.Priority = priority(prio)
+		e.states = appendUnique(e.states, st.Name)
+		for _, o := range st.Owners {
+			e.owners = appendUnique(e.owners, o)
+		}
+		if due, ok := dueDate(scopes, loc); ok && e.due == nil {
+			e.due = &due
+		}
+	}
+	out := make([]core.ExternalItem, 0, len(entries))
+	for _, e := range entries {
+		if d, ok := details[e.id]; ok {
+			d.apply(e)
+		}
+		state := strings.Join(e.states, ", ")
+		it := core.ExternalItem{ExternalID: e.id, Key: "#" + e.id, Title: Title(e.prio, state, e.owners, e.name), Done: done,
+			UpdatedAt: e.updated, DueDate: e.due, Priority: priority(e.prio)}
+		if e.typ != "" && e.simple != "" && ValidHost(host) {
+			it.URL = "https://" + host + "/" + url.PathEscape(e.simple) + "/" + url.PathEscape(e.typ) + "/detail/" + url.PathEscape(e.id)
+			if e.key != "" {
+				it.URL += "?activeStateId=" + url.QueryEscape(e.key)
+			}
+		}
+		it.Info = Info(it.URL, e.prio, state, e.owners)
 		out = append(out, it)
 	}
 	if len(out) > 0 {
 		unknown = nil
 	}
 	return out, unknown
+}
+
+func appendUnique(list []string, v string) []string {
+	if v == "" {
+		return list
+	}
+	for _, x := range list {
+		if x == v {
+			return list
+		}
+	}
+	return append(list, v)
+}
+
+// stateKey: key node untuk ?activeStateId=. mywork menulisnya "node_<key>_<id work item>"
+// (mis. "node_state_2_24368313" → "state_2"); bentuk lain dipakai apa adanya.
+func stateKey(k, id string) string {
+	if strings.HasPrefix(k, "node_") && strings.HasSuffix(k, "_"+id) && len(k) > len("node_")+len(id)+1 {
+		return strings.TrimSuffix(strings.TrimPrefix(k, "node_"), "_"+id)
+	}
+	return k
 }
 
 // findList mencari array item: v sendiri, atau di bawah list / items / data / work_items.

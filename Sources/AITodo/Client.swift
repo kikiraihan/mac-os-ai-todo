@@ -690,7 +690,8 @@ final class APIClient {
     struct MeegleSyncResult: Decodable { let summary: String; let items: Int; let lastSync: String }
     /// Kirim output mentah meegle-cli (halaman todo & done) ke server untuk diimpor jadi todo.
     func syncMeegle(_ pages: MeegleCLI.Pages, _ c: @escaping (Result<MeegleSyncResult, APIError>) -> Void) {
-        send("POST", "/integrations/meegle/sync", body: ["host": pages.host, "todo": pages.todo, "done": pages.done], timeout: 60,
+        send("POST", "/integrations/meegle/sync", body: ["host": pages.host, "todo": pages.todo, "done": pages.done, "details": pages.details],
+             timeout: 60,
              as: MeegleSyncResult.self, completion: c)
     }
 
@@ -1146,6 +1147,8 @@ enum MeegleCLI {
     static let maxPages = 10
     /// Jeda sinkron otomatis (detik).
     static let interval: TimeInterval = 15 * 60
+    /// Detail `workitem get` maksimal per sinkron (satu perintah per work item).
+    static let maxDetails = 50
 
     enum Failure: Error, Equatable {
         case notInstalled, notLoggedIn, unreachable, failed(String)
@@ -1223,7 +1226,28 @@ enum MeegleCLI {
         return .failed(String(last.prefix(200)))
     }
 
-    struct Pages { let host: String; let todo: [Any]; let done: [Any] }
+    /// Pasangan (work_item_id, project_key) unik dari halaman `mywork todo` — untuk `workitem get`.
+    static func workItems(_ pages: [Any]) -> [(id: String, project: String)] {
+        var out: [(id: String, project: String)] = []
+        var seen = Set<String>()
+        func text(_ v: Any?) -> String {
+            if let s = v as? String { return s.trimmingCharacters(in: .whitespaces) }
+            if let n = v as? NSNumber { return n.stringValue }
+            return ""
+        }
+        for page in pages {
+            guard let list = (page as? [String: Any])?["list"] as? [Any] else { continue }
+            for el in list {
+                guard let row = el as? [String: Any], let info = row["work_item_info"] as? [String: Any] else { continue }
+                let id = text(info["work_item_id"]), project = text(row["project_key"])
+                guard !id.isEmpty, !project.isEmpty, seen.insert(id).inserted else { continue }
+                out.append((id, project))
+            }
+        }
+        return out
+    }
+
+    struct Pages { let host: String; let todo: [Any]; let done: [Any]; var details: [Any] = [] }
 
     /// Ambil work item yang ditugaskan ke pengguna (belum selesai, semua halaman) + yang baru selesai (halaman 1).
     static func collect() -> Result<Pages, Failure> {
@@ -1256,6 +1280,14 @@ enum MeegleCLI {
         }
         var done: [Any] = []
         if case .success(let v) = page("done", 1), (itemCount(v) ?? 0) > 0 { done.append(v) }
-        return .success(Pages(host: host, todo: todo, done: done))
+        // Prioritas, node owner & nama pendek proyek (untuk tautan) tidak ada di mywork: ambil per item.
+        // Gagal satu item tidak menggagalkan sinkron (item itu tampil tanpa prioritas/owner).
+        var details: [Any] = []
+        for w in workItems(todo).prefix(maxDetails) {
+            let o = run(["workitem", "get", "--work-item-id", w.id, "--project-key", w.project, "--fields", #"["priority"]"#,
+                         "--format", "json"])
+            if o.status == 0, let v = try? JSONSerialization.jsonObject(with: o.stdout) { details.append(v) }
+        }
+        return .success(Pages(host: host, todo: todo, done: done, details: details))
     }
 }
