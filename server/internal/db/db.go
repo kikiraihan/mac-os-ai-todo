@@ -361,6 +361,10 @@ func Open(path string) (*DB, error) {
 		sqlDB.Close()
 		return nil, fmt.Errorf("migrate external_links: %w", err)
 	}
+	if err := d.addColumn("external_links", "parts", `TEXT NOT NULL DEFAULT ''`); err != nil {
+		sqlDB.Close()
+		return nil, fmt.Errorf("migrate external_links: %w", err)
+	}
 	return d, nil
 }
 

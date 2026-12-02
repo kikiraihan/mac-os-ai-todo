@@ -6,6 +6,7 @@ import { state, toast, errorText, logout, loadMe } from '../store'
 import { timeAgo } from '../dates'
 import { copyText } from '../copy'
 import AndroidAppCard from '../components/AndroidAppCard.vue'
+import MeegleTitleFormat from '../components/MeegleTitleFormat.vue'
 import Icon from '../components/Icon.vue'
 import { pushState as readPushState, enablePush as turnOnPush, disablePush as turnOffPush, syncPush } from '../push'
 import { appVersion, update, checkUpdate, applyUpdate, forceReload, serverNewer } from '../update'
@@ -151,6 +152,17 @@ async function saveMeegle() {
     toast(res.prefs.meegle ? 'Integrasi Meegle aktif' : 'Integrasi Meegle dimatikan')
   } catch (e) {
     meegleOn.value = !!state.prefs?.meegle
+    toast(errorText(e), 'error')
+  }
+}
+
+// Format judul todo Meegle: disimpan di server, judul yang sudah ada langsung disusun ulang.
+async function saveMeegleTitle(f) {
+  try {
+    const res = await put('/me/prefs', { meegleTitle: f })
+    state.prefs = res.prefs
+    toast('Format judul disimpan')
+  } catch (e) {
     toast(errorText(e), 'error')
   }
 }
@@ -419,6 +431,7 @@ onMounted(() => {
           <template v-else>Belum pernah sinkron — pasang meegle-cli di Mac (<code>npx @lark-project/meegle@latest install</code>)
             lalu buka aplikasi AI Todo di Mac.</template>
         </p>
+        <MeegleTitleFormat :model-value="state.prefs?.meegleTitle" @save="saveMeegleTitle" />
         <p class="hint">Judul & tenggat mengikuti Meegle; detail, kategori, prioritas, dan pengingat tetap milikmu. Selesai di Meegle =
           todo selesai. Todo yang kamu hapus tidak diimpor lagi. Tanpa Mac, minta AI lain (MCP) mengimpor, mis.:</p>
         <div class="token plain">

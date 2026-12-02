@@ -127,6 +127,8 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   Link di tabel `external_links` (bukan kolom `todos`); judul (`[priority][state][node owner] nama`), tenggat & blok info di awal
   detail (tautan, priority, state, node owner) milik Meegle dan disamakan tiap sinkron; sisa detail/kategori/prioritas milik pengguna,
   todo yang dihapus tidak diimpor ulang. Label "Meegle KEY" + "Buka di Meegle" (hanya https).
+  **Format judul** (bagian & urutan, owner lengkap/depan, sembunyikan saya) = pref `meegleTitle`, diatur di web, Mac (Atur…) &
+  Android (Pengaturan → Integrasi Meegle); judul disusun server dari `external_links.parts` — klien hanya pratinjau.
 - **Tidak ada fitur kirim teks antarperangkat** (Kiriman dihapus di 0.23.0 — itu fitur proyek lain, PasteLAN). Jangan
   ditambahkan lagi tanpa izin pemilik.
 - **Tawaran aplikasi Android di web** (`components/AndroidAppCard.vue`, `src/androidApp.js`): spanduk di dashboard hanya

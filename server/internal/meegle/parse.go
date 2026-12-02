@@ -40,9 +40,6 @@ var (
 	personKeys     = []string{"name_en", "name", "en_name", "username", "name_cn", "display_name", "email"}
 )
 
-// MaxTitle sama dengan batas judul todo (core.MaxTitle).
-const maxTitle = 200
-
 var hostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?$`)
 
 // ValidHost: domain (opsional port) tanpa skema/path, mis. "meegle.com" atau "project.feishu.cn".
@@ -56,9 +53,31 @@ type Unknown struct {
 
 // entry: satu work item selama dibaca (gabungan semua barisnya).
 type entry struct {
-	id, name, typ, simple, prio, key, updated string
-	states, owners, keys                      []string
-	due                                       *string
+	id, name, typ, typeName, simple, project, prio, key, updated string
+	states, keys                                                 []string
+	owners                                                       []core.ExternalPerson
+	due                                                          *string
+}
+
+// addOwner: tambah orang kalau belum ada (dicocokkan lewat key, atau nama kalau key kosong).
+func (e *entry) addOwner(p core.ExternalPerson) {
+	if p.Name == "" {
+		return
+	}
+	for _, o := range e.owners {
+		if (p.Key != "" && o.Key == p.Key) || o.Name == p.Name {
+			return
+		}
+	}
+	e.owners = append(e.owners, p)
+}
+
+func (e *entry) ownerNames() []string {
+	var out []string
+	for _, o := range e.owners {
+		out = append(out, o.Name)
+	}
+	return out
 }
 
 // Parse membaca satu halaman output `meegle mywork todo --format json`.
@@ -108,6 +127,9 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool, deta
 		if e.simple == "" {
 			e.simple = firstString(own, simpleKeys)
 		}
+		if e.project == "" {
+			e.project = scalar(m["project_name"])
+		}
 		if e.prio == "" {
 			e.prio = priorityLabel(scopes)
 		}
@@ -122,7 +144,7 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool, deta
 		}
 		e.states = appendUnique(e.states, st.Name)
 		for _, o := range st.Owners {
-			e.owners = appendUnique(e.owners, o)
+			e.addOwner(core.ExternalPerson{Name: o})
 		}
 		if due, ok := dueDate(scopes, loc); ok && e.due == nil {
 			e.due = &due
@@ -134,7 +156,15 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool, deta
 			d.apply(e)
 		}
 		state := strings.Join(e.states, ", ")
-		it := core.ExternalItem{ExternalID: e.id, Key: "#" + e.id, Title: Title(e.prio, state, e.owners, e.name), Done: done,
+		typ := e.typeName
+		if typ == "" {
+			typ = e.typ
+		}
+		parts := &core.ExternalParts{Name: strings.Join(strings.Fields(e.name), " "), Priority: e.prio, State: state,
+			Owners: e.owners, ID: e.id, Type: typ, Project: e.project}
+		// Judul bawaan; pemanggil (sinkron) menyusun ulang dengan format pilihan pengguna dari Parts.
+		it := core.ExternalItem{ExternalID: e.id, Key: "#" + e.id, Done: done, Parts: parts,
+			Title:     core.RenderTitle(*parts, core.DefaultTitleFormat(), core.ExternalPerson{}),
 			UpdatedAt: e.updated, DueDate: e.due, Priority: priority(e.prio)}
 		if e.typ != "" && e.simple != "" && ValidHost(host) {
 			it.URL = "https://" + host + "/" + url.PathEscape(e.simple) + "/" + url.PathEscape(e.typ) + "/detail/" + url.PathEscape(e.id)
@@ -142,7 +172,7 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool, deta
 				it.URL += "?activeStateId=" + url.QueryEscape(e.key)
 			}
 		}
-		it.Info = Info(it.URL, e.prio, state, e.owners)
+		it.Info = Info(it.URL, e.prio, state, e.ownerNames())
 		out = append(out, it)
 	}
 	if len(out) > 0 {
@@ -405,24 +435,15 @@ func isNumeric(s string) bool {
 	return err == nil
 }
 
-// Title: "[priority][state][node owner] judul" (bagian yang kosong dilewati), maks. 200 karakter.
-// Prioritas ditulis huruf kecil (mis. "p0"); state & owner apa adanya dari Meegle.
+// Title: "[priority][state][node owner] judul" (format bawaan, bagian yang kosong dilewati), maks. 200 karakter.
+// Prioritas ditulis huruf kecil (mis. "p0"); state & owner apa adanya dari Meegle. Format pilihan pengguna:
+// core.RenderTitle.
 func Title(prio, state string, owners []string, name string) string {
-	var b strings.Builder
-	for _, part := range []string{strings.ToLower(prio), state, strings.Join(owners, ", ")} {
-		if part != "" {
-			b.WriteString("[" + part + "]")
-		}
+	p := core.ExternalParts{Name: name, Priority: prio, State: state}
+	for _, o := range owners {
+		p.Owners = append(p.Owners, core.ExternalPerson{Name: o})
 	}
-	if b.Len() > 0 {
-		b.WriteString(" ")
-	}
-	b.WriteString(strings.Join(strings.Fields(name), " "))
-	r := []rune(b.String())
-	if len(r) > maxTitle {
-		r = append(r[:maxTitle-1], '…')
-	}
-	return string(r)
+	return core.RenderTitle(p, core.DefaultTitleFormat(), core.ExternalPerson{})
 }
 
 // Info: blok detail milik Meegle di awal detail todo (tautan, priority, state, node owner).

@@ -20,6 +20,7 @@ import com.kikiraihan.aitodo.Push
 import com.kikiraihan.aitodo.Reminder
 import com.kikiraihan.aitodo.SyncService
 import com.kikiraihan.aitodo.Todo
+import com.kikiraihan.aitodo.MeegleTitle
 import com.kikiraihan.aitodo.WhatsAppPrefs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -284,6 +285,11 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     /** Pengaturan WhatsApp (nomor tujuan, pesan rutin pagi & malam, pengingat) — disimpan di server. */
     fun saveWhatsApp(w: WhatsAppPrefs) = act("Pengaturan WhatsApp disimpan") { a -> a.saveWhatsApp(w) }
+
+    /** Integrasi Meegle (sinkron dari aplikasi Mac) & format judul todo Meegle — disimpan di server. */
+    fun setMeegle(on: Boolean) = act(if (on) "Integrasi Meegle aktif" else "Integrasi Meegle dimatikan") { a -> a.setMeegle(on) }
+
+    fun saveMeegleTitle(f: MeegleTitle) = act("Format judul disimpan") { a -> a.saveMeegleTitle(f) }
 
     fun testWhatsApp() = act(reload = false) { a -> say("Tes terkirim ke ${a.testWhatsApp()} nomor WhatsApp") }
 

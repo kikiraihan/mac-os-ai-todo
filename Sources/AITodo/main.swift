@@ -266,6 +266,26 @@ final class Store {
         }
     }
 
+    /// Format judul todo Meegle (Pengaturan → Umum → Format judul Meegle), disimpan di server.
+    func setMeegleTitle(_ f: MeegleTitle, _ done: @escaping (APIError?) -> Void) {
+        api.setMeegleTitle(f) { [weak self] r in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch r {
+                case .success(let res):
+                    if let cur = self.me {
+                        self.me = Me(user: cur.user, timezone: cur.timezone, prefs: res.prefs, ai: cur.ai, version: cur.version,
+                                     whatsapp: cur.whatsapp)
+                    }
+                    self.onChange?()
+                    done(nil)
+                case .failure(let e):
+                    done(e)
+                }
+            }
+        }
+    }
+
     func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool, _ done: @escaping (APIError?) -> Void) {
         api.saveWhatsApp(numbers: numbers, morning: morning, evening: evening, reminders: reminders) { [weak self] r in
             DispatchQueue.main.async {
@@ -684,6 +704,148 @@ final class HotKey {
     func unregister() {
         refs.forEach { UnregisterEventHotKey($0) }
         refs = []
+    }
+}
+
+// MARK: - Format judul Meegle
+
+/// Editor format judul todo Meegle (NSAlert + tabel): centang = tampil, seret baris = urutan
+/// (jalan lain: klik kanan → Naikkan / Turunkan), nama owner lengkap / depan, sembunyikan owner kalau saya.
+final class MeegleTitleEditor: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    private static let dragType = NSPasteboard.PasteboardType("id.aitodo.meegle-title-part")
+    private var format: MeegleTitle
+    private let table = NSTableView()
+    private let preview = NSTextField(wrappingLabelWithString: "")
+    private let ownerPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let hideSelf = NSButton(checkboxWithTitle: "Sembunyikan owner kalau itu saya", target: nil, action: nil)
+
+    private init(_ f: MeegleTitle) { format = f }
+
+    /// nil = batal.
+    static func run(_ f: MeegleTitle) -> MeegleTitle? {
+        let e = MeegleTitleEditor(f)
+        let a = NSAlert()
+        a.messageText = "Format judul Meegle"
+        a.informativeText = "Centang bagian yang ditampilkan di depan judul todo, seret untuk mengubah urutan. " +
+            "Judul todo Meegle langsung disesuaikan; detail todo tetap berisi info lengkap."
+        a.accessoryView = e.build()
+        a.addButton(withTitle: "Simpan")
+        a.addButton(withTitle: "Batal")
+        a.addButton(withTitle: "Bawaan")
+        NSApp.activate(ignoringOtherApps: true)
+        switch a.runModal() {
+        case .alertFirstButtonReturn: return e.format
+        case .alertThirdButtonReturn: return MeegleTitle.standard
+        default: return nil
+        }
+    }
+
+    private func build() -> NSView {
+        let width: CGFloat = 340, rowH: CGFloat = 24
+        let col = NSTableColumn(identifier: .init("part"))
+        col.width = width - 4
+        table.addTableColumn(col)
+        table.headerView = nil
+        table.rowHeight = rowH
+        table.dataSource = self
+        table.delegate = self
+        table.registerForDraggedTypes([MeegleTitleEditor.dragType])
+        table.draggingDestinationFeedbackStyle = .gap
+        table.setAccessibilityLabel("Bagian judul")
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Naikkan", action: #selector(moveUp), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Turunkan", action: #selector(moveDown), keyEquivalent: "").target = self
+        table.menu = menu
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.borderType = .bezelBorder
+        scroll.hasVerticalScroller = false
+
+        ownerPopup.addItems(withTitles: ["Nama lengkap", "Nama depan saja"])
+        ownerPopup.selectItem(at: format.owner == "first" ? 1 : 0)
+        ownerPopup.target = self
+        ownerPopup.action = #selector(optionsChanged)
+        ownerPopup.setAccessibilityLabel("Nama owner")
+        hideSelf.state = format.hideSelf ? .on : .off
+        hideSelf.target = self
+        hideSelf.action = #selector(optionsChanged)
+        let ownerLabel = NSTextField(labelWithString: "Nama owner")
+        preview.textColor = .secondaryLabelColor
+        preview.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+
+        let tableH = CGFloat(format.parts.count) * (rowH + 2) + 4
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: width, height: tableH + 96))
+        scroll.frame = NSRect(x: 0, y: v.frame.height - tableH, width: width, height: tableH)
+        ownerLabel.frame = NSRect(x: 0, y: v.frame.height - tableH - 32, width: 90, height: 20)
+        ownerPopup.frame = NSRect(x: 92, y: v.frame.height - tableH - 36, width: 170, height: 26)
+        hideSelf.frame = NSRect(x: 0, y: v.frame.height - tableH - 60, width: width, height: 20)
+        preview.frame = NSRect(x: 0, y: 0, width: width, height: 30)
+        [scroll, ownerLabel, ownerPopup, hideSelf, preview].forEach(v.addSubview)
+        updatePreview()
+        return v
+    }
+
+    private func updatePreview() { preview.stringValue = "Contoh: " + format.preview }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { format.parts.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let p = format.parts[row]
+        let b = NSButton(checkboxWithTitle: MeegleTitle.label(p.part), target: self, action: #selector(toggled(_:)))
+        b.state = p.show ? .on : .off
+        b.tag = row
+        b.toolTip = "Seret untuk mengubah urutan (atau klik kanan → Naikkan / Turunkan)"
+        return b
+    }
+
+    @objc private func toggled(_ b: NSButton) {
+        guard format.parts.indices.contains(b.tag) else { return }
+        format.parts[b.tag].show = b.state == .on
+        updatePreview()
+    }
+
+    @objc private func optionsChanged() {
+        format.owner = ownerPopup.indexOfSelectedItem == 1 ? "first" : "full"
+        format.hideSelf = hideSelf.state == .on
+        updatePreview()
+    }
+
+    private func move(_ from: Int, _ to: Int) {
+        format.move(from: from, to: to)
+        table.reloadData()
+        updatePreview()
+    }
+
+    @objc private func moveUp() {
+        let r = table.clickedRow
+        if r > 0 { move(r, r - 1) }
+    }
+
+    @objc private func moveDown() {
+        let r = table.clickedRow
+        if r >= 0, r < format.parts.count - 1 { move(r, r + 2) }
+    }
+
+    // Seret baris
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        let item = NSPasteboardItem()
+        item.setString(String(row), forType: MeegleTitleEditor.dragType)
+        return item
+    }
+
+    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
+                   proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
+        guard info.draggingSource as? NSTableView === table else { return [] }
+        tableView.setDropRow(row, dropOperation: .above)
+        return .move
+    }
+
+    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
+                   dropOperation: NSTableView.DropOperation) -> Bool {
+        guard let s = info.draggingPasteboard.pasteboardItems?.first?.string(forType: MeegleTitleEditor.dragType),
+              let from = Int(s) else { return false }
+        move(from, row)
+        return true
     }
 }
 
@@ -5809,6 +5971,7 @@ final class SettingsWindow: NSObject {
     private lazy var meegleSwitch = Form.toggle(self, #selector(meegleChanged(_:)))
     private lazy var meegleStatus = Form.note("", width: 240)
     private lazy var meegleSyncButton = Form.button("Sinkronkan", self, #selector(meegleSyncNow))
+    private lazy var meegleTitleButton = Form.button("Atur…", self, #selector(meegleTitleEdit))
     /// Model AI bawaan pilihan pengguna (override bawaan server; disinkronkan lewat /api/me/prefs).
     private lazy var defaultModelPopup: NSPopUpButton = {
         let p = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -5891,6 +6054,8 @@ final class SettingsWindow: NSObject {
                 Form.row("Impor dari Meegle", "Work item Meegle yang ditugaskan kepadamu masuk jadi todo: Mac ini menjalankan meegle-cli " +
                          "(login akun Meegle-mu) saat terhubung & tiap 15 menit. Judul & tenggat mengikuti Meegle.", meegleSwitch),
                 Form.row("Sinkron Meegle", nil, UI.stack([meegleStatus, meegleSyncButton], vertical: false, spacing: 8)),
+                Form.row("Format judul Meegle", "Bagian di depan judul todo Meegle (prioritas, state, owner, …) & urutannya. " +
+                         "Sama dengan web & Android.", meegleTitleButton),
             ]),
             Form.section("Notifikasi", [
                 Form.row("Notifikasi di Mac ini", "Pengingat & tenggat dari server dijadwalkan di Mac, jadi tetap muncul walau sedang offline. " +
@@ -6080,6 +6245,16 @@ final class SettingsWindow: NSObject {
     }
 
     @objc func meegleSyncNow() { app.store.syncMeegle(force: true) }
+
+    @objc func meegleTitleEdit() {
+        guard app.store.connected, let cur = app.store.me?.prefs.meegleTitle else {
+            return showError("Belum tersedia", "Hubungkan ke server AI Todo versi terbaru dulu.")
+        }
+        guard let f = MeegleTitleEditor.run(cur.normalized), f != cur.normalized else { return }
+        app.store.setMeegleTitle(f) { err in
+            if let err { showError("Gagal menyimpan", err.description) }
+        }
+    }
 
     @objc func meegleChanged(_ s: NSSwitch) {
         let on = s.state == .on

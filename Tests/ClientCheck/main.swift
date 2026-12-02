@@ -383,6 +383,20 @@ if case .success(let pages) = MeegleCLI.collect() {
         check(meM.prefs.meegleLastSummary == "2 baru" && !(meM.prefs.meegleLastSync ?? "").isEmpty, "status sinkron terakhir di prefs")
     } else { check(false, "sinkron Meegle") }
 } else { check(false, "meegle-cli palsu terbaca") }
+// Format judul Meegle: bawaan, pratinjau, urutan, simpan ke server → judul todo langsung disusun ulang.
+var mt = MeegleTitle.standard
+check(mt.preview == "[p0][Backend Development][Budi Santoso] Payment link feature", "format judul Meegle: pratinjau bawaan")
+mt.move(from: 1, to: 0)
+mt.parts[3].show = true
+mt.owner = "first"
+check(mt.preview == "[Backend Development][p0][Budi][#23487115] Payment link feature", "format judul Meegle: urutan & nama depan (\(mt.preview))")
+check(MeegleTitle(parts: [.init(part: "x", show: true)], owner: "?", hideSelf: false).normalized == MeegleTitle.standard,
+      "format judul Meegle: tidak dikenal → bawaan")
+if case .success(let res) = wait({ api.setMeegleTitle(mt, $0) }), case .success(let open) = wait(api.openTodos) {
+    check(res.prefs.meegleTitle == mt, "format judul Meegle tersimpan di server")
+    let bug = open.todos.first { $0.title.hasSuffix("Perbaiki bug") }
+    check(bug?.title == "[Dev][p0][Kiki][#902] Perbaiki bug", "judul todo Meegle langsung disusun ulang (\(bug?.title ?? "-"))")
+} else { check(false, "simpan format judul Meegle") }
 _ = FileManager.default.createFile(atPath: fakeDir.appendingPathComponent("logged-out").path, contents: nil)
 if case .failure(let f) = MeegleCLI.collect() { check(f == .notLoggedIn, "meegle-cli belum login terdeteksi") }
 else { check(false, "meegle-cli belum login terdeteksi") }

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"net/url"
 	"strings"
@@ -49,6 +50,9 @@ type ExternalItem struct {
 	Done     bool    `json:"done"`
 	// UpdatedAt: stempel perubahan terakhir di layanan luar (bebas formatnya), disimpan untuk referensi.
 	UpdatedAt string `json:"updated_at"`
+	// Parts: bagian judul (hanya dari sinkron Mac, bukan MCP); disimpan supaya judul bisa disusun ulang
+	// saat format judul diubah. Title tetap judul yang dipakai (sudah disusun pemanggil).
+	Parts *ExternalParts `json:"-"`
 }
 
 // Hasil impor per item.
@@ -128,7 +132,8 @@ func UpsertExternalTodo(c *Ctx, provider string, it ExternalItem) (ExternalResul
 			return res, err
 		}
 		if _, err := db.InsertExternalLink(c.Q, db.ExternalLink{UserID: c.UserID, TodoID: t.ID, Provider: provider,
-			ExternalID: it.ExternalID, Key: it.Key, URL: it.URL, RemoteUpdatedAt: it.UpdatedAt, InfoBlock: it.Info}); err != nil {
+			ExternalID: it.ExternalID, Key: it.Key, URL: it.URL, RemoteUpdatedAt: it.UpdatedAt, InfoBlock: it.Info,
+			Parts: partsJSON(it.Parts)}); err != nil {
 			return res, err
 		}
 		res.Action, res.TodoID = ExtCreated, t.ID
@@ -174,6 +179,7 @@ func UpsertExternalTodo(c *Ctx, provider string, it ExternalItem) (ExternalResul
 	}
 	// Link diperbarui terakhir: kalau perubahan todo gagal, item dicoba lagi di impor berikutnya.
 	link.Key, link.URL, link.RemoteUpdatedAt, link.InfoBlock = it.Key, it.URL, it.UpdatedAt, it.Info
+	link.Parts = partsJSON(it.Parts)
 	if err := db.UpdateExternalLink(c.Q, link); err != nil {
 		return res, err
 	}
@@ -196,6 +202,14 @@ func withInfo(notes, oldBlock, newBlock string) string {
 		return newBlock
 	}
 	return newBlock + "\n\n" + rest
+}
+
+func partsJSON(p *ExternalParts) string {
+	if p == nil {
+		return ""
+	}
+	b, _ := json.Marshal(p)
+	return string(b)
 }
 
 func optional(s string) *string {

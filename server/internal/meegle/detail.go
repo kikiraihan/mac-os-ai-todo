@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+
+	"aitodo/server/internal/core"
 )
 
 // Detail: isi `meegle workitem get --project-key … --fields '["priority"]' --format json` untuk satu work item.
@@ -12,19 +14,21 @@ import (
 type Detail struct {
 	ID       string
 	Simple   string
+	Project  string
 	TypeKey  string
+	TypeName string
 	Priority string
 	Status   string
 	Nodes    []Node
 	// CurrentOwners: field "current_status_operator" (owner saat ini, untuk item tanpa node, mis. issue).
-	CurrentOwners []string
+	CurrentOwners []core.ExternalPerson
 }
 
 // Node: node yang sedang berjalan (work_item_current_node) beserta owner-nya.
 type Node struct {
 	ID     string
 	Name   string
-	Owners []string
+	Owners []core.ExternalPerson
 }
 
 // ParseDetail membaca satu output `workitem get`; ok=false kalau id tidak ditemukan.
@@ -46,9 +50,11 @@ func ParseDetail(raw json.RawMessage) (Detail, bool) {
 	}
 	if p, ok := attr["owned_project"].(map[string]any); ok {
 		d.Simple = scalar(p["simple_name"])
+		d.Project = scalar(p["name"])
 	}
 	if t, ok := attr["work_item_type"].(map[string]any); ok {
 		d.TypeKey = scalar(t["key"])
+		d.TypeName = scalar(t["name"])
 	}
 	if s, ok := attr["work_item_status"].(map[string]any); ok {
 		d.Status = scalar(s["name"])
@@ -77,23 +83,64 @@ func ParseDetail(raw json.RawMessage) (Detail, bool) {
 	return d, true
 }
 
-// people: nama dari array objek pengguna {name, email, key}; user_key angka tidak dipakai.
-func people(v any) []string {
+var nameKeysNoEmail = []string{"name_en", "name", "en_name", "username", "name_cn", "display_name"}
+
+// people: orang dari array objek pengguna {name, email, key}; nama berupa angka (user_key) tidak dipakai.
+// Email tidak disimpan.
+func people(v any) []core.ExternalPerson {
 	list, _ := v.([]any)
-	var out []string
+	var out []core.ExternalPerson
 	for _, p := range list {
-		var n string
+		var n, k string
 		switch x := p.(type) {
 		case map[string]any:
-			n = scalarOf(x, personKeys)
+			n = scalarOf(x, nameKeysNoEmail)
+			k = scalarOf(x, []string{"key", "user_key", "userkey"})
 		default:
 			n = scalar(x)
 		}
 		if n = strings.Join(strings.Fields(n), " "); n != "" && !isNumeric(n) {
-			out = appendUnique(out, n)
+			out = append(out, core.ExternalPerson{Name: n, Key: k})
 		}
 	}
 	return out
+}
+
+// ParseSelf membaca output `meegle user me --format json`: pengguna sendiri (nama + user_key) untuk
+// pilihan "sembunyikan owner kalau saya sendiri". ok=false kalau tidak ditemukan.
+func ParseSelf(raw json.RawMessage) (core.ExternalPerson, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return core.ExternalPerson{}, false
+	}
+	return findSelf(v, 0)
+}
+
+// findSelf: objek pertama (sampai kedalaman 3) yang punya key/user_key + nama.
+func findSelf(v any, depth int) (core.ExternalPerson, bool) {
+	if depth > 3 {
+		return core.ExternalPerson{}, false
+	}
+	switch x := v.(type) {
+	case []any:
+		if len(x) > 0 {
+			return findSelf(x[0], depth+1)
+		}
+	case map[string]any:
+		k := scalarOf(x, []string{"user_key", "userkey", "key"})
+		n := strings.Join(strings.Fields(scalarOf(x, nameKeysNoEmail)), " ")
+		if k != "" && n != "" && !isNumeric(n) {
+			return core.ExternalPerson{Name: n, Key: k}, true
+		}
+		for _, sub := range []string{"data", "user", "user_info", "result"} {
+			if p, ok := findSelf(x[sub], depth+1); ok {
+				return p, true
+			}
+		}
+	}
+	return core.ExternalPerson{}, false
 }
 
 // apply melengkapi satu item mywork dengan detailnya: prioritas, tautan (simple_name), state bila kosong,
@@ -105,6 +152,10 @@ func (d Detail) apply(e *entry) {
 	}
 	if e.typ == "" {
 		e.typ = d.TypeKey
+	}
+	e.typeName = d.TypeName
+	if e.project == "" {
+		e.project = d.Project
 	}
 	if e.prio == "" {
 		e.prio = d.Priority
@@ -127,7 +178,7 @@ func (d Detail) apply(e *entry) {
 		for _, k := range e.keys {
 			if n.ID != "" && n.ID == k {
 				for _, o := range n.Owners {
-					e.owners = appendUnique(e.owners, o)
+					e.addOwner(o)
 				}
 			}
 		}
@@ -135,11 +186,13 @@ func (d Detail) apply(e *entry) {
 	if len(e.owners) == 0 {
 		for _, n := range d.Nodes {
 			for _, o := range n.Owners {
-				e.owners = appendUnique(e.owners, o)
+				e.addOwner(o)
 			}
 		}
 	}
 	if len(e.owners) == 0 {
-		e.owners = d.CurrentOwners
+		for _, o := range d.CurrentOwners {
+			e.addOwner(o)
+		}
 	}
 }

@@ -70,6 +70,12 @@ Bisa diulang kapan saja (mis. tiap pagi) — impor **idempoten**: item yang sama
 | Todo kamu hapus | item itu tidak diimpor lagi (undo hapus → link-nya hidup lagi) |
 | Selesai / ubah di AI Todo | **tidak** dikirim ke Meegle (satu arah) |
 
+**Format judul bisa diatur** (web → Pengaturan → Integrasi Meegle, Mac → Pengaturan → Umum → Format judul Meegle, Android →
+Pengaturan → Integrasi Meegle; berlaku untuk semua perangkat): centang bagian yang tampil — prioritas, state / node, node owner,
+ID tiket (`#23487115`), jenis (`Features`), proyek — dan seret untuk mengubah urutan; nama owner lengkap / nama depan saja;
+"sembunyikan owner kalau itu saya" (dikenali dari `meegle user me` saat sinkron Mac). Judul todo Meegle yang sudah ada langsung
+disusun ulang; blok info di detail tetap lengkap.
+
 Contoh detail todo:
 
 ```
@@ -115,6 +121,9 @@ Meegle*; Mac: klik kanan baris → *Buka di Meegle*. Hanya tautan `https` yang d
   kalau detail sebuah item gagal diambil, tautan yang sudah tersimpan tetap dipakai. Format asing → 422 berisi **nama field
   saja** (juga di log) supaya pembacanya bisa diperbaiki cukup dengan deploy server. Hasil terakhir di prefs
   `meegleLastSync` / `meegleLastSummary` (hanya baca).
+- Format judul: pref `meegleTitle` (`core.TitleFormat`, `PUT /api/me/prefs`), disusun `core.RenderTitle` dari
+  `external_links.parts` (JSON `core.ExternalParts`: nama, prioritas, state, owner {name, key}, id, jenis, proyek — tanpa email);
+  format berubah → `core.RetitleExternal`. "Saya" = `meegle user me` (body sinkron `me`, setting `meegle_self`).
 - Mac: `MeegleCLI` (Client.swift, hanya Foundation) menjalankan CLI, `Store.syncMeegle` mengatur jadwal.
 - Tes: `internal/meegle/parse_test.go`, `internal/httpapi/external_test.go`, Swift ClientCheck (meegle-cli palsu).
 - Rencana berikutnya (belum): impor di server tanpa Mac (OpenAPI Meegle + plugin), sinkron status dua arah, Lark Tasks.
