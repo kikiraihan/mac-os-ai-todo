@@ -112,3 +112,36 @@ func TestValidHost(t *testing.T) {
 		}
 	}
 }
+
+// Bentuk asli `meegle mywork todo` (Desember 2026): satu baris per node / sub-tugas, tanpa simple_name,
+// prioritas, maupun owner; issue tanpa node memakai state_info.start_state_key_name.
+func TestParseMyWorkNodes(t *testing.T) {
+	row := func(id, name, typ, node, key, start string) string {
+		return `{"node_info":{"node_name":"` + node + `","node_state_key":"` + key + `"},"project_key":"p1","project_name":"Proyek",
+			"schedule":{"end_time":"","start_time":""},"state_info":{"end_state_key_name":"","start_state_key_name":"` + start + `"},
+			"work_item_info":{"work_item_id":` + id + `,"work_item_name":"` + name + `","work_item_type_key":"` + typ + `"}}`
+	}
+	raw := json.RawMessage(`{"list":[` + strings.Join([]string{
+		row("101", "Voucher Game", "story", "Web Frontend Development", "node_fe_dev_101", ""),
+		row("101", "Voucher Game", "story", "Backend Development", "node_be_dev_101", ""),
+		row("102", "Auto Settlement", "story", "Tech Design", "node_state_2_102", ""),
+		row("102", "Auto Settlement ", "story", "", "state_2", ""),
+		row("103", "Bug tombol Edit", "issue", "", "", "OPEN"),
+	}, ",") + `],"session_id":"x","total":5}`)
+	items, unk := Parse(raw, "project.larksuite.com", time.UTC, false)
+	if unk != nil || len(items) != 3 {
+		t.Fatalf("items=%+v unknown=%v", items, unk)
+	}
+	want := []string{"[Web Frontend Development, Backend Development] Voucher Game", "[Tech Design] Auto Settlement", "[OPEN] Bug tombol Edit"}
+	for i, w := range want {
+		if items[i].Title != w || items[i].DueDate != nil {
+			t.Fatalf("item %d: %+v", i, items[i])
+		}
+	}
+	if items[1].Info != "state: Tech Design" {
+		t.Fatalf("info: %q", items[1].Info)
+	}
+	if stateKey("node_state_2_102", "102") != "state_2" || stateKey("state_2", "102") != "state_2" || stateKey("node__102", "102") != "node__102" {
+		t.Fatal("stateKey")
+	}
+}

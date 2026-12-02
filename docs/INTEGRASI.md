@@ -101,7 +101,9 @@ Meegle*; Mac: klik kanan baris → *Buka di Meegle*. Hanya tautan `https` yang d
   work_item_type_key/project_simple_name`, tenggat `end_time`/`plan_end_time`/…, stempel ms/detik atau `YYYY-MM-DD`;
   state/node dari `node_info` / `current_node(s)` / `state_info` / `nodes` (`node_name`/`state_name`/`name`, key
   `node_key`/`state_key`/…), node owner dari `node_owners`/`owners`/… (teks atau objek `name_en`/`name`/…; `user_key`
-  angka diabaikan). Judul & blok info disusun `meegle.Title` / `meegle.Info`; blok info disimpan di
+  angka diabaikan). Output asli `mywork todo` berisi satu baris per node / sub-tugas (`node_info.node_name`,
+  `node_info.node_state_key`, `state_info.start_state_key_name`, `project_key`) tanpa prioritas, owner, maupun `simple_name`:
+  baris dengan `work_item_id` sama digabung jadi satu todo (state disambung koma). Judul & blok info disusun `meegle.Title` / `meegle.Info`; blok info disimpan di
   `external_links.info_block` supaya bisa diganti tanpa menyentuh catatan pengguna (`core.withInfo`).
   Tautan `https://{host}/{simple_name}/{type}/detail/{id}` hanya kalau semuanya ada. Format asing → 422 berisi **nama field
   saja** (juga di log) supaya pembacanya bisa diperbaiki cukup dengan deploy server. Hasil terakhir di prefs

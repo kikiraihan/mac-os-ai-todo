@@ -360,6 +360,15 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiga titik "mengetik" selama menunggu; jawaban asisten tetap teks langsung tanpa gelembung
 - [ ] Rasakan di HP sungguhan (kekuatan getar tergantung HP; getaran sistem harus aktif) & cek tampilan gaya Muse (terang & gelap)
 
+## v0.32.1 — Meegle: pembaca disesuaikan output asli `mywork todo`
+
+- [x] Satu work item muncul per node / sub-tugas → digabung jadi satu todo, state disambung
+      (`[Web Frontend Development, Backend Development] …`); sebelumnya judul berganti-ganti tiap sinkron
+- [x] Issue tanpa node: state dari `state_info.start_state_key_name` (mis. `[OPEN] …`); key node `node_state_key`
+      (`node_state_2_<id>` → `activeStateId=state_2`)
+- [ ] Prioritas, node owner & tautan: tidak ada di output `mywork todo` (hanya `project_key`, tanpa `simple_name`) —
+      perlu panggilan tambahan `meegle workitem get --project-key …` dari Mac; menunggu contoh output dari pemilik
+
 ## v0.32.0 — Meegle: state & node owner di judul dan detail
 
 - [x] Judul todo Meegle = `[priority][state][node owner] nama` (mis. `[p0][development][kiki] payment link feature`), selalu
@@ -367,7 +376,7 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] Blok info di awal detail: tautan item (`?activeStateId=`), `priority: …`, `state: …`, `node owner: …` — diganti tiap sinkron,
       catatan pengguna di bawahnya utuh (`external_links.info_block`, `core.withInfo`); tool MCP menerima `info`
 - [x] Pembanding per field (tidak lagi bergantung `updated_at`) — impor tanpa perubahan tetap tidak menyentuh todo
-- [ ] Pemilik: cek dengan akun Meegle asli bahwa state & node owner terbaca (nama field `mywork todo` masih tebakan toleran)
+- [x] Pemilik: dicek dengan akun Meegle asli → state terbaca, prioritas & owner tidak ada di `mywork todo` (lihat v0.32.1)
 
 ## v0.31.0 — impor Meegle lewat MCP (Opsi 1)
 
