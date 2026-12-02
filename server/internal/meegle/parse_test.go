@@ -21,7 +21,7 @@ func TestParseMyWork(t *testing.T) {
 		t.Fatalf("items=%v unknown=%v", items, unk)
 	}
 	a := items[0]
-	if a.ExternalID != "6012345678" || a.Key != "#6012345678" || a.Title != "[Dev] Halaman login" || a.Priority != "high" || a.Done {
+	if a.ExternalID != "6012345678" || a.Key != "#6012345678" || a.Title != "[p0][Dev] Halaman login" || a.Priority != "high" || a.Done {
 		t.Fatalf("item 1: %+v", a)
 	}
 	if a.URL != "https://meegle.com/tim%20web/story/detail/6012345678" { // state_info tanpa key → tanpa activeStateId
@@ -59,22 +59,23 @@ func TestParseMyWork(t *testing.T) {
 	}
 }
 
-// Contoh pemilik: judul "[state] [node owner] nama", tautan dengan activeStateId, blok info di detail.
+// Contoh pemilik: judul "[priority][state][node owner] nama", tautan dengan activeStateId, blok info di detail.
 func TestParseStateOwner(t *testing.T) {
 	raw := json.RawMessage(`{"list":[{"work_item_info":{"work_item_id":24368313,"work_item_type_key":"story","project_simple_name":"spd",
 		"work_item_name":"Settlement: Payment Link merchant_reff_no is always empty in the dashboard and the Get List Settlement API"},
+		"priority":{"label":"P0"},
 		"node_info":{"node_key":"state_2","node_name":"technical design","node_owners":[{"user_key":"7012","name_en":"bryant"}]}}]}`)
 	items, unk := Parse(raw, "project.larksuite.com", time.UTC, false)
 	if unk != nil || len(items) != 1 {
 		t.Fatalf("items=%v unknown=%v", items, unk)
 	}
 	it := items[0]
-	wantTitle := "[technical design] [bryant] Settlement: Payment Link merchant_reff_no is always empty in the dashboard and the Get List Settlement API"
+	wantTitle := "[p0][technical design][bryant] Settlement: Payment Link merchant_reff_no is always empty in the dashboard and the Get List Settlement API"
 	wantURL := "https://project.larksuite.com/spd/story/detail/24368313?activeStateId=state_2"
 	if it.Title != wantTitle || it.URL != wantURL {
 		t.Fatalf("judul/url: %q %q", it.Title, it.URL)
 	}
-	if it.Info != wantURL+"\nstate: technical design\nnode owner: bryant" {
+	if it.Info != wantURL+"\npriority: p0\nstate: technical design\nnode owner: bryant" || it.Priority != "high" {
 		t.Fatalf("info: %q", it.Info)
 	}
 
@@ -82,7 +83,7 @@ func TestParseStateOwner(t *testing.T) {
 	raw = json.RawMessage(`{"list":[{"work_item_id":"5","name":"Bug","current_nodes":[{"state_key":"s1","name":"QA",
 		"owners":["ana","7012345"]}]}]}`)
 	items, _ = Parse(raw, "", time.UTC, false)
-	if items[0].Title != "[QA] [ana] Bug" || items[0].Info != "state: QA\nnode owner: ana" {
+	if items[0].Title != "[QA][ana] Bug" || items[0].Info != "state: QA\nnode owner: ana" {
 		t.Fatalf("current_nodes: %+v", items[0])
 	}
 	// Tanpa info state/owner: judul apa adanya, nama di objek state tidak dipakai sebagai judul item.
@@ -91,7 +92,14 @@ func TestParseStateOwner(t *testing.T) {
 		t.Fatalf("state_info: %q", items[0].Title)
 	}
 	// Judul panjang dipotong ke 200 karakter.
-	if got := []rune(Title("s", []string{"o"}, strings.Repeat("x", 300))); len(got) != 200 || got[199] != '…' {
+	// Contoh pemilik: [p0][development][kiki] payment link feature
+	if got := Title("P0", "development", []string{"kiki"}, "payment link feature"); got != "[p0][development][kiki] payment link feature" {
+		t.Fatalf("format judul: %q", got)
+	}
+	if got := Title("", "", nil, "  polos  "); got != "polos" {
+		t.Fatalf("judul tanpa awalan: %q", got)
+	}
+	if got := []rune(Title("p1", "s", []string{"o"}, strings.Repeat("x", 300))); len(got) != 200 || got[199] != '…' {
 		t.Fatalf("panjang judul: %d", len(got))
 	}
 }

@@ -124,8 +124,8 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   `POST /api/integrations/meegle/sync`, output CLI mentah dibaca server di `internal/meegle`) atau lewat tool MCP
   `sync_external_todos`. Server tidak menyimpan login Meegle.
   Hanya jalan kalau pengguna mengaktifkannya (web → Pengaturan → Integrasi Meegle / Mac → Pengaturan → Umum, pref `meegle`).
-  Link di tabel `external_links` (bukan kolom `todos`); judul (`[state] [node owner] nama`), tenggat & blok info di awal detail
-  (tautan, state, node owner) milik Meegle dan disamakan tiap sinkron; sisa detail/kategori/prioritas milik pengguna,
+  Link di tabel `external_links` (bukan kolom `todos`); judul (`[priority][state][node owner] nama`), tenggat & blok info di awal
+  detail (tautan, priority, state, node owner) milik Meegle dan disamakan tiap sinkron; sisa detail/kategori/prioritas milik pengguna,
   todo yang dihapus tidak diimpor ulang. Label "Meegle KEY" + "Buka di Meegle" (hanya https).
 - **Tidak ada fitur kirim teks antarperangkat** (Kiriman dihapus di 0.23.0 — itu fitur proyek lain, PasteLAN). Jangan
   ditambahkan lagi tanpa izin pemilik.

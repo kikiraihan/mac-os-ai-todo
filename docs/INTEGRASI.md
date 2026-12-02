@@ -58,9 +58,9 @@ Bisa diulang kapan saja (mis. tiap pagi) — impor **idempoten**: item yang sama
 | Hal | Perilaku |
 |---|---|
 | Item baru | jadi todo, `source = meegle`, kategori bawaan **Meegle** (bisa diganti lewat `list`) |
-| Judul | **milik Meegle**: `[state] [node owner] nama`, mis. `[technical design] [bryant] Settlement: …` — selalu disamakan tiap sinkron (state / owner berubah → judul ikut berubah; ubahan judul di AI Todo kembali ke versi Meegle) |
+| Judul | **milik Meegle**: `[priority][state][node owner] nama`, mis. `[p0][development][kiki] payment link feature` (prioritas huruf kecil; bagian yang kosong dilewati) — selalu disamakan tiap sinkron (state / owner berubah → judul ikut berubah; ubahan judul di AI Todo kembali ke versi Meegle) |
 | Tenggat | **milik Meegle**, disamakan tiap sinkron |
-| Blok info di awal detail | **milik Meegle**, disamakan tiap sinkron: tautan item (dengan `?activeStateId=`), `state: …`, `node owner: …` |
+| Blok info di awal detail | **milik Meegle**, disamakan tiap sinkron: tautan item (dengan `?activeStateId=`), `priority: …`, `state: …`, `node owner: …` |
 | Sisa detail (di bawah blok info), kategori, prioritas | hanya diisi saat todo dibuat; sesudahnya **milikmu** (tidak ditimpa) |
 | Jam tenggat, pengingat | milikmu; notifikasi tenggat, pengingat, ringkasan WhatsApp berjalan seperti todo biasa |
 | Selesai di Meegle | todo diselesaikan (pengingat sekali-jalan miliknya ikut mati) |
@@ -73,6 +73,7 @@ Contoh detail todo:
 
 ```
 https://project.larksuite.com/spd/story/detail/24368313?activeStateId=state_2
+priority: p0
 state: technical design
 node owner: bryant
 

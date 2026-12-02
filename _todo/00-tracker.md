@@ -362,8 +362,9 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 
 ## v0.32.0 — Meegle: state & node owner di judul dan detail
 
-- [x] Judul todo Meegle = `[state] [node owner] nama`, selalu disamakan tiap sinkron (state/owner berubah → judul berubah)
-- [x] Blok info di awal detail: tautan item (`?activeStateId=`), `state: …`, `node owner: …` — diganti tiap sinkron,
+- [x] Judul todo Meegle = `[priority][state][node owner] nama` (mis. `[p0][development][kiki] payment link feature`), selalu
+      disamakan tiap sinkron (prioritas/state/owner berubah → judul berubah)
+- [x] Blok info di awal detail: tautan item (`?activeStateId=`), `priority: …`, `state: …`, `node owner: …` — diganti tiap sinkron,
       catatan pengguna di bawahnya utuh (`external_links.info_block`, `core.withInfo`); tool MCP menerima `info`
 - [x] Pembanding per field (tidak lagi bergantung `updated_at`) — impor tanpa perubahan tetap tidak menyentuh todo
 - [ ] Pemilik: cek dengan akun Meegle asli bahwa state & node owner terbaca (nama field `mywork todo` masih tebakan toleran)

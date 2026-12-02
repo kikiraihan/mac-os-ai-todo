@@ -85,7 +85,8 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool) ([]c
 			continue
 		}
 		st := stateOf(m)
-		it := core.ExternalItem{ExternalID: id, Key: "#" + id, Title: Title(st.Name, st.Owners, name), Done: done,
+		prio := priorityLabel(scopes)
+		it := core.ExternalItem{ExternalID: id, Key: "#" + id, Title: Title(prio, st.Name, st.Owners, name), Done: done,
 			UpdatedAt: firstString(scopes, updatedKeys)}
 		if typ, simple := firstString(own, typeKeys), firstString(own, simpleKeys); typ != "" && simple != "" && ValidHost(host) {
 			it.URL = "https://" + host + "/" + url.PathEscape(simple) + "/" + url.PathEscape(typ) + "/detail/" + url.PathEscape(id)
@@ -93,11 +94,11 @@ func Parse(raw json.RawMessage, host string, loc *time.Location, done bool) ([]c
 				it.URL += "?activeStateId=" + url.QueryEscape(st.Key)
 			}
 		}
-		it.Info = Info(it.URL, st.Name, st.Owners)
+		it.Info = Info(it.URL, prio, st.Name, st.Owners)
 		if due, ok := dueDate(scopes, loc); ok {
 			it.DueDate = &due
 		}
-		it.Priority = priority(scopes)
+		it.Priority = priority(prio)
 		out = append(out, it)
 	}
 	if len(out) > 0 {
@@ -186,8 +187,8 @@ func dueDate(scopes []map[string]any, loc *time.Location) (string, bool) {
 	return "", false
 }
 
-// priority: P0/P1 → high, P3+ → low, lainnya kosong (pakai bawaan).
-func priority(scopes []map[string]any) string {
+// priorityLabel: label prioritas Meegle apa adanya (mis. "P0"), dari teks atau objek {label|name|value}.
+func priorityLabel(scopes []map[string]any) string {
 	var label string
 	for _, s := range scopes {
 		switch x := s["priority"].(type) {
@@ -204,6 +205,11 @@ func priority(scopes []map[string]any) string {
 			break
 		}
 	}
+	return label
+}
+
+// priority: label Meegle → prioritas todo. P0/P1 → high, P3+ → low, lainnya kosong (pakai bawaan).
+func priority(label string) string {
 	switch strings.ToUpper(strings.TrimSpace(label)) {
 	case "P0", "P1", "0", "1":
 		return "high"
@@ -334,14 +340,17 @@ func isNumeric(s string) bool {
 	return err == nil
 }
 
-// Title: "[state] [owner] judul" (bagian yang kosong dilewati), maks. 200 karakter.
-func Title(state string, owners []string, name string) string {
+// Title: "[priority][state][node owner] judul" (bagian yang kosong dilewati), maks. 200 karakter.
+// Prioritas ditulis huruf kecil (mis. "p0"); state & owner apa adanya dari Meegle.
+func Title(prio, state string, owners []string, name string) string {
 	var b strings.Builder
-	if state != "" {
-		b.WriteString("[" + state + "] ")
+	for _, part := range []string{strings.ToLower(prio), state, strings.Join(owners, ", ")} {
+		if part != "" {
+			b.WriteString("[" + part + "]")
+		}
 	}
-	if len(owners) > 0 {
-		b.WriteString("[" + strings.Join(owners, ", ") + "] ")
+	if b.Len() > 0 {
+		b.WriteString(" ")
 	}
 	b.WriteString(strings.Join(strings.Fields(name), " "))
 	r := []rune(b.String())
@@ -351,11 +360,14 @@ func Title(state string, owners []string, name string) string {
 	return string(r)
 }
 
-// Info: blok detail milik Meegle di awal detail todo (tautan, state, node owner).
-func Info(link, state string, owners []string) string {
+// Info: blok detail milik Meegle di awal detail todo (tautan, priority, state, node owner).
+func Info(link, prio, state string, owners []string) string {
 	var lines []string
 	if link != "" {
 		lines = append(lines, link)
+	}
+	if prio != "" {
+		lines = append(lines, "priority: "+strings.ToLower(prio))
 	}
 	if state != "" {
 		lines = append(lines, "state: "+state)
