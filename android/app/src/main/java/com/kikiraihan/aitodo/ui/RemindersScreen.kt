@@ -40,7 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.kikiraihan.aitodo.Notifier
 import com.kikiraihan.aitodo.Reminder
 import org.json.JSONObject
 import java.time.Instant
@@ -52,6 +54,8 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Reminder?>(null) }
     var deleting by remember { mutableStateOf<Reminder?>(null) }
+    // Ketuk baris = pratinjau dulu (juga yang selesai / dijeda); ubah lewat tombol Ubah di pratinjau / tekan lama.
+    var previewing by remember { mutableStateOf<Long?>(null) }
     val todoTitle = model.todos.associate { it.id to it.title }
     val todoList = model.todos.associate { it.id to it.list }
     val shown = model.reminders.filter { it.active != showDone }
@@ -77,21 +81,24 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
                         model.act("Ditunda 10 menit") { it.snooze(r.id, 10) }
                     } else null,
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = r },
-                ) { ReminderRow(model, r, r.todoId?.let(todoTitle::get), { editing = r }, { deleting = r }) }
+                ) { ReminderRow(model, r, r.todoId?.let(todoTitle::get), { previewing = r.id }, { editing = r }, { deleting = r }) }
             }
         }
     }
     if (adding) ReminderSheet(model, null) { onAdded() }
     editing?.let { r -> ReminderSheet(model, r) { editing = null } }
+    previewing?.let { id -> model.reminders.firstOrNull { it.id == id } }?.let { r ->
+        ReminderPreview(model, r, r.todoId?.let(todoTitle::get), onClose = { previewing = null }, onEdit = { previewing = null; editing = r })
+    }
     deleting?.let { r -> ConfirmDelete("pengingat “${r.title}”", { deleting = null }) { model.act("Pengingat dihapus") { it.deleteReminder(r.id) } } }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ReminderRow(model: MainModel, r: Reminder, todoTitle: String?, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun ReminderRow(model: MainModel, r: Reminder, todoTitle: String?, onOpen: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onEdit, onLongClick = { menu = true }).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { menu = true }).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -115,6 +122,31 @@ private fun ReminderRow(model: MainModel, r: Reminder, todoTitle: String?, onEdi
                 DropdownMenuItem(text = { Text("Hapus…", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
             }
         }
+    }
+}
+
+/** Pratinjau pengingat: judul, jadwal · berikutnya, todo terkait, pesan lengkap + Salin / Jeda (Lanjutkan) / Ubah. */
+@Composable
+private fun ReminderPreview(model: MainModel, r: Reminder, todoTitle: String?, onClose: () -> Unit, onEdit: () -> Unit) {
+    val ctx = LocalContext.current
+    val next = if (r.active && r.nextFireAt.isNotBlank()) Dates.stamp(r.nextFireAt, model.zone) else ""
+    val meta = listOfNotNull(
+        if (r.active) null else "Selesai / dijeda",
+        r.scheduleText.ifBlank { null },
+        next.ifBlank { null }?.let { "berikutnya $it" },
+        todoTitle?.let { "Todo: $it" },
+    ).joinToString(" · ")
+    PreviewSheet(r.title, meta, r.message, onClose, done = !r.active) {
+        TextButton(onClick = {
+            Notifier.copy(ctx, r.copyText())
+            model.say(if (r.message.isBlank()) "Judul disalin" else "Judul & pesan disalin")
+        }) { Text("Salin") }
+        Box(Modifier.weight(1f))
+        OutlinedButton(onClick = {
+            model.act(if (r.active) "Dijeda" else "Dilanjutkan") { it.updateReminder(r.id, JSONObject().put("active", !r.active)) }
+            onClose()
+        }) { Text(if (r.active) "Jeda" else "Lanjutkan") }
+        Button(onClick = onEdit) { Text("Ubah") }
     }
 }
 

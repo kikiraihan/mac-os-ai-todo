@@ -1360,6 +1360,8 @@ final class DetailTextView: NSTextView {
 ///   │ •  https://contoh.id/a        │  ← detail: link bisa diklik, daftar "- " tampil sebagai •
 ///   │ •  bandingkan harga           │     (yang disalin tetap teks asli)
 ///   └               [Salin] [Ubah…] ┘  ← ⌘C = salin semua (atau bagian yang dipilih)
+/// Dipakai juga untuk todo selesai (tombol kedua "Buka lagi"), pengingat (meta = jadwal) & catatan.
+/// Klik baris di popover = pratinjau ini; detail kosong = hanya judul + meta + tombol.
 final class DetailPreview: NSViewController {
     static let width: CGFloat = 300
     static let maxDetailHeight: CGFloat = 280
@@ -1367,6 +1369,10 @@ final class DetailPreview: NSViewController {
     let tz: TimeZone
     var onEdit: (() -> Void)?
     var onCopied: (() -> Void)?
+    /// Baris meta pengganti (mis. jadwal pengingat); nil = dihitung dari tenggat/kategori/prioritas todo.
+    var meta: String?
+    /// Label tombol kedua (bawaan "Ubah…"; todo selesai = "Buka lagi"). nil = tanpa tombol kedua.
+    var editTitle: String? = "Ubah…"
     private lazy var copyButton = NSButton(title: "Salin", target: self, action: #selector(copyAll))
     private let textView = DetailTextView()
 
@@ -1408,16 +1414,29 @@ final class DetailPreview: NSViewController {
         var rows: [NSView] = [title]
 
         var meta: [String] = []
-        if !todo.dueDate.isEmpty {
-            let name = Clock.friendly(todo.dueDate, now: Date(), tz)
-            meta.append(name.prefix(1).uppercased() + name.dropFirst() + (todo.dueTime.isEmpty ? "" : " \(todo.dueTime)"))
+        if let m = self.meta {
+            if !m.isEmpty { meta.append(m) }
+        } else {
+            if !todo.dueDate.isEmpty {
+                let name = Clock.friendly(todo.dueDate, now: Date(), tz)
+                meta.append(name.prefix(1).uppercased() + name.dropFirst() + (todo.dueTime.isEmpty ? "" : " \(todo.dueTime)"))
+            }
+            if !todo.list.isEmpty { meta.append(todo.list) }
+            if todo.priority == "high" { meta.append("Prioritas tinggi") }
         }
-        if !todo.list.isEmpty { meta.append(todo.list) }
-        if todo.priority == "high" { meta.append("Prioritas tinggi") }
-        if !meta.isEmpty { rows.append(UI.label(meta.joined(separator: " · "), size: 11, color: .secondaryLabelColor)) }
-        let line = NSBox()
-        line.boxType = .separator
-        rows.append(line)
+        if !meta.isEmpty {
+            let l = UI.label(meta.joined(separator: " · "), size: 11, color: .secondaryLabelColor)
+            l.lineBreakMode = .byWordWrapping
+            l.maximumNumberOfLines = 0
+            l.preferredMaxLayoutWidth = w
+            rows.append(l)
+        }
+        let hasDetail = !todo.notes.isEmpty
+        if hasDetail {
+            let line = NSBox()
+            line.boxType = .separator
+            rows.append(line)
+        }
 
         // Detail: NSTextView non-edit (link bisa diklik, teks bisa dipilih); menggulir bila panjang
         textView.isEditable = false
@@ -1448,15 +1467,19 @@ final class DetailPreview: NSViewController {
         scroll.documentView = textView
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.heightAnchor.constraint(equalToConstant: min(h, DetailPreview.maxDetailHeight)).isActive = true
-        rows.append(scroll)
+        if hasDetail { rows.append(scroll) }
 
         copyButton.bezelStyle = .rounded
         copyButton.controlSize = .small
-        copyButton.toolTip = "Salin judul & detail (⌘C)"
-        let edit = NSButton(title: "Ubah…", target: self, action: #selector(editTapped))
-        edit.bezelStyle = .rounded
-        edit.controlSize = .small
-        let buttons = UI.stack([NSView(), copyButton, edit], vertical: false, spacing: 8)
+        copyButton.toolTip = hasDetail ? "Salin judul & detail (⌘C)" : "Salin judul (⌘C)"
+        var buttonViews: [NSView] = [NSView(), copyButton]
+        if let editTitle {
+            let edit = NSButton(title: editTitle, target: self, action: #selector(editTapped))
+            edit.bezelStyle = .rounded
+            edit.controlSize = .small
+            buttonViews.append(edit)
+        }
+        let buttons = UI.stack(buttonViews, vertical: false, spacing: 8)
         rows.append(buttons)
 
         let stack = UI.stack(rows, spacing: 8)
@@ -1469,7 +1492,7 @@ final class DetailPreview: NSViewController {
 
     override func viewDidAppear() {
         super.viewDidAppear()
-        view.window?.makeFirstResponder(textView) // ⌘C langsung bekerja
+        if textView.window != nil { view.window?.makeFirstResponder(textView) } // ⌘C langsung bekerja
     }
 
     @objc func copyAll() {
@@ -1777,6 +1800,10 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
     private var detailPopover: NSPopover?
     /// Baris todo yang tampil (id → baris), jangkar pratinjau dari menu klik kanan.
     private var rowViews: [Int64: NSView] = [:]
+    /// Baris pengingat menurut id (jangkar pratinjau; id pengingat bisa sama dengan id todo).
+    private var reminderRowViews: [Int64: NSView] = [:]
+    /// Pratinjau yang terbuka milik pengingat (bukan todo) — untuk memasang ulang jangkarnya.
+    private var detailIsReminder = false
     /// Store berubah selama popover tertutup → daftar perlu dibangun ulang sebelum tampil lagi.
     private var listStale = true
 
@@ -2775,6 +2802,7 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         reminderChecks = []
         reorderGroups = []
         rowViews = [:]
+        reminderRowViews = [:]
         let b = buckets
         updateScopeLabels(b)
         if mode == .reminders { return rebuildReminders() }
@@ -2880,9 +2908,10 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         addCopyClick(textStack, id: t.id, double: nil)
         let row = UI.stack([check, textStack], vertical: false, spacing: 8)
         row.alignment = .top
-        row.toolTip = "Klik untuk menyalin"
+        row.toolTip = (t.notes.isEmpty ? "" : t.notes + "\n\n") + "Klik untuk melihat detail · ⌥-klik untuk menyalin"
         let m = NSMenu()
-        for (title, action) in [("Buka lagi", #selector(reopenMenuItem(_:))), ("Salin", #selector(copyMenuItem(_:)))] {
+        for (title, action) in [("Lihat detail", #selector(detailMenuItem(_:))), ("Buka lagi", #selector(reopenMenuItem(_:))),
+                                ("Salin", #selector(copyMenuItem(_:)))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
             item.representedObject = NSNumber(value: t.id)
@@ -2920,7 +2949,8 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         }
     }
 
-    /// Klik teks = salin (⌥-klik = judul saja); klik dua kali = `double` (ubah). Tombol di dalam baris tidak ikut.
+    /// Klik teks = pratinjau detail (ada tombol Salin); ⌥-klik = langsung salin judul & detail;
+    /// klik dua kali = `double` (ubah). Tombol di dalam baris tidak ikut.
     private func addCopyClick(_ v: NSView, id: Int64, double: Selector?, reminder: Bool = false) {
         let tap = TodoClick(target: self, action: reminder ? #selector(reminderTextClicked(_:)) : #selector(rowClicked(_:)))
         tap.numberOfClicksRequired = 1
@@ -2937,9 +2967,13 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
     }
 
     @objc private func rowClicked(_ g: TodoClick) {
-        guard let t = findTodo(g.todoID) else { return }
-        copyTodo(t, titleOnly: NSEvent.modifierFlags.contains(.option))
-        pulse(g.view)
+        guard let t = findTodo(g.todoID), let v = g.view else { return }
+        if NSEvent.modifierFlags.contains(.option) {
+            copyTodo(t, titleOnly: false)
+            pulse(v)
+        } else {
+            showDetail(t, from: v)
+        }
     }
 
     /// Umpan balik klik-salin: teks berkedip sekali.
@@ -3116,7 +3150,8 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         let textStack = UI.stack(texts, spacing: 1)
         addCopyClick(textStack, id: r.id, double: #selector(reminderDoubleClicked(_:)), reminder: true)
         let row = ListRow.make([check, textStack])
-        row.toolTip = (r.message.isEmpty ? "" : r.message + "\n\n") + "Klik untuk menyalin · klik dua kali untuk mengubah"
+        row.toolTip = (r.message.isEmpty ? "" : r.message + "\n\n") + "Klik untuk melihat detail · ⌥-klik untuk menyalin · klik dua kali untuk mengubah"
+        reminderRowViews[r.id] = row
         let m = NSMenu()
         func add(_ title: String, _ action: Selector) {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -3124,6 +3159,7 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
             item.representedObject = NSNumber(value: r.id)
             m.addItem(item)
         }
+        add("Lihat detail", #selector(reminderDetailMenuItem(_:)))
         add("Ubah…", #selector(reminderEditMenuItem(_:)))
         add("Salin", #selector(reminderCopyMenuItem(_:)))
         add(done ? "Aktifkan lagi" : "Tandai selesai", #selector(reminderToggleMenuItem(_:)))
@@ -3138,12 +3174,20 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         (item.representedObject as? NSNumber).flatMap { findReminder($0.int64Value) }
     }
 
+    /// Klik = pratinjau (judul, jadwal, pesan + Salin / Ubah…); ⌥-klik = langsung salin.
     @objc private func reminderTextClicked(_ g: TodoClick) {
-        guard let r = findReminder(g.todoID) else { return }
-        let titleOnly = NSEvent.modifierFlags.contains(.option)
-        TodoCopy.copy(r, titleOnly: titleOnly)
-        flashStatus(titleOnly || r.message.isEmpty ? "Judul disalin" : "Judul & pesan disalin")
-        pulse(g.view)
+        guard let r = findReminder(g.todoID), let v = g.view else { return }
+        if NSEvent.modifierFlags.contains(.option) {
+            TodoCopy.copy(r)
+            flashStatus(r.message.isEmpty ? "Judul disalin" : "Judul & pesan disalin")
+            pulse(v)
+        } else {
+            showReminderDetail(r, from: v)
+        }
+    }
+    @objc private func reminderDetailMenuItem(_ item: NSMenuItem) {
+        guard let r = reminder(item), let v = reminderRowViews[r.id] else { return }
+        showReminderDetail(r, from: v)
     }
     @objc private func reminderDoubleClicked(_ g: TodoClick) { app.editReminder(findReminder(g.todoID)) }
     @objc private func reminderEditMenuItem(_ item: NSMenuItem) { reminder(item).map { app.editReminder($0) } }
@@ -3302,7 +3346,7 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         addCopyClick(textStack, id: t.id, double: #selector(rowDoubleClicked(_:)))
         let row = ListRow.make([check, textStack])
         // arahkan mouse = intip detail + petunjuk klik
-        row.toolTip = (t.notes.isEmpty ? "" : t.notes + "\n\n") + "Klik untuk menyalin · klik dua kali untuk mengubah"
+        row.toolTip = (t.notes.isEmpty ? "" : t.notes + "\n\n") + "Klik untuk melihat detail · ⌥-klik untuk menyalin · klik dua kali untuk mengubah"
         row.menu = rowMenu(t)
         rowViews[t.id] = row
         return row
@@ -3321,7 +3365,7 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
             }
             m.addItem(item)
         }
-        if !t.notes.isEmpty { add("Lihat detail", #selector(detailMenuItem(_:))) }
+        add("Lihat detail", #selector(detailMenuItem(_:)))
         add("Ubah…", #selector(editMenuItem(_:)))
         add("Salin", #selector(copyMenuItem(_:)))
         if !t.notes.isEmpty { add("Salin judul saja", #selector(copyTitleMenuItem(_:)), alternate: true) }
@@ -3375,19 +3419,61 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         }
     }
 
+    /// Pratinjau todo. Todo selesai: meta "Selesai …" & tombol kedua "Buka lagi" (bukan Ubah…).
     private func showDetail(_ t: Todo, from anchor: NSView) {
-        closeDetail()
+        let done = t.status == "done" || doneTodos.contains { $0.id == t.id }
         let vc = DetailPreview(todo: t, tz: store.tz)
+        if done {
+            var meta: [String] = []
+            if let at = t.completedAt, !at.isEmpty { meta.append("Selesai " + friendlyStamp(at)) }
+            if !t.list.isEmpty { meta.append(t.list) }
+            vc.meta = meta.joined(separator: " · ")
+            vc.editTitle = "Buka lagi"
+            vc.onEdit = { [weak self] in
+                self?.closeDetail()
+                self?.reopen(t.id)
+            }
+        } else {
+            vc.onEdit = { [weak self] in
+                self?.closeDetail()
+                self?.beginEdit(t.id)
+            }
+        }
+        vc.onCopied = { [weak self] in self?.flashStatus(t.notes.isEmpty ? "Judul disalin" : "Judul & detail disalin") }
+        presentDetail(vc, from: anchor, reminder: false)
+    }
+
+    /// Pratinjau pengingat (aktif maupun selesai): meta = jadwal & todo terkait, detail = pesan.
+    private func showReminderDetail(_ r: Reminder, from anchor: NSView) {
+        let t = Todo(id: r.id, title: r.title, notes: r.message, status: r.active ? "open" : "done", priority: "normal",
+                     list: "", dueDate: "", dueTime: "")
+        let vc = DetailPreview(todo: t, tz: store.tz)
+        var meta: [String] = []
+        if r.active {
+            let next = friendlyStamp(r.nextFireAt)
+            if !next.isEmpty { meta.append(next) }
+        } else {
+            meta.append(r.ended ? "Sudah berbunyi" : "Dijeda")
+        }
+        if !r.scheduleText.isEmpty { meta.append(r.scheduleText) }
+        if let tid = r.todoId { meta.append("🔔 " + (findTodo(tid)?.title ?? "todo")) }
+        vc.meta = meta.joined(separator: " · ")
+        vc.onEdit = { [weak self] in
+            self?.closeDetail()
+            self?.app.editReminder(r)
+        }
+        vc.onCopied = { [weak self] in self?.flashStatus(r.message.isEmpty ? "Judul disalin" : "Judul & pesan disalin") }
+        presentDetail(vc, from: anchor, reminder: true)
+    }
+
+    private func presentDetail(_ vc: DetailPreview, from anchor: NSView, reminder: Bool) {
+        closeDetail()
         let p = NSPopover()
         p.behavior = .transient
         p.contentViewController = vc
         p.delegate = self
-        vc.onEdit = { [weak self] in
-            self?.closeDetail()
-            self?.beginEdit(t.id)
-        }
-        vc.onCopied = { [weak self] in self?.flashStatus("Judul & detail disalin") }
         detailPopover = p
+        detailIsReminder = reminder
         p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
     }
 
@@ -3404,9 +3490,20 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
     /// tampil lagi / sudah berubah.
     private func reanchorDetail() {
         guard let p = detailPopover else { return }
-        guard p.isShown, let vc = p.contentViewController as? DetailPreview, let t = findTodo(vc.todo.id), t == vc.todo,
-              let row = rowViews[t.id], let b = detailButton(in: row), b.window != nil else { return closeDetail() }
-        p.show(relativeTo: b.bounds, of: b, preferredEdge: .minY) // popover yang sedang tampil hanya pindah jangkar
+        guard p.isShown, let vc = p.contentViewController as? DetailPreview else { return closeDetail() }
+        let row: NSView?
+        if detailIsReminder {
+            guard let r = findReminder(vc.todo.id), r.title == vc.todo.title, r.message == vc.todo.notes else { return closeDetail() }
+            row = reminderRowViews[r.id]
+        } else {
+            guard let t = findTodo(vc.todo.id), t == vc.todo else { return closeDetail() }
+            row = rowViews[t.id]
+        }
+        // Jangkar: tombol Detail baris (bila ada), selain itu barisnya sendiri
+        guard let row else { return closeDetail() }
+        let anchor: NSView = (detailButton(in: row) as NSView?) ?? row
+        guard anchor.window != nil else { return closeDetail() }
+        p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY) // popover yang sedang tampil hanya pindah jangkar
     }
 
     private func detailButton(in v: NSView) -> NSButton? {

@@ -476,7 +476,7 @@ final class NotesPane: NSView, NSGestureRecognizerDelegate, NSTextFieldDelegate,
         addClicks(textStack, id: n.id)
         let row = ListRow.make([pin, textStack])
         row.toolTip = (n.content.isEmpty ? "" : String(n.content.prefix(500)) + "\n\n") +
-            "Klik untuk menyalin · klik dua kali untuk mengubah"
+            "Klik untuk melihat isi · ⌥-klik untuk menyalin · klik dua kali untuk mengubah"
         row.menu = rowMenu(n)
         rowViews[n.id] = row
         return row
@@ -494,7 +494,7 @@ final class NotesPane: NSView, NSGestureRecognizerDelegate, NSTextFieldDelegate,
             }
             m.addItem(item)
         }
-        if !n.content.isEmpty { add("Lihat isi", #selector(detailMenuItem(_:))) }
+        add("Lihat isi", #selector(detailMenuItem(_:)))
         add("Ubah…", #selector(editMenuItem(_:)))
         add("Salin", #selector(copyMenuItem(_:)))
         if !n.content.isEmpty { add("Salin judul saja", #selector(copyTitleMenuItem(_:)), alternate: true) }
@@ -533,9 +533,14 @@ final class NotesPane: NSView, NSGestureRecognizerDelegate, NSTextFieldDelegate,
         return !(v.hitTest(sup.convert(event.locationInWindow, from: nil)) is NSButton)
     }
 
+    /// Klik = pratinjau isi (ada tombol Salin & Ubah…); ⌥-klik = langsung salin judul & isi.
     @objc private func rowClicked(_ g: TodoClick) {
         guard let n = find(g.todoID) else { return }
-        copy(n, titleOnly: NSEvent.modifierFlags.contains(.option))
+        guard NSEvent.modifierFlags.contains(.option) else {
+            if let v = g.view { showDetail(n, from: v) }
+            return
+        }
+        copy(n, titleOnly: false)
         if let v = g.view {
             v.alphaValue = 0.35
             NSAnimationContext.runAnimationGroup { ctx in
@@ -592,7 +597,7 @@ final class NotesPane: NSView, NSGestureRecognizerDelegate, NSTextFieldDelegate,
             self?.closeDetail()
             self?.beginEdit(n.id)
         }
-        vc.onCopied = { [weak self] in self?.flashStatus("Judul & isi disalin") }
+        vc.onCopied = { [weak self] in self?.flashStatus(n.content.isEmpty ? "Judul disalin" : "Judul & isi disalin") }
         detailPopover = p
         p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
     }

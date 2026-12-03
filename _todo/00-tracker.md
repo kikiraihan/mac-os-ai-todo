@@ -505,6 +505,16 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] UiTest: screenshot laci terbuka (`5-menu`), gaya Atas & Bawah
 - [ ] Cek di HP sungguhan: buka/tutup laci (≡, ketuk luar, tombol kembali), terang & gelap
 
+## v0.36.0 — klik = pratinjau (Mac & Android)
+
+- [x] Android: ketuk baris todo / pengingat / catatan = pratinjau (`PreviewSheet`: judul, meta, detail lengkap + link,
+      Salin / Selesai·Jeda / Ubah) — bukan langsung form ubah; tekan lama tetap menu (Ubah… langsung)
+- [x] Mac popover: klik teks = pratinjau `DetailPreview` (Salin & Ubah…), ⌥-klik = langsung salin, klik dua kali = ubah;
+      berlaku untuk todo, pengingat, catatan
+- [x] Item yang sudah selesai (todo Selesai, pengingat selesai/dijeda) tetap bisa diklik untuk pratinjau (todo selesai: tombol Buka lagi)
+- [x] UiTest `tapOpensPreview`
+- [ ] Cek di Mac sungguhan (AppKit hanya dikompilasi workflow mac.yml) & di HP
+
 ## Berikutnya
 
 
