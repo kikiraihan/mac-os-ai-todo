@@ -7,8 +7,10 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -130,6 +132,22 @@ class UiTest {
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Bottom) }
         shot("7-menu-bawah")
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
+    }
+
+    /** Ketuk baris = pratinjau dulu (judul + detail + Salin/Ubah), bukan langsung form ubah — juga todo selesai. */
+    @Test fun tapOpensPreview() {
+        val m = model()
+        val tab = androidx.compose.runtime.mutableStateOf<Tab?>(Tab.Todo)
+        compose.setContent { AITodoTheme { MainScreen(m, tab.value) {} } }
+        compose.onNodeWithText("Bayar listrik").performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onAllNodesWithText("token PLN 20 digit").assertCountEquals(2) // baris + detail lengkap di pratinjau
+        compose.onNodeWithText("Salin").assertExists()
+        compose.onNodeWithText("Ubah todo").assertDoesNotExist() // belum masuk form ubah
+        shot("9-pratinjau-todo")
+        compose.onNodeWithText("Ubah").performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("Ubah todo").assertExists()
     }
 
     @Test fun refreshButtonConfigurable() {

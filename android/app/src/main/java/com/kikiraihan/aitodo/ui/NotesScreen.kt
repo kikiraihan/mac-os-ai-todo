@@ -47,6 +47,8 @@ fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: 
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Note?>(null) }
     var deleting by remember { mutableStateOf<Note?>(null) }
+    // Ketuk baris = pratinjau isi dulu; ubah lewat tombol Ubah di pratinjau / tekan lama.
+    var previewing by remember { mutableStateOf<Long?>(null) }
     val ctx = LocalContext.current
     val shown = model.notes.filter { n -> (!pinnedOnly || n.pinned) && TextSearch.matches(listOf(n.title, n.content, n.list), query) }
     // Hari = terakhir diubah (terbaru dulu, zona pengguna).
@@ -68,7 +70,7 @@ fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: 
                     start = SwipeAction(if (n.pinned) "Lepas" else "Sematkan", Icons.Outlined.PushPin, OkGreen) { togglePin(model, n) },
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = n },
                 ) {
-                    NoteRow(model, n, onOpen = { editing = n }, onCopy = {
+                    NoteRow(model, n, onOpen = { previewing = n.id }, onEdit = { editing = n }, onCopy = {
                         Notifier.copy(ctx, n.copyText())
                         model.say(if (n.content.isBlank()) "Judul disalin" else "Judul & isi disalin")
                     }, onDelete = { deleting = n })
@@ -78,6 +80,17 @@ fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: 
     }
     if (adding) NoteSheet(model, null) { onAdded() }
     editing?.let { n -> NoteSheet(model, n) { editing = null } }
+    previewing?.let { id -> model.notes.firstOrNull { it.id == id } }?.let { n ->
+        PreviewSheet(n.title, listOfNotNull(if (n.pinned) "Disematkan" else null, n.list.ifBlank { null },
+            Dates.stamp(n.updatedAt, model.zone).ifBlank { null }).joinToString(" · "), n.content, onClose = { previewing = null }) {
+            TextButton(onClick = {
+                Notifier.copy(ctx, n.copyText())
+                model.say(if (n.content.isBlank()) "Judul disalin" else "Judul & isi disalin")
+            }) { Text("Salin") }
+            Box(Modifier.weight(1f))
+            Button(onClick = { previewing = null; editing = n }) { Text("Ubah") }
+        }
+    }
     deleting?.let { n -> ConfirmDelete("catatan “${n.title}”", { deleting = null }) { model.act("Catatan dihapus") { it.deleteNote(n.id) } } }
 }
 
@@ -86,7 +99,7 @@ private fun togglePin(model: MainModel, n: Note) =
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NoteRow(model: MainModel, n: Note, onOpen: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
+private fun NoteRow(model: MainModel, n: Note, onOpen: () -> Unit, onEdit: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { menu = true }).padding(end = 16.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -105,6 +118,7 @@ private fun NoteRow(model: MainModel, n: Note, onOpen: () -> Unit, onCopy: () ->
         Box {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Salin") }, onClick = { menu = false; onCopy() })
+                DropdownMenuItem(text = { Text("Ubah…") }, onClick = { menu = false; onEdit() })
                 DropdownMenuItem(text = { Text(if (n.pinned) "Lepas sematan" else "Sematkan") }, onClick = { menu = false; togglePin(model, n) })
                 DropdownMenuItem(text = { Text("Hapus…", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
             }

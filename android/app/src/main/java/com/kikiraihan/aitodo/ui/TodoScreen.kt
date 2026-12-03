@@ -54,6 +54,8 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Todo?>(null) }
     var deleting by remember { mutableStateOf<Todo?>(null) }
+    // Ketuk baris = pratinjau dulu (juga todo selesai); ubah lewat tombol Ubah di pratinjau / tekan lama.
+    var previewing by remember { mutableStateOf<Long?>(null) }
     val ctx = LocalContext.current
     val today = Dates.today(model.zone).toString()
     val withReminder = model.reminders.filter { it.active && it.todoId != null }.mapNotNull { it.todoId }.toSet()
@@ -90,6 +92,7 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = t },
                 ) {
                     TodoRow(model, t, t.id in withReminder, today,
+                        onOpen = { previewing = t.id },
                         onEdit = { editing = t },
                         onCopy = { Notifier.copy(ctx, t.copyText()); model.say(if (t.notes.isBlank()) "Judul disalin" else "Judul & detail disalin") },
                         onDelete = { deleting = t })
@@ -99,15 +102,18 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
     }
     if (adding) TodoSheet(model, null) { onAdded() }
     editing?.let { t -> TodoSheet(model, t) { editing = null } }
+    previewing?.let { id -> model.todos.firstOrNull { it.id == id } }?.let { t ->
+        TodoPreview(model, t, onClose = { previewing = null }, onEdit = { previewing = null; editing = t })
+    }
     deleting?.let { t -> ConfirmDelete("“${t.title}”", { deleting = null }) { model.act("Todo dihapus") { it.deleteTodo(t.id) } } }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TodoRow(model: MainModel, t: Todo, hasReminder: Boolean, today: String, onEdit: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
+private fun TodoRow(model: MainModel, t: Todo, hasReminder: Boolean, today: String, onOpen: () -> Unit, onEdit: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onEdit, onLongClick = { menu = true }).padding(end = 16.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { menu = true }).padding(end = 16.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { model.toggleTodo(t) }) {
@@ -140,6 +146,27 @@ private fun TodoRow(model: MainModel, t: Todo, hasReminder: Boolean, today: Stri
                 DropdownMenuItem(text = { Text("Hapus…", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
             }
         }
+    }
+}
+
+/** Pratinjau todo: judul, tenggat · kategori · prioritas, detail lengkap + Salin / Selesai (Buka lagi) / Ubah. */
+@Composable
+private fun TodoPreview(model: MainModel, t: Todo, onClose: () -> Unit, onEdit: () -> Unit) {
+    val ctx = LocalContext.current
+    val meta = listOfNotNull(
+        if (t.done) "Selesai" else null,
+        Dates.due(t, model.zone).ifBlank { null },
+        t.list.ifBlank { null },
+        if (t.priority == "high") "Penting" else null,
+    ).joinToString(" · ")
+    PreviewSheet(t.title, meta, t.notes, onClose, done = t.done) {
+        TextButton(onClick = {
+            Notifier.copy(ctx, t.copyText())
+            model.say(if (t.notes.isBlank()) "Judul disalin" else "Judul & detail disalin")
+        }) { Text("Salin") }
+        Box(Modifier.weight(1f))
+        OutlinedButton(onClick = { model.toggleTodo(t); onClose() }) { Text(if (t.done) "Buka lagi" else "Selesai") }
+        Button(onClick = onEdit) { Text("Ubah") }
     }
 }
 

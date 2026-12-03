@@ -68,7 +68,9 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   `ShortcutAction` (Client.swift, dengan bawaan) lalu tangani di `PopoverController.perform` / `KeyBindings.bind`
   (tombol) / `HotKey` (global) — jangan menulis `keyEquivalent` atau mencocokkan tombol secara langsung.
 - Salin todo = teks polos "Judul" + baris kosong + detail (`TodoCopy` di Mac, `web/src/copy.js`), selalu dengan
-  umpan balik singkat ("Judul & detail disalin"). Di popover Mac: klik teks = salin, ikon ○ = selesai, klik dua kali = ubah.
+  umpan balik singkat ("Judul & detail disalin"). Di popover Mac: **klik teks = pratinjau detail** (`DetailPreview`: judul,
+  meta, detail + tombol Salin & Ubah…; todo selesai → "Buka lagi"), ⌥-klik = langsung salin, ikon ○ = selesai, klik dua kali = ubah.
+  Berlaku juga untuk pengingat, catatan & item yang sudah selesai (keputusan pemilik).
 - **Chat mengalir** (pola tiara-monolith, Mac & Android): `POST /api/chat/stream` (Server-Sent Events: `user` → `delta`
   berulang / `reset` → `done` = hasil akhir yang sama dengan `POST /api/chat`, atau `error`). Server meminta model
   `stream: true` (`ai.ChatStream`) dan meneruskan isi `"reply"` dari JSON yang masih setengah jadi (`replyExtractor`).
@@ -87,7 +89,7 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   todo, kecuali filter Semua = semua pengingat aktif per hari (termasuk milik todo); kelola lengkap di
   Pengaturan → Pengingat.
 - **Catatan** (web `/catatan`, popover Mac tab ke-4 `Notes.swift`): setara todo tanpa waktu/status — judul, isi (teks/link),
-  kategori, disematkan. Pola sama dengan todo (salin "Judul + isi", klik = salin, klik dua kali = ubah, geser di HP);
+  kategori, disematkan. Pola sama dengan todo (salin "Judul + isi", klik = pratinjau, klik dua kali = ubah, geser di HP);
   aksi asisten `note.*` lewat `internal/core/notes.go`. Bedakan dengan Ingatan AI (memory: fakta untuk asisten).
 - **HP (web ≤760px / layar sentuh)**: menu di atas (segmented control), judul besar, tombol utama =
   ikon bulat, area ketuk ≥40px, input ≥16px (Safari tidak zoom). Aksi baris lewat **gestur geser**
@@ -110,7 +112,9 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   (`Api.chatStream`, lihat "Chat mengalir" di bawah). Aksi baris =
   geser (kanan = aksi utama, kiri = hapus dikonfirmasi) yang **baru jalan kalau digeser lewat 55%** (`SWIPE_COMMIT`;
   kibasan cepat tidak dihitung) dengan getaran sebagai penanda: tik saat mulai digeser, getar batas di 55%, tik saat batal
-  (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan + jalan lain lewat ketuk / tekan lama. Tab Todo, Pengingat,
+  (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan + jalan lain lewat ketuk / tekan lama. **Ketuk baris = pratinjau dulu** (`PreviewSheet`:
+  judul, meta, detail lengkap bisa dipilih + link, tombol Salin / Selesai·Jeda / Ubah), bukan langsung form ubah — juga
+  untuk item yang sudah selesai (keputusan pemilik). Tab Todo, Pengingat,
   Catatan: kolom **cari** pil (`SearchField`, pencocokan `TextSearch` sama dengan Mac) selalu tampil di bawah filter;
   **kelompokkan** Tanpa (bawaan) / Hari / Kategori per tab di Pengaturan → Tampilan (`Grouping`, `sections`); switch
   **Kelompok bisa dilipat** (bawaan mati, `Prefs.collapsibleGroups`): mati = judul kelompok biasa tanpa buka/tutup, nyala =

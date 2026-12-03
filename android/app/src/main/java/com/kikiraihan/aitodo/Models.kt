@@ -61,7 +61,10 @@ data class Reminder(
     val scheduleKind: String,
     val nextFireAt: String,
     val active: Boolean,
-)
+) {
+    /** Salin = "Judul" + baris kosong + pesan (format sama dengan todo & Mac). */
+    fun copyText(titleOnly: Boolean = false) = if (titleOnly || message.isBlank()) title else "$title\n\n$message"
+}
 
 data class Note(
     val id: Long,
