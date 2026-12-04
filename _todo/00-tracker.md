@@ -505,7 +505,7 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] UiTest: screenshot laci terbuka (`5-menu`), gaya Atas & Bawah
 - [ ] Cek di HP sungguhan: buka/tutup laci (≡, ketuk luar, tombol kembali), terang & gelap
 
-## v0.36.0 — klik = pratinjau (Mac & Android)
+## v0.36.0 — klik = pratinjau (Mac & Android) · 0.36.1: lembar Android 70% layar
 
 - [x] Android: ketuk baris todo / pengingat / catatan = pratinjau (`PreviewSheet`: judul, meta, detail lengkap + link,
       Salin / Selesai·Jeda / Ubah) — bukan langsung form ubah; tekan lama tetap menu (Ubah… langsung);
