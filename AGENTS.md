@@ -113,7 +113,8 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   geser (kanan = aksi utama, kiri = hapus dikonfirmasi) yang **baru jalan kalau digeser lewat 55%** (`SWIPE_COMMIT`;
   kibasan cepat tidak dihitung) dengan getaran sebagai penanda: tik saat mulai digeser, getar batas di 55%, tik saat batal
   (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan + jalan lain lewat ketuk / tekan lama. **Ketuk baris = pratinjau dulu** (`PreviewSheet`:
-  judul, meta, detail lengkap bisa dipilih + link, tombol Salin / Selesai·Jeda / Ubah), bukan langsung form ubah — juga
+  judul, meta, detail lengkap bisa dipilih + link, tombol Salin / Selesai·Jeda / Ubah; **tinggi selalu 70% layar** walau isinya
+  sedikit — isi menggulir, tombol menempel di bawah), bukan langsung form ubah — juga
   untuk item yang sudah selesai (keputusan pemilik). Tab Todo, Pengingat,
   Catatan: kolom **cari** pil (`SearchField`, pencocokan `TextSearch` sama dengan Mac) selalu tampil di bawah filter;
   **kelompokkan** Tanpa (bawaan) / Hari / Kategori per tab di Pengaturan → Tampilan (`Grouping`, `sections`); switch

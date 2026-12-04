@@ -1,12 +1,11 @@
 package com.kikiraihan.aitodo.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -19,6 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -44,24 +45,31 @@ fun PreviewSheet(
     actions: @Composable RowScope.() -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
+    // Tinggi tetap 70% layar walau isinya sedikit (keputusan pemilik: posisi tombol selalu sama, mudah dijangkau);
+    // isi panjang menggulir di dalamnya, tombol aksi tetap menempel di bawah.
+    val sheetHeight = (LocalConfiguration.current.screenHeightDp * PREVIEW_HEIGHT_FRACTION).dp
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SelectionContainer {
-                Text(title, style = MaterialTheme.typography.titleLarge,
-                    textDecoration = if (done) TextDecoration.LineThrough else null,
-                    color = if (done) c.onSurfaceVariant else c.onSurface)
-            }
-            if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-            if (body.isNotBlank()) {
-                HorizontalDivider(color = c.outlineVariant.copy(alpha = 0.5f))
-                Box(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().height(sheetHeight).testTag(PREVIEW_TAG).padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SelectionContainer {
+                    Text(title, style = MaterialTheme.typography.titleLarge,
+                        textDecoration = if (done) TextDecoration.LineThrough else null,
+                        color = if (done) c.onSurfaceVariant else c.onSurface)
+                }
+                if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                if (body.isNotBlank()) {
+                    HorizontalDivider(color = c.outlineVariant.copy(alpha = 0.5f))
                     SelectionContainer { Text(detailText(body, c.primary), style = MaterialTheme.typography.bodyMedium) }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
         }
     }
 }
+
+/** Tinggi lembar pratinjau terhadap tinggi layar. */
+const val PREVIEW_HEIGHT_FRACTION = 0.7f
+const val PREVIEW_TAG = "preview-sheet"
 
 private val urlRegex = Regex("""https?://[^\s<>"]+""")
 

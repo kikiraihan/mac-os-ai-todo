@@ -9,6 +9,9 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -144,6 +147,8 @@ class UiTest {
         compose.onAllNodesWithText("token PLN 20 digit").assertCountEquals(2) // baris + detail lengkap di pratinjau
         compose.onNodeWithText("Salin").assertExists()
         compose.onNodeWithText("Ubah todo").assertDoesNotExist() // belum masuk form ubah
+        // Isi sedikit pun lembar tetap 70% tinggi layar (qualifier h860dp → 602dp)
+        compose.onNodeWithTag(com.kikiraihan.aitodo.ui.PREVIEW_TAG).assertHeightIsEqualTo((860 * 0.7f).dp)
         shot("9-pratinjau-todo")
         compose.onNodeWithText("Ubah").performClick()
         compose.mainClock.advanceTimeBy(1000)
