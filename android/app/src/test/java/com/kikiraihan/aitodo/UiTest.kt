@@ -17,6 +17,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -71,6 +74,10 @@ class UiTest {
                     Todo(2, "Kirim laporan mingguan", "", "open", "normal", "Kantor", today.minusDays(1).toString(), "", "mcp"),
                     Todo(3, "Beli galon", "", "open", "normal", "", today.toString(), "", "chat"),
                     Todo(4, "Servis motor", "", "open", "low", "", today.plusDays(3).toString(), "", "manual"),
+                    // Selesai: id & tenggat sengaja berlawanan dengan waktu selesai (urutan harus menurut completedAt)
+                    Todo(5, "Cuci mobil", "", "done", "normal", "", today.minusDays(5).toString(), "", "manual", "2026-12-01T02:00:00Z"),
+                    Todo(6, "Bayar internet", "", "done", "normal", "", today.minusDays(9).toString(), "", "manual", "2026-12-03T02:00:00Z"),
+                    Todo(7, "Kirim paket", "", "done", "normal", "", today.minusDays(1).toString(), "", "manual", "2026-11-20T02:00:00Z"),
                 ),
                 reminders = listOf(
                     Reminder(1, 1, "Bayar listrik", "", "Sekali, hari ini 08.30", "once", "2099-01-01T01:30:00Z", true),
@@ -153,6 +160,34 @@ class UiTest {
         compose.onNodeWithText("Ubah").performClick()
         compose.mainClock.advanceTimeBy(1000)
         compose.onNodeWithText("Ubah todo").assertExists()
+    }
+
+    /** Pegangan lembar: tarik ke atas = menempel ke ujung atas layar; tarik ke bawah lagi = tutup. */
+    @Test fun previewHandleDrag() {
+        val m = model()
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        compose.onNodeWithText("Bayar listrik").performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        val sheet = compose.onNodeWithTag(com.kikiraihan.aitodo.ui.PREVIEW_TAG)
+        val base = sheet.fetchSemanticsNode().size.height
+        compose.onNodeWithTag(com.kikiraihan.aitodo.ui.PREVIEW_HANDLE_TAG).performTouchInput { swipeUp(centerY, centerY - 300f, 400) }
+        compose.mainClock.advanceTimeBy(2000)
+        val expanded = sheet.fetchSemanticsNode().size.height
+        assertTrue("lembar harus membesar ($base → $expanded)", expanded > base * 1.3)
+        compose.onNodeWithTag(com.kikiraihan.aitodo.ui.PREVIEW_HANDLE_TAG).performTouchInput { swipeDown(centerY, centerY + 400f, 400) }
+        compose.mainClock.advanceTimeBy(2000)
+        compose.waitForIdle()
+        compose.onNodeWithTag(com.kikiraihan.aitodo.ui.PREVIEW_TAG).assertDoesNotExist()
+    }
+
+    /** Filter Selesai: yang terakhir diselesaikan paling atas, bukan menurut tenggat / id. */
+    @Test fun doneSortedByCompletion() {
+        val m = model()
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        compose.onNodeWithText("Selesai").performClick()
+        fun top(t: String) = compose.onNodeWithText(t, substring = false).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("Bayar internet") < top("Cuci mobil"))
+        assertTrue(top("Cuci mobil") < top("Kirim paket"))
     }
 
     @Test fun refreshButtonConfigurable() {

@@ -46,6 +46,8 @@ data class Todo(
     val dueDate: String,
     val dueTime: String,
     val source: String,
+    /** RFC3339 UTC kapan ditandai selesai (kosong = belum selesai / server lama) — urutan filter Selesai. */
+    val completedAt: String = "",
 ) {
     val done get() = status == "done"
     /** Salin = "Judul" + baris kosong + detail (sama dengan web & Mac). */
@@ -61,6 +63,8 @@ data class Reminder(
     val scheduleKind: String,
     val nextFireAt: String,
     val active: Boolean,
+    /** RFC3339 UTC perubahan terakhir (ikut berubah saat selesai berbunyi / dijeda) — urutan "Selesai & jeda". */
+    val updatedAt: String = "",
 ) {
     /** Salin = "Judul" + baris kosong + pesan (format sama dengan todo & Mac). */
     fun copyText(titleOnly: Boolean = false) = if (titleOnly || message.isBlank()) title else "$title\n\n$message"
@@ -183,7 +187,7 @@ object Parse {
 
     fun todo(o: JSONObject) = Todo(
         o.long("id"), o.str("title"), o.str("notes"), o.str("status"), o.str("priority"),
-        o.str("list"), o.str("dueDate"), o.str("dueTime"), o.str("source"),
+        o.str("list"), o.str("dueDate"), o.str("dueTime"), o.str("source"), o.str("completedAt"),
     )
 
     fun reminder(o: JSONObject) = Reminder(
@@ -195,6 +199,7 @@ object Parse {
         scheduleKind = o.optJSONObject("schedule")?.str("kind") ?: "",
         nextFireAt = o.str("nextFireAt"),
         active = o.optBoolean("active"),
+        updatedAt = o.str("updatedAt"),
     )
 
     fun note(o: JSONObject) = Note(o.long("id"), o.str("title"), o.str("content"), o.str("list"), o.optBoolean("pinned"), o.str("updatedAt"))

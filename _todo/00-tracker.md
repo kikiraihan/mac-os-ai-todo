@@ -516,6 +516,14 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] UiTest `tapOpensPreview`
 - [ ] Cek di Mac sungguhan (AppKit hanya dikompilasi workflow mac.yml) & di HP
 
+## v0.37.0 — Android: urutan selesai & lembar pratinjau bisa ditarik
+
+- [x] Todo Selesai & pengingat "Selesai & jeda" urut terakhir diselesaikan dulu (`completedAt` / `updatedAt`), juga per
+      kelompok; kelompok Hari = hari diselesaikan; baris todo selesai menampilkan "Selesai <waktu>"
+- [x] Lembar pratinjau: tarik pegangan ke atas = menempel ke atas layar (magnet), tarik ke bawah = tutup
+- [x] UiTest `previewHandleDrag`, `doneSortedByCompletion`
+- [ ] Cek rasa tarikan di HP sungguhan
+
 ## Berikutnya
 
 

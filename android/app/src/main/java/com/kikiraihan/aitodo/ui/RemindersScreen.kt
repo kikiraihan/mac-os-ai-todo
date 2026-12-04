@@ -60,9 +60,15 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
     val todoList = model.todos.associate { it.id to it.list }
     val shown = model.reminders.filter { it.active != showDone }
         .filter { r -> TextSearch.matches(listOf(r.title, r.message, r.scheduleText, r.todoId?.let(todoTitle::get).orEmpty()), query) }
-        .sortedBy { it.nextFireAt.ifBlank { "9" } }
-    // Hari = bunyi berikutnya (zona pengguna); kategori = kategori todo terkait.
-    val groups = sections(shown, model.reminderGroup, model.zone,
+        .let { list ->
+            // Selesai & jeda: yang terakhir selesai/dijeda paling atas (juga di dalam tiap kelompok).
+            if (showDone) list.sortedWith(compareByDescending<Reminder> { it.updatedAt }.thenByDescending { it.id })
+            else list.sortedBy { it.nextFireAt.ifBlank { "9" } }
+        }
+    // Hari = bunyi berikutnya (zona pengguna); di Selesai & jeda = hari selesai/dijeda (terbaru dulu). Kategori = kategori todo terkait.
+    val groups = if (showDone) sections(shown, model.reminderGroup, model.zone, day = { r -> Dates.localDay(r.updatedAt, model.zone) },
+        category = { r -> r.todoId?.let(todoList::get).orEmpty() }, noDay = "Tanpa tanggal", newestFirst = true)
+    else sections(shown, model.reminderGroup, model.zone,
         day = { r -> r.nextFireAt.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it).atZone(model.zone).toLocalDate().toString() }.getOrNull() }.orEmpty() },
         category = { r -> r.todoId?.let(todoList::get).orEmpty() }, noDay = "Tanpa jadwal")
 

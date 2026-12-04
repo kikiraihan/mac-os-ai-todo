@@ -60,13 +60,19 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
     val today = Dates.today(model.zone).toString()
     val withReminder = model.reminders.filter { it.active && it.todoId != null }.mapNotNull { it.todoId }.toSet()
 
-    val shown = when (filter) {
+    val showingDone = filter == "done"
+    val matched = when (filter) {
         "today" -> model.todos.filter { !it.done && it.status == "open" && it.dueDate.isNotBlank() && it.dueDate <= today }
         "done" -> model.todos.filter { it.done }
         else -> model.todos.filter { it.status == "open" }
     }.filter { TextSearch.matches(listOf(it.title, it.notes, it.list), query) }
-        .sortedWith(compareBy<Todo> { it.dueDate.ifBlank { "9999" } }.thenBy { it.dueTime.ifBlank { "99" } }.thenBy { it.id })
-    val groups = sections(shown, model.todoGroup, model.zone, day = { it.dueDate }, category = { it.list }, noDay = "Tanpa tenggat")
+    // Selesai: yang terakhir diselesaikan paling atas (juga di dalam tiap kelompok); lainnya menurut tenggat.
+    val shown = if (showingDone) matched.sortedWith(compareByDescending<Todo> { it.completedAt }.thenByDescending { it.id })
+    else matched.sortedWith(compareBy<Todo> { it.dueDate.ifBlank { "9999" } }.thenBy { it.dueTime.ifBlank { "99" } }.thenBy { it.id })
+    // Kelompok Hari di filter Selesai = hari diselesaikan (terbaru dulu), bukan tenggat.
+    val groups = if (showingDone) sections(shown, model.todoGroup, model.zone, day = { Dates.localDay(it.completedAt, model.zone) },
+        category = { it.list }, noDay = "Tanpa tanggal", newestFirst = true)
+    else sections(shown, model.todoGroup, model.zone, day = { it.dueDate }, category = { it.list }, noDay = "Tanpa tenggat")
 
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -124,6 +130,7 @@ private fun TodoRow(model: MainModel, t: Todo, hasReminder: Boolean, today: Stri
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(t.title, textDecoration = if (t.done) TextDecoration.LineThrough else null, maxLines = 3, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(
+                if (t.done) Dates.stamp(t.completedAt, model.zone).ifBlank { null }?.let { "Selesai $it" } else null,
                 Dates.due(t, model.zone).ifBlank { null },
                 t.list.ifBlank { null },
                 if (t.priority == "high") "Penting" else null,
@@ -154,7 +161,7 @@ private fun TodoRow(model: MainModel, t: Todo, hasReminder: Boolean, today: Stri
 private fun TodoPreview(model: MainModel, t: Todo, onClose: () -> Unit, onEdit: () -> Unit) {
     val ctx = LocalContext.current
     val meta = listOfNotNull(
-        if (t.done) "Selesai" else null,
+        if (t.done) Dates.stamp(t.completedAt, model.zone).ifBlank { null }?.let { "Selesai $it" } ?: "Selesai" else null,
         Dates.due(t, model.zone).ifBlank { null },
         t.list.ifBlank { null },
         if (t.priority == "high") "Penting" else null,

@@ -150,6 +150,10 @@ object Dates {
         if (t.dueDate.isBlank()) "" else friendlyDate(t.dueDate, zone) + if (t.dueTime.isNotBlank()) " ${t.dueTime}" else ""
 
     /** Stempel server (RFC3339 UTC) → "Hari ini 15.30" di zona pengguna. */
+    /** Tanggal lokal "yyyy-MM-dd" dari waktu RFC3339 (kosong bila tidak terbaca) — untuk kelompok Hari. */
+    fun localDay(rfc: String, zone: ZoneId): String =
+        runCatching { Instant.parse(rfc).atZone(zone).toLocalDate().toString() }.getOrDefault("")
+
     fun stamp(rfc: String, zone: ZoneId): String = try {
         val z = Instant.parse(rfc).atZone(zone)
         friendlyDate(z.toLocalDate().toString(), zone) + " " + z.toLocalTime().format(DateTimeFormatter.ofPattern("HH.mm"))
