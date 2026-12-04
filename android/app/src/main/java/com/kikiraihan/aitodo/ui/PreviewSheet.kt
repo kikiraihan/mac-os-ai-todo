@@ -1,5 +1,29 @@
 package com.kikiraihan.aitodo.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,24 +69,62 @@ fun PreviewSheet(
     actions: @Composable RowScope.() -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
-    // Tinggi tetap 70% layar walau isinya sedikit (keputusan pemilik: posisi tombol selalu sama, mudah dijangkau);
+    // Tinggi awal 70% layar walau isinya sedikit (keputusan pemilik: posisi tombol selalu sama, mudah dijangkau);
     // isi panjang menggulir di dalamnya, tombol aksi tetap menempel di bawah.
-    val sheetHeight = (LocalConfiguration.current.screenHeightDp * PREVIEW_HEIGHT_FRACTION).dp
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().height(sheetHeight).testTag(PREVIEW_TAG).padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SelectionContainer {
-                    Text(title, style = MaterialTheme.typography.titleLarge,
-                        textDecoration = if (done) TextDecoration.LineThrough else null,
-                        color = if (done) c.onSurfaceVariant else c.onSurface)
+    // Garis atas (pegangan) bisa ditarik: ke atas melewati ambang → "magnet" menempel ke ujung atas layar;
+    // ditarik ke bawah (dari 70% maupun dari layar penuh) → lembar ditutup; tarikan pendek → kembali ke posisinya.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val screen = LocalConfiguration.current.screenHeightDp.dp
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState, dragHandle = null) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val full = if (constraints.hasBoundedHeight) maxHeight else screen
+            val base = minOf(screen * PREVIEW_HEIGHT_FRACTION, full)
+            var expanded by remember { mutableStateOf(false) }
+            val height = remember { Animatable(base, Dp.VectorConverter) }
+            fun close() = scope.launch { sheetState.hide() }.invokeOnCompletion { if (!sheetState.isVisible) onClose() }
+            val drag = rememberDraggableState { dy ->
+                scope.launch { height.snapTo((height.value - with(density) { dy.toDp() }).coerceIn(base * 0.4f, full)) }
+            }
+            Column(Modifier.fillMaxWidth().height(height.value).testTag(PREVIEW_TAG)) {
+                // Pegangan: area ketuk/tarik selebar lembar (garis kecil di tengah, gaya bawaan M3)
+                Box(
+                    Modifier.fillMaxWidth().height(PREVIEW_HANDLE_HEIGHT).testTag(PREVIEW_HANDLE_TAG)
+                        .draggable(drag, Orientation.Vertical, onDragStopped = { v ->
+                            val anchor = if (expanded) full else base
+                            val pulledUp = height.value - anchor
+                            when {
+                                // magnet atas: lewat 1/4 jarak ke atas, atau kibasan cepat ke atas
+                                !expanded && (pulledUp > (full - base) / 4 || v < -1500f) -> {
+                                    expanded = true
+                                    height.animateTo(full, spring(stiffness = Spring.StiffnessMediumLow))
+                                }
+                                pulledUp < -PREVIEW_CLOSE_PULL || v > 1500f -> close()
+                                else -> height.animateTo(anchor, spring(stiffness = Spring.StiffnessMediumLow))
+                            }
+                        })
+                        .semantics { contentDescription = if (expanded) "Tarik ke bawah untuk menutup" else "Tarik ke atas untuk layar penuh" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(width = 32.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(c.onSurfaceVariant.copy(alpha = 0.4f)))
                 }
-                if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                if (body.isNotBlank()) {
-                    HorizontalDivider(color = c.outlineVariant.copy(alpha = 0.5f))
-                    SelectionContainer { Text(detailText(body, c.primary), style = MaterialTheme.typography.bodyMedium) }
+                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp)) {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SelectionContainer {
+                            Text(title, style = MaterialTheme.typography.titleLarge,
+                                textDecoration = if (done) TextDecoration.LineThrough else null,
+                                color = if (done) c.onSurfaceVariant else c.onSurface)
+                        }
+                        if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        if (body.isNotBlank()) {
+                            HorizontalDivider(color = c.outlineVariant.copy(alpha = 0.5f))
+                            SelectionContainer { Text(detailText(body, c.primary), style = MaterialTheme.typography.bodyMedium) }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
         }
     }
 }
@@ -70,6 +132,10 @@ fun PreviewSheet(
 /** Tinggi lembar pratinjau terhadap tinggi layar. */
 const val PREVIEW_HEIGHT_FRACTION = 0.7f
 const val PREVIEW_TAG = "preview-sheet"
+const val PREVIEW_HANDLE_TAG = "preview-handle"
+private val PREVIEW_HANDLE_HEIGHT = 28.dp
+/** Tarikan ke bawah sejauh ini (dari 70% / layar penuh) = tutup. */
+private val PREVIEW_CLOSE_PULL = 72.dp
 
 private val urlRegex = Regex("""https?://[^\s<>"]+""")
 
