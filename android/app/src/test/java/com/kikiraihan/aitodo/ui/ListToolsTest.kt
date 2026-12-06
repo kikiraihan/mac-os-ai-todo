@@ -48,4 +48,37 @@ class ListToolsTest {
         assertEquals(Grouping.None, Grouping.of("xyz"))
         assertEquals(Grouping.Category, Grouping.of("category"))
     }
+    @Test fun groupOrderManual() {
+        val keys = listOf("Kerja", "Lok", "Pribadi", "")
+        assertEquals(keys, GroupOrder.apply(keys, emptyList()))
+        // kategori yang belum diurutkan ("Lok") tetap di posisi abjadnya
+        assertEquals(listOf("Pribadi", "Lok", "", "Kerja"), GroupOrder.apply(keys, listOf("Pribadi", "", "Kerja")))
+        assertEquals(listOf("Pribadi", "Kerja", "Lok", ""), GroupOrder.move(keys, "Pribadi", GroupMove.Top))
+        assertEquals(listOf("Lok", "Kerja", "Pribadi", ""), GroupOrder.move(keys, "Kerja", GroupMove.Down))
+        assertEquals(listOf("Kerja", "Pribadi", "Lok", ""), GroupOrder.move(keys, "Pribadi", GroupMove.Up))
+        assertEquals(listOf("Lok", "Pribadi", "", "Kerja"), GroupOrder.move(keys, "Kerja", GroupMove.Bottom))
+        // simpan: kategori lama yang sudah tidak dipakai dibuang
+        assertEquals(listOf("Pribadi", "Lok", "Kerja"), GroupOrder.place(listOf("Lok", "Kerja"), listOf("Kerja", "Pribadi", "Lama"), setOf("Kerja", "Lok", "Pribadi")))
+        assertEquals(listOf("Lama"), GroupOrder.reset(listOf("Kerja", "Pribadi"), listOf("Kerja", "Lama", "Pribadi")))
+
+        val zone = ZoneId.of("Asia/Jakarta")
+        val items = listOf(Item(1, "", "Kantor"), Item(2, "", ""), Item(3, "", "rumah"))
+        val byCat = sections(items, Grouping.Category, zone, { it.day }, { it.cat }, noDay = "-", order = listOf("", "rumah"))
+        assertEquals(listOf("Kantor", "Tanpa kategori", "rumah"), byCat.map { it.title })
+        assertEquals(listOf("Kantor", "", "rumah"), byCat.map { it.key })
+    }
+    @Test fun itemOrderAndDrag() {
+        // urutan manual baris: id tanpa urutan (todo baru) tetap di posisi bawaannya
+        val items = listOf(Item(1, "", ""), Item(5, "", ""), Item(2, "", ""), Item(3, "", ""))
+        assertEquals(listOf(3, 5, 1, 2), GroupOrder.apply(items, listOf(3L, 1L, 2L)) { it.id.toLong() }.map { it.id })
+
+        val d = DragOrder()
+        val section = Section("", items, key = "")
+        d.start("", listOf(1L, 5L, 2L, 3L), 1L)
+        // tinggi belum terukur → tidak bertukar
+        assertFalse(d.drag(100f))
+        assertEquals(null, d.end()?.takeIf { it.first != it.second })
+        assertEquals(section, d.arrange(section) { it.id.toLong() }) // tidak menyeret → apa adanya
+    }
+
 }

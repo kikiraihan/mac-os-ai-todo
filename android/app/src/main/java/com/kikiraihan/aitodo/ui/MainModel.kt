@@ -111,6 +111,69 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         toggle = { toggleGroup("$tab:$it") },
     )
 
+    /** Urutan kelompok kategori per tab (tekan lama judul kelompok → Naikkan / Turunkan / …), disimpan di HP ini. */
+    var groupOrders by mutableStateOf(listOf("todo", "reminder", "note").associateWith { prefs.groupOrder(it) })
+        private set
+
+    /**
+     * Urutan kelompok untuk `sectioned` di satu tab; null = tidak bisa diurutkan (bukan menurut Kategori, atau sedang
+     * mencari: hanya sebagian kelompok yang tampil). [known] = semua kategori yang masih dipakai di tab itu — kategori
+     * lain dibuang dari urutan tersimpan.
+     */
+    fun groupReorder(tab: String, grouping: Grouping, groups: List<Section<*>>, known: Collection<String>, searching: Boolean): GroupReorder? {
+        if (grouping != Grouping.Category || searching) return null
+        val keys = groups.map { it.key }
+        val saved = groupOrders[tab].orEmpty()
+        val custom = keys.any { it in saved }
+        if (keys.size < 2 && !custom) return null
+        return GroupReorder(keys, custom) { key, move ->
+            val next = if (move == GroupMove.Reset) GroupOrder.reset(keys, saved)
+            else GroupOrder.place(GroupOrder.move(keys, key, move), saved, keep = known.map { it.trim() }.toSet() + "")
+            groupOrders = groupOrders + (tab to next)
+            prefs.setGroupOrder(tab, next)
+            say(if (move == GroupMove.Reset) "Urutan kelompok kembali menurut abjad" else "Urutan kelompok disimpan")
+        }
+    }
+
+    /** Urutan manual baris per tab (mode urutkan: seret ≡, atau tekan lama → Naikkan / Turunkan / …), disimpan di HP ini. */
+    var itemOrders by mutableStateOf(listOf("todo", "reminder").associateWith { prefs.itemOrder(it) })
+        private set
+
+    private fun setItemOrder(tab: String, order: List<Long>) {
+        itemOrders = itemOrders + (tab to order)
+        prefs.setItemOrder(tab, order)
+    }
+
+    /**
+     * Kendali urutan satu baris di mode urutkan. [ids] = baris kelompoknya (urutan yang tampil), [keep] = id yang masih
+     * ada di tab itu (sisanya dibuang dari urutan tersimpan), [drag] = status seret daftar itu.
+     */
+    fun rowSort(tab: String, section: String, ids: List<Long>, id: Long, keep: Set<Long>, drag: DragOrder): RowSort {
+        val saved = itemOrders[tab].orEmpty()
+        return RowSort(
+            index = ids.indexOf(id), count = ids.size, custom = ids.any { it in saved },
+            move = { m ->
+                if (m == GroupMove.Reset) {
+                    setItemOrder(tab, GroupOrder.reset(ids, saved))
+                    say("Urutan kembali menurut waktu")
+                } else {
+                    setItemOrder(tab, GroupOrder.place(GroupOrder.move(ids, id, m), saved, keep))
+                    say("Urutan disimpan")
+                }
+            },
+            onDragStart = { drag.start(section, ids, id) },
+            onDrag = { drag.drag(it) },
+            onDragEnd = {
+                drag.end()?.let { (before, after) ->
+                    if (after != before) {
+                        setItemOrder(tab, GroupOrder.place(after, itemOrders[tab].orEmpty(), keep))
+                        say("Urutan disimpan")
+                    }
+                }
+            },
+        )
+    }
+
     /** Pesan singkat (snackbar). */
     var message by mutableStateOf<String?>(null)
 

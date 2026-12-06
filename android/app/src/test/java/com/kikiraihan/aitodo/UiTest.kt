@@ -9,6 +9,8 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -230,6 +232,68 @@ class UiTest {
         compose.runOnIdle { m.toggleGroup("todo:Rumah"); m.chooseCollapsibleGroups(false) }
         compose.onNodeWithText("Bayar listrik").assertExists()
         compose.runOnIdle { m.toggleGroup("todo:Rumah"); m.chooseTodoGroup(Grouping.None) }
+    }
+
+    @Test fun reorderGroups() {
+        val m = model()
+        m.chooseTodoGroup(Grouping.Category)
+        m.prefs.todoFilter = "all"
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        // Bawaan abjad: Kantor, Rumah, Tanpa kategori. Tekan lama judul → menu urutkan.
+        compose.onNodeWithText("Rumah").assertHasNoClickAction() // ketuk tetap bukan tombol (lipat mati)
+        compose.onNodeWithText("Rumah").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutan bawaan (abjad)").assertIsNotEnabled()
+        compose.onNodeWithText("Paling atas").performClick()
+        assertEquals(listOf("Rumah", "Kantor", ""), m.groupOrders["todo"])
+        assertEquals(listOf("Rumah", "Kantor", ""), m.prefs.groupOrder("todo")) // diingat
+        shot("9-urutan-kelompok")
+        // Kembali ke abjad
+        compose.onNodeWithText("Kantor").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutan bawaan (abjad)").performClick()
+        assertEquals(emptyList<String>(), m.prefs.groupOrder("todo"))
+        compose.runOnIdle { m.chooseTodoGroup(Grouping.None) }
+    }
+
+    @Test fun sortTodos() {
+        val m = model()
+        m.prefs.todoFilter = "all"
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        // Tekan lama → Urutkan: mode urutkan (○ jadi ≡, bar "Seret ≡ untuk mengurutkan").
+        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutkan").performClick()
+        compose.onNodeWithText("Seret ≡ untuk mengurutkan").assertExists()
+        compose.onNodeWithContentDescription("Pindahkan “Servis motor”").assertExists()
+        compose.onNodeWithContentDescription("Tandai selesai").assertDoesNotExist()
+        // Tekan lama di mode urutkan = menu pindah.
+        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Paling atas").performClick()
+        val ids = m.itemOrders["todo"].orEmpty()
+        assertEquals(4L, ids.first())
+        assertEquals(ids, m.prefs.itemOrder("todo")) // diingat
+        shot("10-urutkan-todo")
+        compose.onNodeWithText("Tutup").performClick()
+        compose.onNodeWithText("Seret ≡ untuk mengurutkan").assertDoesNotExist()
+        // Kembali ke urutan bawaan
+        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutkan").performClick()
+        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutan bawaan (menurut waktu)").performClick()
+        assertEquals(emptyList<Long>(), m.prefs.itemOrder("todo"))
+    }
+
+    @Test fun dragTodoHandle() {
+        val m = model()
+        m.prefs.todoFilter = "all"
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        compose.onNodeWithText("Kirim laporan mingguan").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutkan").performClick()
+        // Urutan bawaan (tenggat): Kirim laporan (kemarin), Bayar listrik, Beli galon, Servis motor. Seret ≡ ke bawah.
+        compose.onNodeWithContentDescription("Pindahkan “Kirim laporan mingguan”", useUnmergedTree = true).performTouchInput {
+            down(center); repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, 25f)) }; up()
+        }
+        compose.waitForIdle()
+        val ids = m.prefs.itemOrder("todo")
+        assertEquals(listOf(1L, 3L, 4L, 2L), ids) // diseret ke paling bawah
     }
 
     @Test fun whatsAppSettings() {

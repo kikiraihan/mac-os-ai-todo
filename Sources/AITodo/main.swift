@@ -144,6 +144,13 @@ enum LocalPrefs {
         set { d.set(newValue.map(Int.init), forKey: "reminderOrder") }
     }
 
+    /// Urutan kelompok kategori di tab Todo (dikelompokkan menurut Kategori): nama kategori, "" = Tanpa kategori.
+    /// Kategori yang belum diurutkan tetap di posisi abjadnya. Hanya di Mac ini (tidak disinkronkan).
+    static var todoGroupOrder: [String] {
+        get { d.stringArray(forKey: "todoGroupOrder") ?? [] }
+        set { d.set(newValue, forKey: "todoGroupOrder") }
+    }
+
     /// Tombol ↻ di header popover tampil (Pengaturan → Umum). Bawaan nyala; jalan lain tetap ada: klik kanan ikon menu bar.
     static var showResyncButton: Bool {
         get { flag("showResyncButton", default: true) }
@@ -1789,6 +1796,9 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
     private var reminderChecks: [(button: NSButton, reminder: Reminder)] = []
     /// Kelompok baris yang bisa diurutkan (baris berurutan di `listStack`), diisi saat daftar dibangun.
     private var reorderGroups: [(reminders: Bool, items: [(id: Int64, view: NSView)])] = []
+    /// Kelompok kategori yang tampil (tab Todo menurut Kategori): nama ("" = Tanpa kategori) + view-nya di `listStack`
+    /// (judul lalu baris-barisnya). Judulnya bisa diseret saat ⌃ ditahan untuk mengubah urutan kelompok.
+    private var categoryGroups: [(name: String, header: GroupHeader, views: [NSView])] = []
     /// Sedang menyeret baris: daftar tidak dibangun ulang (sinkron ditunda sampai mouse dilepas).
     private var reordering = false
     private var editor: TodoEditor?
@@ -2801,6 +2811,7 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         checkButtons = []
         reminderChecks = []
         reorderGroups = []
+        categoryGroups = []
         rowViews = [:]
         reminderRowViews = [:]
         let b = buckets
@@ -2839,18 +2850,24 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
 
     /// Kelompok kategori (urut abjad, "Tanpa kategori" paling bawah); di dalamnya urut tenggat seperti biasa:
     /// terlambat, hari ini, mendatang, lalu tanpa tenggat. Hari ini = hanya terlambat & hari ini.
+    /// Urutan kelompok bisa diubah (tahan ⌃ lalu seret judul kelompok, atau klik kanan judul → Urutkan kelompok).
     private func rebuildByCategory(_ b: TodoBuckets) {
         let todos = showAll ? b.overdue + b.today + b.upcoming + b.noDate : b.overdue + b.today
         if todos.isEmpty { return showAll ? rebuildAll(b) : rebuildToday(b) } // pesan kosong yang sama
         var groups: [String: [Todo]] = [:]
         for t in todos { groups[t.list, default: []].append(t) }
         let names = groups.keys.filter { !$0.isEmpty }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let ordered = ManualOrder.apply(names + (groups[""] == nil ? [] : [""]), order: LocalPrefs.todoGroupOrder, id: { $0 })
         var left = PopoverController.maxAllRows
-        for name in names + (groups[""] == nil ? [] : [""]) where left > 0 {
+        for name in ordered where left > 0 {
             let rows = Array((groups[name] ?? []).prefix(left))
+            let start = listStack.arrangedSubviews.count
             section(name.isEmpty ? "Tanpa kategori" : name, rows)
             left -= rows.count
+            let views = Array(listStack.arrangedSubviews[start...])
+            if let header = views.first as? GroupHeader { categoryGroups.append((name, header, views)) }
         }
+        addGroupReorder()
         let shown = PopoverController.maxAllRows - left
         if todos.count > shown { addListRow(linkButton("\(todos.count - shown) todo lainnya ada di browser", #selector(openWeb))) }
     }
@@ -3549,6 +3566,10 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         for c in checkButtons where c.button.isEnabled { styleCheck(c.button, c.todo) }
         for c in reminderChecks where c.button.isEnabled { styleReminderCheck(c.button, c.reminder) }
         for b in checkButtons.map { $0.button } + reminderChecks.map { $0.button } { view.window?.invalidateCursorRects(for: b) }
+        for g in categoryGroups {
+            g.header.showHandle(groupReorderMode)
+            view.window?.invalidateCursorRects(for: g.header)
+        }
         syncLabel.stringValue = reorderMode ? "Mode urutkan: seret ≡ untuk memindah"
             : optionDown && mode == .todo ? "Mode ubah: klik ✎ untuk mengubah todo" : app.syncStatus
     }
@@ -3658,6 +3679,114 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         }
         if listStale { refreshList() } else { rebuildList() }
         flashStatus("Urutan disimpan")
+    }
+
+    // MARK: Urutan kelompok kategori (tahan ⌃ lalu seret judul kelompok, atau klik kanan judul → Urutkan kelompok)
+
+    /// Judul kelompok bisa diseret: mode urutkan + tab Todo menurut Kategori + lebih dari satu kelompok.
+    private var groupReorderMode: Bool { reorderMode && groupByCategory && categoryGroups.count > 1 }
+
+    /// Pasang seret & menu klik kanan "Urutkan kelompok" di judul tiap kelompok kategori.
+    private func addGroupReorder() {
+        guard !searching, !categoryGroups.isEmpty else { return } // saat mencari hanya sebagian kelompok → tidak diurutkan
+        let saved = Set(LocalPrefs.todoGroupOrder)
+        let custom = categoryGroups.contains { saved.contains($0.name) }
+        guard categoryGroups.count > 1 || custom else { return }
+        let last = categoryGroups.count - 1
+        for (i, g) in categoryGroups.enumerated() {
+            let name = g.name
+            g.header.canReorder = { [weak self] in self?.groupReorderMode ?? false }
+            g.header.onReorder = { [weak self] e in self?.dragGroup(name, e) }
+            g.header.showHandle(groupReorderMode)
+            let sub = NSMenu()
+            func add(_ title: String, _ tag: Int, _ enabled: Bool) {
+                let mi = NSMenuItem(title: title, action: enabled ? #selector(groupOrderMenuItem(_:)) : nil, keyEquivalent: "")
+                mi.target = self
+                mi.tag = tag
+                mi.representedObject = name
+                sub.addItem(mi)
+            }
+            add("Paling atas", -2, i > 0)
+            add("Naikkan", -1, i > 0)
+            add("Turunkan", 1, i < last)
+            add("Paling bawah", 2, i < last)
+            sub.addItem(.separator())
+            add("Urutan bawaan (abjad)", 0, custom)
+            let hint = NSMenuItem(title: "Tip: tahan ⌃ lalu seret judul kelompok", action: nil, keyEquivalent: "")
+            hint.isEnabled = false
+            sub.addItem(hint)
+            let menu = NSMenu()
+            let parent = NSMenuItem(title: "Urutkan kelompok", action: nil, keyEquivalent: "")
+            parent.submenu = sub
+            menu.addItem(parent)
+            g.header.menu = menu
+        }
+    }
+
+    @objc private func groupOrderMenuItem(_ item: NSMenuItem) {
+        guard let name = item.representedObject as? String else { return }
+        var names = categoryGroups.map(\.name)
+        if item.tag == 0 {
+            LocalPrefs.todoGroupOrder = ManualOrder.reset(names, in: LocalPrefs.todoGroupOrder)
+            rebuildList()
+            return flashStatus("Urutan kelompok kembali menurut abjad")
+        }
+        guard let i = names.firstIndex(of: name) else { return }
+        names.remove(at: i)
+        switch item.tag {
+        case -2: names.insert(name, at: 0)
+        case -1: names.insert(name, at: max(0, i - 1))
+        case 1: names.insert(name, at: min(names.count, i + 1))
+        default: names.append(name)
+        }
+        commitGroupOrder(names)
+    }
+
+    /// Seret judul kelompok: seluruh kelompok (judul + barisnya) ikut berpindah selama mouse ditahan,
+    /// urutan disimpan saat dilepas. Sama dengan seret baris (`dragReorder`).
+    private func dragGroup(_ name: String, _ event: NSEvent) {
+        guard let window = view.window, categoryGroups.count > 1,
+              let moving = categoryGroups.first(where: { $0.name == name }) else { return }
+        let before = categoryGroups.map(\.name)
+        var order = categoryGroups
+        reordering = true
+        moving.views.forEach { $0.alphaValue = 0.6 }
+        NSCursor.closedHand.push()
+        let mask: NSEvent.EventTypeMask = [.leftMouseDragged, .leftMouseUp, .rightMouseDragged, .rightMouseUp]
+        while let e = window.nextEvent(matching: mask) {
+            if e.type == .leftMouseUp || e.type == .rightMouseUp { break }
+            listScroll.contentView.autoscroll(with: e)
+            // posisi baru = jumlah kelompok lain yang judulnya (titik tengah) di atas mouse (koordinat jendela: y ke atas)
+            let others = order.filter { $0.name != name }
+            let target = others.filter { $0.header.convert($0.header.bounds, to: nil).midY > e.locationInWindow.y }.count
+            guard order.firstIndex(where: { $0.name == name }) != target, let lastView = others.last?.views.last else { continue }
+            moving.views.forEach { listStack.removeArrangedSubview($0) }
+            let stack = listStack.arrangedSubviews
+            var at = target < others.count ? (stack.firstIndex { $0 === others[target].header } ?? 0)
+                : (stack.firstIndex { $0 === lastView } ?? stack.count - 1) + 1
+            for v in moving.views {
+                listStack.insertArrangedSubview(v, at: at)
+                at += 1
+            }
+            order = others
+            order.insert(moving, at: target)
+            listStack.layoutSubtreeIfNeeded()
+        }
+        NSCursor.pop()
+        moving.views.forEach { $0.alphaValue = 1 }
+        reordering = false
+        controlDown = NSEvent.modifierFlags.contains(.control)
+        let after = order.map(\.name)
+        if after != before { commitGroupOrder(after) } else if listStale { refreshList() }
+    }
+
+    /// Simpan urutan kelompok kategori (hanya di Mac ini), lalu bangun ulang daftar.
+    /// Kategori yang sudah tidak dipakai todo mana pun dibuang dari urutan tersimpan.
+    private func commitGroupOrder(_ names: [String]) {
+        let known = Set(store.todos.map(\.list)).union([""])
+        LocalPrefs.todoGroupOrder = ManualOrder.place(names, in: LocalPrefs.todoGroupOrder, keep: known)
+        if listStale { refreshList() } else { rebuildList() }
+        flashStatus("Urutan kelompok disimpan")
     }
 
     // MARK: Mode ubah
@@ -4641,22 +4770,36 @@ final class WhatsAppPage: FormPage {
 /// di kanan — sama dengan Android. collapsed = nil → judul biasa (fitur mati atau sedang mencari).
 final class GroupHeader: NSView {
     private let onToggle: (() -> Void)?
+    /// Mode urutkan kelompok sedang aktif (⌃ ditahan, tab Todo menurut Kategori)?
+    var canReorder: () -> Bool = { false }
+    /// Mulai menyeret kelompok ini (melacak mouse sampai dilepas).
+    var onReorder: ((NSEvent) -> Void)?
+    private var chevron: NSImageView?
+    /// Pegangan ≡ di kanan, menggantikan panah lipat selama mode urutkan.
+    private let handle = NSImageView(image: UI.symbol("line.3.horizontal", 12) ?? NSImage())
+    private let baseToolTip: String?
 
     init(_ title: String, count: Int?, color: NSColor = .secondaryLabelColor, collapsed: Bool?, onToggle: @escaping () -> Void) {
         self.onToggle = collapsed == nil ? nil : onToggle
+        baseToolTip = collapsed.map { $0 ? "Klik untuk membuka kelompok" : "Klik untuk melipat kelompok" }
         super.init(frame: .zero)
         let text = count.map { "\(title)  \($0)" } ?? title
         let label = UI.label(text, size: 12, weight: .semibold, color: color)
-        var views: [NSView] = [label]
+        var views: [NSView] = [label, NSView()]
         if let collapsed {
             let chevron = NSImageView(image: UI.symbol(collapsed ? "chevron.right" : "chevron.down", 10, weight: .semibold) ?? NSImage())
             chevron.contentTintColor = .tertiaryLabelColor
-            views += [NSView(), chevron]
-            toolTip = collapsed ? "Klik untuk membuka kelompok" : "Klik untuk melipat kelompok"
+            self.chevron = chevron
+            views.append(chevron)
+            toolTip = baseToolTip
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel(text + (collapsed ? ", terlipat" : ", terbuka"))
         }
+        handle.contentTintColor = .secondaryLabelColor
+        handle.isHidden = true
+        handle.setAccessibilityLabel("Pindahkan kelompok “\(title)”")
+        views.append(handle)
         let row = UI.stack(views, vertical: false, spacing: 6)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
@@ -4665,8 +4808,26 @@ final class GroupHeader: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// ⌃ ditahan: tampilkan pegangan ≡ (ganti panah lipat) — judul diseret untuk memindah kelompok.
+    func showHandle(_ on: Bool) {
+        let show = on && onReorder != nil
+        handle.isHidden = !show
+        chevron?.isHidden = show
+        toolTip = show ? "Seret untuk memindah urutan kelompok" : baseToolTip
+    }
+
     // mouseDown harus ditangani di sini supaya mouseUp sampai ke judul ini.
-    override func mouseDown(with event: NSEvent) { if onToggle == nil { super.mouseDown(with: event) } }
+    override func mouseDown(with event: NSEvent) {
+        if canReorder(), let onReorder { return onReorder(event) }
+        if onToggle == nil { super.mouseDown(with: event) }
+    }
+    override func rightMouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control), canReorder(), let onReorder { return onReorder(event) }
+        super.rightMouseDown(with: event)
+    }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        canReorder() ? nil : super.menu(for: event)
+    }
     override func mouseUp(with event: NSEvent) {
         guard let onToggle else { return super.mouseUp(with: event) }
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onToggle() }
@@ -4676,7 +4837,8 @@ final class GroupHeader: NSView {
         return onToggle != nil
     }
     override func resetCursorRects() {
-        if onToggle != nil { addCursorRect(bounds, cursor: .pointingHand) }
+        if canReorder() { addCursorRect(bounds, cursor: .openHand) }
+        else if onToggle != nil { addCursorRect(bounds, cursor: .pointingHand) }
     }
 }
 

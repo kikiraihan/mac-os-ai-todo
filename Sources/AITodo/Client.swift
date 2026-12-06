@@ -994,10 +994,12 @@ struct TodoBuckets {
 /// Urutan buatan pengguna di satu kelompok daftar (mis. "Hari ini", "Besok", "Belanja"), disimpan sebagai
 /// daftar id (depan = lebih atas). Item yang belum punya urutan (mis. todo baru) tetap di posisi bawaannya
 /// (menurut waktu); item yang punya urutan mengisi sisa posisi sesuai urutan itu.
+/// Juga dipakai untuk urutan kelompok kategori (`LocalPrefs.todoGroupOrder`, kunci = nama kategori,
+/// "" = Tanpa kategori): kelompok yang belum punya urutan tetap di posisi bawaannya (abjad).
 enum ManualOrder {
-    static func apply<T>(_ items: [T], order: [Int64], id: (T) -> Int64) -> [T] {
+    static func apply<T, K: Hashable>(_ items: [T], order: [K], id: (T) -> K) -> [T] {
         guard !order.isEmpty else { return items }
-        var rank: [Int64: Int] = [:]
+        var rank: [K: Int] = [:]
         for (i, x) in order.enumerated() where rank[x] == nil { rank[x] = i }
         let ranked = items.filter { rank[id($0)] != nil }.sorted { rank[id($0)]! < rank[id($1)]! }
         var next = ranked.makeIterator()
@@ -1006,13 +1008,13 @@ enum ManualOrder {
 
     /// Simpan urutan baru satu kelompok: id kelompok itu dipindah ke belakang dengan urutan baru
     /// (urutan relatif kelompok lain tidak berubah). `keep` = id yang masih ada (sisanya dibuang).
-    static func place(_ section: [Int64], in order: [Int64], keep: Set<Int64>) -> [Int64] {
+    static func place<K: Hashable>(_ section: [K], in order: [K], keep: Set<K>) -> [K] {
         let s = Set(section)
         return order.filter { !s.contains($0) && keep.contains($0) } + section
     }
 
     /// Kembalikan kelompok ke urutan bawaan (menurut waktu).
-    static func reset(_ section: [Int64], in order: [Int64]) -> [Int64] {
+    static func reset<K: Hashable>(_ section: [K], in order: [K]) -> [K] {
         let s = Set(section)
         return order.filter { !s.contains($0) }
     }

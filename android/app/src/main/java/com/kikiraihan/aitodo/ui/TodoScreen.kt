@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -56,6 +57,9 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
     var deleting by remember { mutableStateOf<Todo?>(null) }
     // Ketuk baris = pratinjau dulu (juga todo selesai); ubah lewat tombol Ubah di pratinjau / tekan lama.
     var previewing by remember { mutableStateOf<Long?>(null) }
+    // Mode urutkan (tekan lama → Urutkan): ○ jadi pegangan ≡, geser dimatikan. Tidak di filter Selesai / saat mencari.
+    var sorting by remember { mutableStateOf(false) }
+    val drag = remember { DragOrder() }
     val ctx = LocalContext.current
     val today = Dates.today(model.zone).toString()
     val withReminder = model.reminders.filter { it.active && it.todoId != null }.mapNotNull { it.todoId }.toSet()
@@ -70,9 +74,16 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
     val shown = if (showingDone) matched.sortedWith(compareByDescending<Todo> { it.completedAt }.thenByDescending { it.id })
     else matched.sortedWith(compareBy<Todo> { it.dueDate.ifBlank { "9999" } }.thenBy { it.dueTime.ifBlank { "99" } }.thenBy { it.id })
     // Kelompok Hari di filter Selesai = hari diselesaikan (terbaru dulu), bukan tenggat.
+    // Urutan kelompok kategori buatan pengguna (tekan lama judul kelompok), sama untuk semua filter.
+    val order = model.groupOrders["todo"].orEmpty()
     val groups = if (showingDone) sections(shown, model.todoGroup, model.zone, day = { Dates.localDay(it.completedAt, model.zone) },
-        category = { it.list }, noDay = "Tanpa tanggal", newestFirst = true)
-    else sections(shown, model.todoGroup, model.zone, day = { it.dueDate }, category = { it.list }, noDay = "Tanpa tenggat")
+        category = { it.list }, noDay = "Tanpa tanggal", newestFirst = true, order = order)
+    else sections(shown, model.todoGroup, model.zone, day = { it.dueDate }, category = { it.list }, noDay = "Tanpa tenggat", order = order)
+        // Urutan manual di dalam tiap kelompok; todo tanpa urutan tetap di posisi bawaannya (menurut waktu).
+        .map { s -> drag.arrange(s.copy(items = GroupOrder.apply(s.items, model.itemOrders["todo"].orEmpty()) { it.id })) { it.id } }
+    val canSort = !showingDone && query.isBlank()
+    val sortMode = sorting && canSort
+    val keep = model.todos.map { it.id }.toSet()
 
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -91,8 +102,18 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
                 else -> "Belum ada todo. Ketuk ＋ atau minta asisten."
             },
         )
+        if (sortMode) SortBar { sorting = false }
         LazyColumn(Modifier.fillMaxSize()) {
-            sectioned(groups, key = { it.id }, folding = model.folding("todo", searching = query.isNotBlank())) { t ->
+            sectioned(groups, key = { it.id }, folding = model.folding("todo", searching = query.isNotBlank()),
+                reorder = model.groupReorder("todo", model.todoGroup, groups, model.todos.map { it.list }, searching = query.isNotBlank()),
+                itemModifier = { if (sortMode) drag.modifier(it.id) else Modifier }) { t ->
+                if (sortMode) {
+                    val s = groups.first { g -> g.items.any { it.id == t.id } }
+                    TodoRow(model, t, t.id in withReminder, today,
+                        onOpen = { previewing = t.id }, onEdit = { editing = t }, onCopy = {}, onDelete = {},
+                        sort = model.rowSort("todo", s.key, s.items.map { it.id }, t.id, keep, drag))
+                    return@sectioned
+                }
                 SwipeRow(
                     start = SwipeAction(if (t.done) "Buka lagi" else "Selesai", Icons.Outlined.CheckCircle, OkGreen) { model.toggleTodo(t) },
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = t },
@@ -101,7 +122,8 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
                         onOpen = { previewing = t.id },
                         onEdit = { editing = t },
                         onCopy = { Notifier.copy(ctx, t.copyText()); model.say(if (t.notes.isBlank()) "Judul disalin" else "Judul & detail disalin") },
-                        onDelete = { deleting = t })
+                        onDelete = { deleting = t },
+                        onSort = if (canSort) { { sorting = true } } else null)
                 }
             }
         }
@@ -116,13 +138,17 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TodoRow(model: MainModel, t: Todo, hasReminder: Boolean, today: String, onOpen: () -> Unit, onEdit: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
+private fun TodoRow(
+    model: MainModel, t: Todo, hasReminder: Boolean, today: String, onOpen: () -> Unit, onEdit: () -> Unit, onCopy: () -> Unit,
+    onDelete: () -> Unit, onSort: (() -> Unit)? = null, sort: RowSort? = null,
+) {
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { menu = true }).padding(end = 16.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { model.toggleTodo(t) }) {
+        // Mode urutkan: ○ diganti pegangan ≡ (seret di dalam kelompoknya).
+        if (sort != null) DragHandle(t.title, sort) else IconButton(onClick = { model.toggleTodo(t) }) {
             Icon(if (t.done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                 if (t.done) "Buka lagi" else "Tandai selesai",
                 tint = if (t.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -148,8 +174,11 @@ private fun TodoRow(model: MainModel, t: Todo, hasReminder: Boolean, today: Stri
         }
         Box {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                // Mode urutkan: tekan lama = jalan lain selain seret ≡.
+                if (sort != null) return@DropdownMenu SortMenuItems(sort) { menu = false }
                 DropdownMenuItem(text = { Text("Salin") }, onClick = { menu = false; onCopy() })
                 DropdownMenuItem(text = { Text("Ubah…") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onEdit() })
+                onSort?.let { DropdownMenuItem(text = { Text("Urutkan") }, leadingIcon = { Icon(Icons.Outlined.DragHandle, null) }, onClick = { menu = false; it() }) }
                 DropdownMenuItem(text = { Text("Hapus…", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
             }
         }
