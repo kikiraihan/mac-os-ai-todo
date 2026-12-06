@@ -111,6 +111,30 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         toggle = { toggleGroup("$tab:$it") },
     )
 
+    /** Urutan kelompok kategori per tab (tekan lama judul kelompok → Naikkan / Turunkan / …), disimpan di HP ini. */
+    var groupOrders by mutableStateOf(listOf("todo", "reminder", "note").associateWith { prefs.groupOrder(it) })
+        private set
+
+    /**
+     * Urutan kelompok untuk `sectioned` di satu tab; null = tidak bisa diurutkan (bukan menurut Kategori, atau sedang
+     * mencari: hanya sebagian kelompok yang tampil). [known] = semua kategori yang masih dipakai di tab itu — kategori
+     * lain dibuang dari urutan tersimpan.
+     */
+    fun groupReorder(tab: String, grouping: Grouping, groups: List<Section<*>>, known: Collection<String>, searching: Boolean): GroupReorder? {
+        if (grouping != Grouping.Category || searching) return null
+        val keys = groups.map { it.key }
+        val saved = groupOrders[tab].orEmpty()
+        val custom = keys.any { it in saved }
+        if (keys.size < 2 && !custom) return null
+        return GroupReorder(keys, custom) { key, move ->
+            val next = if (move == GroupMove.Reset) GroupOrder.reset(keys, saved)
+            else GroupOrder.place(GroupOrder.move(keys, key, move), saved, keep = known.map { it.trim() }.toSet() + "")
+            groupOrders = groupOrders + (tab to next)
+            prefs.setGroupOrder(tab, next)
+            say(if (move == GroupMove.Reset) "Urutan kelompok kembali menurut abjad" else "Urutan kelompok disimpan")
+        }
+    }
+
     /** Pesan singkat (snackbar). */
     var message by mutableStateOf<String?>(null)
 

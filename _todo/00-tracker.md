@@ -524,6 +524,16 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] UiTest `previewHandleDrag`, `doneSortedByCompletion`
 - [ ] Cek rasa tarikan di HP sungguhan
 
+## v0.38.0 — urutan kelompok kategori (Mac & Android)
+
+- [x] Mac popover, tab Todo menurut Kategori: tahan ⌃ → judul kelompok dapat pegangan ≡, seret = pindah seluruh kelompok;
+      klik kanan judul → Urutkan kelompok (Paling atas/Naikkan/Turunkan/Paling bawah/Urutan bawaan (abjad));
+      disimpan lokal `LocalPrefs.todoGroupOrder`, logika `ManualOrder` (kini generik) di Client.swift + tes ClientCheck
+- [x] Android, tab Todo / Pengingat / Catatan menurut Kategori: tekan lama judul kelompok (getar) → menu yang sama;
+      disimpan lokal `Prefs.groupOrder(tab)`, logika `GroupOrder` di Common.kt + ListToolsTest & UiTest `reorderGroups`
+- [ ] Cek di Mac sungguhan (seret judul kelompok) & di HP
+- [ ] Keputusan pemilik: urutan manual todo di Android (usulan: mode urutkan lewat tekan lama → "Urutkan", pegangan ≡)
+
 ## Berikutnya
 
 

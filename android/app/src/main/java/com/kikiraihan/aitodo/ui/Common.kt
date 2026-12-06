@@ -6,7 +6,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +39,8 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,10 +70,13 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -353,16 +360,18 @@ enum class Grouping(val key: String, val label: String) {
     }
 }
 
-data class Section<T>(val title: String, val items: List<T>)
+/** key = kunci kelompok untuk urutan manual (kategori: nama kategori, "" = Tanpa kategori). */
+data class Section<T>(val title: String, val items: List<T>, val key: String = title)
 
 /**
  * Bagi daftar menjadi kelompok. day = tanggal "yyyy-MM-dd" (kosong = tanpa tanggal, paling bawah),
  * category = kategori (kosong = "Tanpa kategori", paling bawah). Urutan di dalam kelompok tetap.
+ * order = urutan kelompok kategori buatan pengguna (`MainModel.groupOrders`); yang belum diurutkan tetap di posisi abjadnya.
  */
 fun <T> sections(
     items: List<T>, g: Grouping, zone: ZoneId,
     day: (T) -> String, category: (T) -> String,
-    noDay: String, newestFirst: Boolean = false,
+    noDay: String, newestFirst: Boolean = false, order: List<String> = emptyList(),
 ): List<Section<T>> = when (g) {
     Grouping.None -> listOf(Section("", items))
     Grouping.Day -> {
@@ -374,9 +383,49 @@ fun <T> sections(
     Grouping.Category -> {
         val byCat = items.groupBy { category(it).trim() }
         val keys = byCat.keys.filter { it.isNotBlank() }.sortedBy { it.lowercase() } + listOfNotNull(byCat.keys.firstOrNull { it.isBlank() })
-        keys.map { k -> Section(k.ifBlank { "Tanpa kategori" }, byCat.getValue(k)) }
+        GroupOrder.apply(keys, order).map { k -> Section(k.ifBlank { "Tanpa kategori" }, byCat.getValue(k), key = k) }
     }
 }
+
+enum class GroupMove { Top, Up, Down, Bottom, Reset }
+
+/**
+ * Urutan manual kelompok (sama dengan `ManualOrder` di Client.swift Mac): daftar kunci, depan = lebih atas.
+ * Kunci yang belum punya urutan (mis. kategori baru) tetap di posisi bawaannya; sisanya mengisi posisi sesuai urutan.
+ */
+object GroupOrder {
+    fun apply(keys: List<String>, order: List<String>): List<String> {
+        if (order.isEmpty()) return keys
+        val rank = HashMap<String, Int>()
+        order.forEachIndexed { i, k -> rank.putIfAbsent(k, i) }
+        val ranked = keys.filter { it in rank }.sortedBy { rank.getValue(it) }.iterator()
+        return keys.map { if (it in rank) ranked.next() else it }
+    }
+
+    /** Pindahkan satu kunci di daftar yang tampil. */
+    fun move(keys: List<String>, key: String, m: GroupMove): List<String> {
+        val i = keys.indexOf(key)
+        if (i < 0 || m == GroupMove.Reset) return keys
+        val rest = keys.toMutableList().apply { removeAt(i) }
+        val at = when (m) {
+            GroupMove.Top -> 0
+            GroupMove.Up -> maxOf(0, i - 1)
+            GroupMove.Down -> minOf(rest.size, i + 1)
+            else -> rest.size
+        }
+        return rest.apply { add(at, key) }
+    }
+
+    /** Simpan urutan kelompok yang tampil: dipindah ke belakang (urutan relatif lainnya tetap); kunci di luar [keep] dibuang. */
+    fun place(shown: List<String>, order: List<String>, keep: Set<String>): List<String> =
+        order.filter { it !in shown && it in keep } + shown
+
+    /** Kembalikan kelompok yang tampil ke urutan bawaan (abjad). */
+    fun reset(shown: List<String>, order: List<String>): List<String> = order.filter { it !in shown }
+}
+
+/** Kelompok yang bisa diurutkan di satu tab (`MainModel.groupReorder`): kunci yang tampil + aksi pindah. */
+class GroupReorder(val keys: List<String>, val custom: Boolean, val move: (String, GroupMove) -> Unit)
 
 /** Status lipat kelompok satu tab: judul kelompok yang dilipat + aksi buka/tutup (`MainModel.folding`). */
 class Folding(val collapsed: Set<String>, val toggle: (String) -> Unit)
@@ -386,13 +435,14 @@ class Folding(val collapsed: Set<String>, val toggle: (String) -> Unit)
  * satu kartu putih membulat; garis pemisah menjorok, tidak ada garis setelah baris terakhir. Ruang di bawah untuk ＋.
  */
 fun <T> LazyListScope.sectioned(
-    list: List<Section<T>>, key: (T) -> Any, folding: Folding? = null, row: @Composable (T) -> Unit,
+    list: List<Section<T>>, key: (T) -> Any, folding: Folding? = null, reorder: GroupReorder? = null, row: @Composable (T) -> Unit,
 ) {
     list.forEachIndexed { i, s ->
         // folding null = fitur lipat mati: judul biasa, semua kelompok terbuka.
         val closed = folding != null && s.title.isNotEmpty() && s.title in folding.collapsed
-        if (s.title.isNotEmpty()) item(key = "kelompok-$i-${s.title}") {
-            SectionHeader(s.title, s.items.size, expanded = folding?.let { !closed }, onToggle = folding?.let { f -> { f.toggle(s.title) } })
+        if (s.title.isNotEmpty()) item(key = "kelompok-${s.key}") {
+            SectionHeader(s.title, s.items.size, expanded = folding?.let { !closed }, onToggle = folding?.let { f -> { f.toggle(s.title) } },
+                reorder = reorder?.takeIf { s.key in it.keys }?.let { r -> HeaderOrder(r.keys.indexOf(s.key), r.keys.size, r.custom) { m -> r.move(s.key, m) } })
         }
         else item(key = "jarak-$i") { Spacer(Modifier.height(8.dp)) }
         if (closed) return@forEachIndexed
@@ -447,14 +497,39 @@ fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) { Icon(icon, label, Modifier.size(22.dp), tint = c.onSurface) }
 }
 
-/** Judul kelompok. expanded/onToggle diisi = bisa dilipat: ketuk judul untuk buka/tutup, panah ⌄ / › di kanan. */
+/** Posisi satu kelompok untuk menu urutkan di judulnya. */
+class HeaderOrder(val index: Int, val count: Int, val custom: Boolean, val move: (GroupMove) -> Unit)
+
+/**
+ * Judul kelompok. expanded/onToggle diisi = bisa dilipat: ketuk judul untuk buka/tutup, panah ⌄ / › di kanan.
+ * reorder diisi = tekan lama judul → menu Paling atas / Naikkan / Turunkan / Paling bawah / Urutan bawaan (dengan getar).
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SectionHeader(title: String, count: Int, expanded: Boolean? = null, onToggle: (() -> Unit)? = null) {
+fun SectionHeader(title: String, count: Int, expanded: Boolean? = null, onToggle: (() -> Unit)? = null, reorder: HeaderOrder? = null) {
     val c = MaterialTheme.colorScheme
-    val tap = if (onToggle != null && expanded != null) {
+    val haptic = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
+    val foldable = onToggle != null && expanded != null
+    val openMenu = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }
+    val tap = if (reorder != null && !foldable) {
+        // Bukan tombol (ketuk tidak melakukan apa-apa), hanya tekan lama → menu urutkan.
         Modifier.clip(RoundedCornerShape(12.dp))
-            .clickable(onClickLabel = if (expanded) "Tutup kelompok" else "Buka kelompok", onClick = onToggle)
-            .semantics { stateDescription = if (expanded) "Terbuka" else "Tertutup" }
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
+            .semantics { onLongClick(label = "Urutkan kelompok") { openMenu(); true } }
+    } else if (reorder != null) {
+        Modifier.clip(RoundedCornerShape(12.dp))
+            .combinedClickable(
+                onClickLabel = if (expanded == true) "Tutup kelompok" else "Buka kelompok",
+                onLongClickLabel = "Urutkan kelompok",
+                onLongClick = openMenu,
+                onClick = { onToggle?.invoke() },
+            )
+            .semantics { stateDescription = if (expanded == true) "Terbuka" else "Tertutup" }
+    } else if (foldable) {
+        Modifier.clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = if (expanded == true) "Tutup kelompok" else "Buka kelompok", onClick = onToggle!!)
+            .semantics { stateDescription = if (expanded == true) "Terbuka" else "Tertutup" }
     } else Modifier
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).then(tap)
@@ -466,6 +541,19 @@ fun SectionHeader(title: String, count: Int, expanded: Boolean? = null, onToggle
         if (expanded != null) {
             val turn by animateFloatAsState(if (expanded) 0f else -90f, label = "panah-kelompok")
             Icon(Icons.Outlined.ExpandMore, null, Modifier.padding(start = 4.dp).size(18.dp).rotate(turn), tint = c.onSurfaceVariant)
+        }
+        if (reorder != null) Box {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                val first = reorder.index <= 0
+                val last = reorder.index >= reorder.count - 1
+                fun pick(m: GroupMove) { menu = false; reorder.move(m) }
+                DropdownMenuItem(text = { Text("Paling atas") }, enabled = !first, onClick = { pick(GroupMove.Top) })
+                DropdownMenuItem(text = { Text("Naikkan") }, enabled = !first, onClick = { pick(GroupMove.Up) })
+                DropdownMenuItem(text = { Text("Turunkan") }, enabled = !last, onClick = { pick(GroupMove.Down) })
+                DropdownMenuItem(text = { Text("Paling bawah") }, enabled = !last, onClick = { pick(GroupMove.Bottom) })
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("Urutan bawaan (abjad)") }, enabled = reorder.custom, onClick = { pick(GroupMove.Reset) })
+            }
         }
     }
 }

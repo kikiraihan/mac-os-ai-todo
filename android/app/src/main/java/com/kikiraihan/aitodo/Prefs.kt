@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONArray
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -85,6 +86,18 @@ class Prefs(context: Context) {
     var collapsedGroups: Set<String>
         get() = sp.getStringSet("collapsed_groups", emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("collapsed_groups", v).apply()
+
+    /**
+     * Urutan kelompok kategori satu tab ("todo" / "reminder" / "note"): nama kategori, "" = Tanpa kategori.
+     * Kategori yang belum diurutkan tetap di posisi abjadnya. Hanya di HP ini (tidak disinkronkan), sama dengan Mac.
+     */
+    fun groupOrder(tab: String): List<String> = runCatching {
+        val a = JSONArray(sp.getString("group_order_$tab", "[]"))
+        List(a.length()) { a.getString(it) }
+    }.getOrDefault(emptyList())
+
+    fun setGroupOrder(tab: String, order: List<String>) =
+        sp.edit().putString("group_order_$tab", JSONArray(order).toString()).apply()
 
     /** Gaya menu tab: "drawer" (bawaan, hamburger seperti aplikasi Claude) | "top" | "bottom". */
     var navStyle: String

@@ -37,6 +37,11 @@ check(ManualOrder.apply([1, 5, 2, 3] as [Int64], order: [3, 1, 2], id: { $0 }) =
 let placed = ManualOrder.place([3, 1], in: [9, 1, 7, 3, 8], keep: [1, 3, 7, 9])
 check(placed == [9, 7, 3, 1], "simpan urutan kelompok: kelompok lain tetap, id yang hilang dibuang (\(placed))")
 check(ManualOrder.reset([3, 1], in: [9, 3, 1]) == [9], "kembalikan kelompok ke urutan bawaan")
+// Urutan kelompok kategori (kunci = nama, "" = Tanpa kategori): kategori baru tetap di posisi abjadnya
+check(ManualOrder.apply(["Kerja", "Lok", "Pribadi", ""], order: ["Pribadi", "", "Kerja"], id: { $0 }) == ["Pribadi", "Lok", "", "Kerja"],
+      "urutan kelompok: yang belum diurutkan tetap di posisi bawaan")
+check(ManualOrder.place(["Lok", "Kerja"], in: ["Kerja", "Pribadi", "Lama"], keep: ["Kerja", "Lok", "Pribadi"]) == ["Pribadi", "Lok", "Kerja"],
+      "simpan urutan kelompok; kategori yang sudah hilang dibuang")
 
 // Kelompok bisa dilipat di popover (Pengaturan → Umum), sama dengan Android
 let foldKey = GroupFolding.key("todo", "Kantor")

@@ -66,11 +66,12 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
             else list.sortedBy { it.nextFireAt.ifBlank { "9" } }
         }
     // Hari = bunyi berikutnya (zona pengguna); di Selesai & jeda = hari selesai/dijeda (terbaru dulu). Kategori = kategori todo terkait.
+    val order = model.groupOrders["reminder"].orEmpty()
     val groups = if (showDone) sections(shown, model.reminderGroup, model.zone, day = { r -> Dates.localDay(r.updatedAt, model.zone) },
-        category = { r -> r.todoId?.let(todoList::get).orEmpty() }, noDay = "Tanpa tanggal", newestFirst = true)
+        category = { r -> r.todoId?.let(todoList::get).orEmpty() }, noDay = "Tanpa tanggal", newestFirst = true, order = order)
     else sections(shown, model.reminderGroup, model.zone,
         day = { r -> r.nextFireAt.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it).atZone(model.zone).toLocalDate().toString() }.getOrNull() }.orEmpty() },
-        category = { r -> r.todoId?.let(todoList::get).orEmpty() }, noDay = "Tanpa jadwal")
+        category = { r -> r.todoId?.let(todoList::get).orEmpty() }, noDay = "Tanpa jadwal", order = order)
 
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -81,7 +82,8 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
         if (!model.loaded) return@Column Empty("Memuat…")
         if (shown.isEmpty()) return@Column Empty(if (query.isNotBlank()) "Tidak ada pengingat yang cocok dengan “${query.trim()}”." else if (showDone) "Tidak ada." else "Belum ada pengingat. Ketuk ＋, minta asisten, atau AI lain lewat MCP.")
         LazyColumn(Modifier.fillMaxSize()) {
-            sectioned(groups, key = { it.id }, folding = model.folding("reminder", searching = query.isNotBlank())) { r ->
+            sectioned(groups, key = { it.id }, folding = model.folding("reminder", searching = query.isNotBlank()),
+                reorder = model.groupReorder("reminder", model.reminderGroup, groups, todoList.values, searching = query.isNotBlank())) { r ->
                 SwipeRow(
                     start = if (r.active) SwipeAction("Tunda 10 mnt", Icons.Outlined.Snooze, OkGreen) {
                         model.act("Ditunda 10 menit") { it.snooze(r.id, 10) }

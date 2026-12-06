@@ -9,6 +9,8 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -230,6 +232,26 @@ class UiTest {
         compose.runOnIdle { m.toggleGroup("todo:Rumah"); m.chooseCollapsibleGroups(false) }
         compose.onNodeWithText("Bayar listrik").assertExists()
         compose.runOnIdle { m.toggleGroup("todo:Rumah"); m.chooseTodoGroup(Grouping.None) }
+    }
+
+    @Test fun reorderGroups() {
+        val m = model()
+        m.chooseTodoGroup(Grouping.Category)
+        m.prefs.todoFilter = "all"
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        // Bawaan abjad: Kantor, Rumah, Tanpa kategori. Tekan lama judul → menu urutkan.
+        compose.onNodeWithText("Rumah").assertHasNoClickAction() // ketuk tetap bukan tombol (lipat mati)
+        compose.onNodeWithText("Rumah").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutan bawaan (abjad)").assertIsNotEnabled()
+        compose.onNodeWithText("Paling atas").performClick()
+        assertEquals(listOf("Rumah", "Kantor", ""), m.groupOrders["todo"])
+        assertEquals(listOf("Rumah", "Kantor", ""), m.prefs.groupOrder("todo")) // diingat
+        shot("9-urutan-kelompok")
+        // Kembali ke abjad
+        compose.onNodeWithText("Kantor").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutan bawaan (abjad)").performClick()
+        assertEquals(emptyList<String>(), m.prefs.groupOrder("todo"))
+        compose.runOnIdle { m.chooseTodoGroup(Grouping.None) }
     }
 
     @Test fun whatsAppSettings() {

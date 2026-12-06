@@ -70,9 +70,11 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
     val shown = if (showingDone) matched.sortedWith(compareByDescending<Todo> { it.completedAt }.thenByDescending { it.id })
     else matched.sortedWith(compareBy<Todo> { it.dueDate.ifBlank { "9999" } }.thenBy { it.dueTime.ifBlank { "99" } }.thenBy { it.id })
     // Kelompok Hari di filter Selesai = hari diselesaikan (terbaru dulu), bukan tenggat.
+    // Urutan kelompok kategori buatan pengguna (tekan lama judul kelompok), sama untuk semua filter.
+    val order = model.groupOrders["todo"].orEmpty()
     val groups = if (showingDone) sections(shown, model.todoGroup, model.zone, day = { Dates.localDay(it.completedAt, model.zone) },
-        category = { it.list }, noDay = "Tanpa tanggal", newestFirst = true)
-    else sections(shown, model.todoGroup, model.zone, day = { it.dueDate }, category = { it.list }, noDay = "Tanpa tenggat")
+        category = { it.list }, noDay = "Tanpa tanggal", newestFirst = true, order = order)
+    else sections(shown, model.todoGroup, model.zone, day = { it.dueDate }, category = { it.list }, noDay = "Tanpa tenggat", order = order)
 
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -92,7 +94,8 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
             },
         )
         LazyColumn(Modifier.fillMaxSize()) {
-            sectioned(groups, key = { it.id }, folding = model.folding("todo", searching = query.isNotBlank())) { t ->
+            sectioned(groups, key = { it.id }, folding = model.folding("todo", searching = query.isNotBlank()),
+                reorder = model.groupReorder("todo", model.todoGroup, groups, model.todos.map { it.list }, searching = query.isNotBlank())) { t ->
                 SwipeRow(
                     start = SwipeAction(if (t.done) "Buka lagi" else "Selesai", Icons.Outlined.CheckCircle, OkGreen) { model.toggleTodo(t) },
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = t },

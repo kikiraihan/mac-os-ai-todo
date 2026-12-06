@@ -54,7 +54,7 @@ fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: 
     // Hari = terakhir diubah (terbaru dulu, zona pengguna).
     val groups = sections(shown, model.noteGroup, model.zone,
         day = { n -> runCatching { Instant.parse(n.updatedAt).atZone(model.zone).toLocalDate().toString() }.getOrDefault("") },
-        category = { it.list }, noDay = "Tanpa tanggal", newestFirst = true)
+        category = { it.list }, noDay = "Tanpa tanggal", newestFirst = true, order = model.groupOrders["note"].orEmpty())
 
     Column(modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -65,7 +65,8 @@ fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: 
         if (!model.loaded) return@Column Empty("Memuat…")
         if (shown.isEmpty()) return@Column Empty(if (query.isNotBlank()) "Tidak ada catatan yang cocok dengan “${query.trim()}”." else "Belum ada catatan. Ketuk ＋ untuk menyimpan teks atau link.")
         LazyColumn(Modifier.fillMaxSize()) {
-            sectioned(groups, key = { it.id }, folding = model.folding("note", searching = query.isNotBlank())) { n ->
+            sectioned(groups, key = { it.id }, folding = model.folding("note", searching = query.isNotBlank()),
+                reorder = model.groupReorder("note", model.noteGroup, groups, model.notes.map { it.list }, searching = query.isNotBlank())) { n ->
                 SwipeRow(
                     start = SwipeAction(if (n.pinned) "Lepas" else "Sematkan", Icons.Outlined.PushPin, OkGreen) { togglePin(model, n) },
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = n },

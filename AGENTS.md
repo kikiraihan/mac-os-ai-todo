@@ -59,6 +59,12 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   seret = pindah di dalam kelompoknya; jalan lain: klik kanan → Urutkan (Paling atas/Naikkan/Turunkan/Paling bawah/
   Urutan bawaan). Disimpan lokal (`LocalPrefs.todoOrder` / `reminderOrder`, logika `ManualOrder` di Client.swift);
   item tanpa urutan (mis. todo baru) tetap di posisi bawaannya menurut waktu.
+- **Urutan kelompok kategori** (Mac: tab Todo menurut Kategori; Android: tab Todo, Pengingat & Catatan menurut Kategori):
+  Mac = tahan ⌃ → judul kelompok dapat pegangan ≡, seret = pindah seluruh kelompok, jalan lain klik kanan judul → Urutkan
+  kelompok; Android = tekan lama judul kelompok (getar) → menu Paling atas/Naikkan/Turunkan/Paling bawah/Urutan bawaan (abjad).
+  Ketuk judul tetap = lipat (kalau aktif). Kunci = nama kategori ("" = Tanpa kategori), kategori baru tetap di posisi abjadnya;
+  tidak saat mencari. Disimpan lokal per perangkat (`LocalPrefs.todoGroupOrder` + `ManualOrder`, `Prefs.groupOrder(tab)` +
+  `GroupOrder`). Kelompok Hari/Waktu tidak diurutkan (selalu menurut tanggal).
 - **Cari** (popover Mac, tab Todo & Pengingat): kolom cari selalu tampil di samping filter (satu baris), langsung
   terfokus saat popover dibuka (⌘F = fokus lagi; Esc kosongkan → Esc lagi tutup popover). Menyaring filter yang aktif;
   pencocokan `TextSearch` di Client.swift. Keputusan pemilik: jangan kembali ke tombol 🔍 di header.
