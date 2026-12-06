@@ -254,6 +254,48 @@ class UiTest {
         compose.runOnIdle { m.chooseTodoGroup(Grouping.None) }
     }
 
+    @Test fun sortTodos() {
+        val m = model()
+        m.prefs.todoFilter = "all"
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        // Tekan lama → Urutkan: mode urutkan (○ jadi ≡, bar "Seret ≡ untuk mengurutkan").
+        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutkan").performClick()
+        compose.onNodeWithText("Seret ≡ untuk mengurutkan").assertExists()
+        compose.onNodeWithContentDescription("Pindahkan “Servis motor”").assertExists()
+        compose.onNodeWithContentDescription("Tandai selesai").assertDoesNotExist()
+        // Tekan lama di mode urutkan = menu pindah.
+        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Paling atas").performClick()
+        val ids = m.itemOrders["todo"].orEmpty()
+        assertEquals(4L, ids.first())
+        assertEquals(ids, m.prefs.itemOrder("todo")) // diingat
+        shot("10-urutkan-todo")
+        compose.onNodeWithText("Tutup").performClick()
+        compose.onNodeWithText("Seret ≡ untuk mengurutkan").assertDoesNotExist()
+        // Kembali ke urutan bawaan
+        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutkan").performClick()
+        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutan bawaan (menurut waktu)").performClick()
+        assertEquals(emptyList<Long>(), m.prefs.itemOrder("todo"))
+    }
+
+    @Test fun dragTodoHandle() {
+        val m = model()
+        m.prefs.todoFilter = "all"
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        compose.onNodeWithText("Kirim laporan mingguan").performTouchInput { longClick() }
+        compose.onNodeWithText("Urutkan").performClick()
+        // Urutan bawaan (tenggat): Kirim laporan (kemarin), Bayar listrik, Beli galon, Servis motor. Seret ≡ ke bawah.
+        compose.onNodeWithContentDescription("Pindahkan “Kirim laporan mingguan”", useUnmergedTree = true).performTouchInput {
+            down(center); repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, 25f)) }; up()
+        }
+        compose.waitForIdle()
+        val ids = m.prefs.itemOrder("todo")
+        assertEquals(listOf(1L, 3L, 4L, 2L), ids) // diseret ke paling bawah
+    }
+
     @Test fun whatsAppSettings() {
         val m = model()
         m.demo(

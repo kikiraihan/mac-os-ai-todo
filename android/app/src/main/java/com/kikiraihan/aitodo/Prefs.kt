@@ -99,6 +99,18 @@ class Prefs(context: Context) {
     fun setGroupOrder(tab: String, order: List<String>) =
         sp.edit().putString("group_order_$tab", JSONArray(order).toString()).apply()
 
+    /**
+     * Urutan manual baris satu tab ("todo" / "reminder"): id, depan = lebih atas di kelompoknya. Item tanpa urutan
+     * (mis. todo baru) tetap di posisi bawaannya menurut waktu. Hanya di HP ini (tidak disinkronkan), sama dengan Mac.
+     */
+    fun itemOrder(tab: String): List<Long> = runCatching {
+        val a = JSONArray(sp.getString("item_order_$tab", "[]"))
+        List(a.length()) { a.getLong(it) }
+    }.getOrDefault(emptyList())
+
+    fun setItemOrder(tab: String, order: List<Long>) =
+        sp.edit().putString("item_order_$tab", JSONArray(order).toString()).apply()
+
     /** Gaya menu tab: "drawer" (bawaan, hamburger seperti aplikasi Claude) | "top" | "bottom". */
     var navStyle: String
         get() = sp.getString("nav_style", "drawer") ?: "drawer"

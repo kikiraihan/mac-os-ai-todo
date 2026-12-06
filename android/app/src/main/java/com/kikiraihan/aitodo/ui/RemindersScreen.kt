@@ -56,6 +56,9 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
     var deleting by remember { mutableStateOf<Reminder?>(null) }
     // Ketuk baris = pratinjau dulu (juga yang selesai / dijeda); ubah lewat tombol Ubah di pratinjau / tekan lama.
     var previewing by remember { mutableStateOf<Long?>(null) }
+    // Mode urutkan (tekan lama → Urutkan), hanya pengingat aktif & tidak saat mencari — sama dengan tab Todo.
+    var sorting by remember { mutableStateOf(false) }
+    val drag = remember { DragOrder() }
     val todoTitle = model.todos.associate { it.id to it.title }
     val todoList = model.todos.associate { it.id to it.list }
     val shown = model.reminders.filter { it.active != showDone }
@@ -72,6 +75,11 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
     else sections(shown, model.reminderGroup, model.zone,
         day = { r -> r.nextFireAt.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it).atZone(model.zone).toLocalDate().toString() }.getOrNull() }.orEmpty() },
         category = { r -> r.todoId?.let(todoList::get).orEmpty() }, noDay = "Tanpa jadwal", order = order)
+        // Urutan manual di dalam tiap kelompok; pengingat tanpa urutan tetap di posisi bawaannya (bunyi berikutnya).
+        .map { s -> drag.arrange(s.copy(items = GroupOrder.apply(s.items, model.itemOrders["reminder"].orEmpty()) { it.id })) { it.id } }
+    val canSort = !showDone && query.isBlank()
+    val sortMode = sorting && canSort
+    val keep = model.reminders.map { it.id }.toSet()
 
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -81,15 +89,26 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
         SearchField(query, { query = it }, "Cari pengingat")
         if (!model.loaded) return@Column Empty("Memuat…")
         if (shown.isEmpty()) return@Column Empty(if (query.isNotBlank()) "Tidak ada pengingat yang cocok dengan “${query.trim()}”." else if (showDone) "Tidak ada." else "Belum ada pengingat. Ketuk ＋, minta asisten, atau AI lain lewat MCP.")
+        if (sortMode) SortBar { sorting = false }
         LazyColumn(Modifier.fillMaxSize()) {
             sectioned(groups, key = { it.id }, folding = model.folding("reminder", searching = query.isNotBlank()),
-                reorder = model.groupReorder("reminder", model.reminderGroup, groups, todoList.values, searching = query.isNotBlank())) { r ->
+                reorder = model.groupReorder("reminder", model.reminderGroup, groups, todoList.values, searching = query.isNotBlank()),
+                itemModifier = { if (sortMode) drag.modifier(it.id) else Modifier }) { r ->
+                if (sortMode) {
+                    val s = groups.first { g -> g.items.any { it.id == r.id } }
+                    ReminderRow(model, r, r.todoId?.let(todoTitle::get), { previewing = r.id }, { editing = r }, {},
+                        sort = model.rowSort("reminder", s.key, s.items.map { it.id }, r.id, keep, drag))
+                    return@sectioned
+                }
                 SwipeRow(
                     start = if (r.active) SwipeAction("Tunda 10 mnt", Icons.Outlined.Snooze, OkGreen) {
                         model.act("Ditunda 10 menit") { it.snooze(r.id, 10) }
                     } else null,
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = r },
-                ) { ReminderRow(model, r, r.todoId?.let(todoTitle::get), { previewing = r.id }, { editing = r }, { deleting = r }) }
+                ) {
+                    ReminderRow(model, r, r.todoId?.let(todoTitle::get), { previewing = r.id }, { editing = r }, { deleting = r },
+                        onSort = if (canSort) { { sorting = true } } else null)
+                }
             }
         }
     }
@@ -103,14 +122,20 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ReminderRow(model: MainModel, r: Reminder, todoTitle: String?, onOpen: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun ReminderRow(
+    model: MainModel, r: Reminder, todoTitle: String?, onOpen: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
+    onSort: (() -> Unit)? = null, sort: RowSort? = null,
+) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { menu = true }).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { menu = true })
+            .padding(start = if (sort != null) 0.dp else 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (sort != null) 0.dp else 12.dp),
     ) {
-        Icon(if (r.active) Icons.Outlined.Notifications else Icons.Outlined.NotificationsPaused, null,
+        // Mode urutkan: ikon lonceng diganti pegangan ≡ (seret di dalam kelompoknya).
+        if (sort != null) DragHandle(r.title, sort)
+        else Icon(if (r.active) Icons.Outlined.Notifications else Icons.Outlined.NotificationsPaused, null,
             tint = if (r.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
             Text(r.title)
@@ -121,12 +146,15 @@ private fun ReminderRow(model: MainModel, r: Reminder, todoTitle: String?, onOpe
         }
         Box {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                // Mode urutkan: tekan lama = jalan lain selain seret ≡.
+                if (sort != null) return@DropdownMenu SortMenuItems(sort) { menu = false }
                 if (r.active) DropdownMenuItem(text = { Text("Tunda 10 mnt") }, onClick = { menu = false; model.act("Ditunda") { it.snooze(r.id, 10) } })
                 DropdownMenuItem(text = { Text(if (r.active) "Jeda" else "Lanjutkan") }, onClick = {
                     menu = false
                     model.act(if (r.active) "Dijeda" else "Dilanjutkan") { it.updateReminder(r.id, JSONObject().put("active", !r.active)) }
                 })
                 DropdownMenuItem(text = { Text("Ubah…") }, onClick = { menu = false; onEdit() })
+                onSort?.let { DropdownMenuItem(text = { Text("Urutkan") }, onClick = { menu = false; it() }) }
                 DropdownMenuItem(text = { Text("Hapus…", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
             }
         }

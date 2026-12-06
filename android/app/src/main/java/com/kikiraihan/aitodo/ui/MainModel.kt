@@ -135,6 +135,45 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Urutan manual baris per tab (mode urutkan: seret ≡, atau tekan lama → Naikkan / Turunkan / …), disimpan di HP ini. */
+    var itemOrders by mutableStateOf(listOf("todo", "reminder").associateWith { prefs.itemOrder(it) })
+        private set
+
+    private fun setItemOrder(tab: String, order: List<Long>) {
+        itemOrders = itemOrders + (tab to order)
+        prefs.setItemOrder(tab, order)
+    }
+
+    /**
+     * Kendali urutan satu baris di mode urutkan. [ids] = baris kelompoknya (urutan yang tampil), [keep] = id yang masih
+     * ada di tab itu (sisanya dibuang dari urutan tersimpan), [drag] = status seret daftar itu.
+     */
+    fun rowSort(tab: String, section: String, ids: List<Long>, id: Long, keep: Set<Long>, drag: DragOrder): RowSort {
+        val saved = itemOrders[tab].orEmpty()
+        return RowSort(
+            index = ids.indexOf(id), count = ids.size, custom = ids.any { it in saved },
+            move = { m ->
+                if (m == GroupMove.Reset) {
+                    setItemOrder(tab, GroupOrder.reset(ids, saved))
+                    say("Urutan kembali menurut waktu")
+                } else {
+                    setItemOrder(tab, GroupOrder.place(GroupOrder.move(ids, id, m), saved, keep))
+                    say("Urutan disimpan")
+                }
+            },
+            onDragStart = { drag.start(section, ids, id) },
+            onDrag = { drag.drag(it) },
+            onDragEnd = {
+                drag.end()?.let { (before, after) ->
+                    if (after != before) {
+                        setItemOrder(tab, GroupOrder.place(after, itemOrders[tab].orEmpty(), keep))
+                        say("Urutan disimpan")
+                    }
+                }
+            },
+        )
+    }
+
     /** Pesan singkat (snackbar). */
     var message by mutableStateOf<String?>(null)
 

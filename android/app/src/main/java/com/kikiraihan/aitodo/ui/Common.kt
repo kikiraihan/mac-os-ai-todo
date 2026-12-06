@@ -72,6 +72,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -394,16 +399,19 @@ enum class GroupMove { Top, Up, Down, Bottom, Reset }
  * Kunci yang belum punya urutan (mis. kategori baru) tetap di posisi bawaannya; sisanya mengisi posisi sesuai urutan.
  */
 object GroupOrder {
-    fun apply(keys: List<String>, order: List<String>): List<String> {
-        if (order.isEmpty()) return keys
-        val rank = HashMap<String, Int>()
+    fun <K> apply(keys: List<K>, order: List<K>): List<K> = apply(keys, order) { it }
+
+    /** Juga untuk urutan manual baris (todo / pengingat) di dalam kelompoknya: [id] = kunci tiap item. */
+    fun <T, K> apply(items: List<T>, order: List<K>, id: (T) -> K): List<T> {
+        if (order.isEmpty()) return items
+        val rank = HashMap<K, Int>()
         order.forEachIndexed { i, k -> rank.putIfAbsent(k, i) }
-        val ranked = keys.filter { it in rank }.sortedBy { rank.getValue(it) }.iterator()
-        return keys.map { if (it in rank) ranked.next() else it }
+        val ranked = items.filter { id(it) in rank }.sortedBy { rank.getValue(id(it)) }.iterator()
+        return items.map { if (id(it) in rank) ranked.next() else it }
     }
 
     /** Pindahkan satu kunci di daftar yang tampil. */
-    fun move(keys: List<String>, key: String, m: GroupMove): List<String> {
+    fun <K> move(keys: List<K>, key: K, m: GroupMove): List<K> {
         val i = keys.indexOf(key)
         if (i < 0 || m == GroupMove.Reset) return keys
         val rest = keys.toMutableList().apply { removeAt(i) }
@@ -417,11 +425,118 @@ object GroupOrder {
     }
 
     /** Simpan urutan kelompok yang tampil: dipindah ke belakang (urutan relatif lainnya tetap); kunci di luar [keep] dibuang. */
-    fun place(shown: List<String>, order: List<String>, keep: Set<String>): List<String> =
+    fun <K> place(shown: List<K>, order: List<K>, keep: Set<K>): List<K> =
         order.filter { it !in shown && it in keep } + shown
 
     /** Kembalikan kelompok yang tampil ke urutan bawaan (abjad). */
-    fun reset(shown: List<String>, order: List<String>): List<String> = order.filter { it !in shown }
+    fun <K> reset(shown: List<K>, order: List<K>): List<K> = order.filter { it !in shown }
+}
+
+/**
+ * Status seret ≡ di mode urutkan (satu daftar): kelompok yang sedang diseret, urutan sementaranya, baris yang diseret
+ * & geserannya. Baris bertukar tempat saat digeser lewat setengah tinggi tetangganya; disimpan saat dilepas.
+ */
+class DragOrder {
+    private var section by mutableStateOf<String?>(null)
+    private var before: List<Long> = emptyList()
+    private var ids by mutableStateOf<List<Long>>(emptyList())
+    var dragging by mutableStateOf<Long?>(null)
+        private set
+    private var offset by mutableFloatStateOf(0f)
+    private val heights = HashMap<Long, Int>()
+
+    fun start(section: String, ids: List<Long>, id: Long) {
+        this.section = section
+        before = ids
+        this.ids = ids
+        dragging = id
+        offset = 0f
+    }
+
+    /** Geser [dy] px; true = baris baru saja bertukar tempat (untuk getar tik). */
+    fun drag(dy: Float): Boolean {
+        val id = dragging ?: return false
+        offset += dy
+        val i = ids.indexOf(id)
+        if (i < 0) return false
+        val j = if (offset > 0 && i < ids.lastIndex) i + 1 else if (offset < 0 && i > 0) i - 1 else return false
+        val h = heights[ids[j]] ?: return false
+        if (kotlin.math.abs(offset) <= h / 2f) return false
+        ids = ids.toMutableList().apply { removeAt(i); add(j, id) }
+        offset += if (j > i) -h else h
+        return true
+    }
+
+    /** Selesai menyeret: (urutan sebelum, urutan sesudah) kelompok itu, atau null kalau tidak sedang menyeret. */
+    fun end(): Pair<List<Long>, List<Long>>? {
+        if (dragging == null) return null
+        val r = before to ids
+        section = null
+        dragging = null
+        offset = 0f
+        return r
+    }
+
+    /** Kelompok yang sedang diseret tampil dengan urutan sementaranya. */
+    fun <T> arrange(s: Section<T>, id: (T) -> Long): Section<T> =
+        if (dragging != null && s.key == section) s.copy(items = GroupOrder.apply(s.items, ids, id)) else s
+
+    /** Modifier sel baris: catat tingginya; baris yang diseret mengikuti jari, melayang di atas yang lain. */
+    fun modifier(id: Long): Modifier = Modifier.onSizeChanged { heights[id] = it.height }.then(
+        if (dragging == id) Modifier.zIndex(1f).graphicsLayer { translationY = offset; shadowElevation = 12f } else Modifier,
+    )
+}
+
+/** Kendali urutan satu baris di mode urutkan (`MainModel.rowSort`): posisi di kelompoknya, menu pindah & seret ≡. */
+class RowSort(
+    val index: Int, val count: Int, val custom: Boolean, val move: (GroupMove) -> Unit,
+    val onDragStart: () -> Unit, val onDrag: (Float) -> Boolean, val onDragEnd: () -> Unit,
+)
+
+/** Isi menu tekan lama di mode urutkan (jalan lain selain seret ≡). */
+@Composable
+fun SortMenuItems(s: RowSort, close: () -> Unit) {
+    val first = s.index <= 0
+    val last = s.index >= s.count - 1
+    fun pick(m: GroupMove) { close(); s.move(m) }
+    DropdownMenuItem(text = { Text("Paling atas") }, enabled = !first, onClick = { pick(GroupMove.Top) })
+    DropdownMenuItem(text = { Text("Naikkan") }, enabled = !first, onClick = { pick(GroupMove.Up) })
+    DropdownMenuItem(text = { Text("Turunkan") }, enabled = !last, onClick = { pick(GroupMove.Down) })
+    DropdownMenuItem(text = { Text("Paling bawah") }, enabled = !last, onClick = { pick(GroupMove.Bottom) })
+    HorizontalDivider()
+    DropdownMenuItem(text = { Text("Urutan bawaan (menurut waktu)") }, enabled = s.custom, onClick = { pick(GroupMove.Reset) })
+}
+
+/** Pegangan ≡ (pengganti ○ di mode urutkan): seret naik/turun, getar saat mulai & tiap bertukar tempat. */
+@Composable
+fun DragHandle(title: String, s: RowSort) {
+    val haptic = LocalHapticFeedback.current
+    val start by rememberUpdatedState(s.onDragStart)
+    val drag by rememberUpdatedState(s.onDrag)
+    val end by rememberUpdatedState(s.onDragEnd)
+    Box(
+        Modifier.size(48.dp).semantics { contentDescription = "Pindahkan “$title”" }.pointerInput(Unit) {
+            detectVerticalDragGestures(
+                onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); start() },
+                onDragEnd = { end() },
+                onDragCancel = { end() },
+            ) { change, dy ->
+                change.consume()
+                if (drag(dy)) haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Outlined.DragHandle, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+/** Bar di atas daftar selama mode urutkan: petunjuk + Tutup (bukan "Selesai" supaya tidak tertukar dengan filter Selesai). */
+@Composable
+fun SortBar(onDone: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Seret ≡ untuk mengurutkan", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = onDone) { Text("Tutup") }
+    }
 }
 
 /** Kelompok yang bisa diurutkan di satu tab (`MainModel.groupReorder`): kunci yang tampil + aksi pindah. */
@@ -435,7 +550,8 @@ class Folding(val collapsed: Set<String>, val toggle: (String) -> Unit)
  * satu kartu putih membulat; garis pemisah menjorok, tidak ada garis setelah baris terakhir. Ruang di bawah untuk ＋.
  */
 fun <T> LazyListScope.sectioned(
-    list: List<Section<T>>, key: (T) -> Any, folding: Folding? = null, reorder: GroupReorder? = null, row: @Composable (T) -> Unit,
+    list: List<Section<T>>, key: (T) -> Any, folding: Folding? = null, reorder: GroupReorder? = null,
+    itemModifier: (T) -> Modifier = { Modifier }, row: @Composable (T) -> Unit,
 ) {
     list.forEachIndexed { i, s ->
         // folding null = fitur lipat mati: judul biasa, semua kelompok terbuka.
@@ -447,7 +563,7 @@ fun <T> LazyListScope.sectioned(
         else item(key = "jarak-$i") { Spacer(Modifier.height(8.dp)) }
         if (closed) return@forEachIndexed
         itemsIndexed(s.items, key = { _, it -> key(it) }) { j, it ->
-            Column(Modifier.groupedCell(j, s.items.size)) {
+            Column(itemModifier(it).groupedCell(j, s.items.size)) {
                 row(it)
                 if (j < s.items.size - 1) GroupDivider()
             }

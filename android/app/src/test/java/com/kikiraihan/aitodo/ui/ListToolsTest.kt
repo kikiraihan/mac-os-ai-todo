@@ -67,4 +67,18 @@ class ListToolsTest {
         assertEquals(listOf("Kantor", "Tanpa kategori", "rumah"), byCat.map { it.title })
         assertEquals(listOf("Kantor", "", "rumah"), byCat.map { it.key })
     }
+    @Test fun itemOrderAndDrag() {
+        // urutan manual baris: id tanpa urutan (todo baru) tetap di posisi bawaannya
+        val items = listOf(Item(1, "", ""), Item(5, "", ""), Item(2, "", ""), Item(3, "", ""))
+        assertEquals(listOf(3, 5, 1, 2), GroupOrder.apply(items, listOf(3L, 1L, 2L)) { it.id.toLong() }.map { it.id })
+
+        val d = DragOrder()
+        val section = Section("", items, key = "")
+        d.start("", listOf(1L, 5L, 2L, 3L), 1L)
+        // tinggi belum terukur → tidak bertukar
+        assertFalse(d.drag(100f))
+        assertEquals(null, d.end()?.takeIf { it.first != it.second })
+        assertEquals(section, d.arrange(section) { it.id.toLong() }) // tidak menyeret → apa adanya
+    }
+
 }

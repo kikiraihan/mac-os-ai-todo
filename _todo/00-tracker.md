@@ -532,7 +532,10 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] Android, tab Todo / Pengingat / Catatan menurut Kategori: tekan lama judul kelompok (getar) → menu yang sama;
       disimpan lokal `Prefs.groupOrder(tab)`, logika `GroupOrder` di Common.kt + ListToolsTest & UiTest `reorderGroups`
 - [ ] Cek di Mac sungguhan (seret judul kelompok) & di HP
-- [ ] Keputusan pemilik: urutan manual todo di Android (usulan: mode urutkan lewat tekan lama → "Urutkan", pegangan ≡)
+- [x] Android: urutan manual todo & pengingat — tekan lama → Urutkan = mode urutkan (pegangan ≡, geser mati, bar Tutup),
+      seret ≡ di dalam kelompok + menu pindah; disimpan lokal `Prefs.itemOrder` (pemilik setuju, lokal seperti Mac);
+      UiTest `sortTodos`, `dragTodoHandle`, ListToolsTest `itemOrderAndDrag`
+- [ ] Cek rasa seret ≡ di HP sungguhan (getar, gulir otomatis belum ada saat diseret ke ujung layar)
 
 ## Berikutnya
 
