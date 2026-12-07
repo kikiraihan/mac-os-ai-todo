@@ -201,7 +201,7 @@ private fun NavStylePicker(value: NavStyle, onPick: (NavStyle) -> Unit) {
             }
         }
         Text("Hamburger: menu & pengaturan di laci samping (≡). Atas: ikon tab di atas. Datar: ikon + nama tab di atas, " +
-            "seperti web. Bawah: tab di bawah layar.",
+            "seperti web. Penuh: sama dengan Datar tapi selebar layar tanpa margin. Bawah: tab di bawah layar.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -122,11 +122,12 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   **Muse** (pilihan pemilik): latar abu sangat muda, daftar & pengaturan di **kartu putih membulat berkelompok**
   (`sectioned` / `groupedCell` / `GroupCard`, warna kartu = `surfaceContainerLowest`), tombol header bulat putih
   (`RoundIconButton`), kolom cari & kotak pesan berbentuk pil. Menu tab (Asisten | Todo | Pengingat | Catatan; tab bawaan Todo)
-  punya 4 gaya (`NavStyle`, Pengaturan → Tampilan → Menu, disimpan `Prefs.navStyle`): **Hamburger (bawaan, pilihan pemilik —
+  punya 5 gaya (`NavStyle`, Pengaturan → Tampilan → Menu, disimpan `Prefs.navStyle`): **Hamburger (bawaan, pilihan pemilik —
   mirip aplikasi Claude di Android)** = bar ringkas ≡ + nama tab di tengah, laci `AppDrawer` (nama aplikasi, menu pil, profil + ⚙
   di bawah; geser-buka dimatikan supaya tidak bentrok dengan geser baris); **Atas** = segmented control pil ikon saja
   (`TabSegments`) + ⚙ bulat, judul besar di bawahnya; **Datar** = bar tab gaya web HP (`FlatTabs`: jalur abu bersudut
-  membulat, ikon + label, terpilih = kotak putih beraksen, Pengaturan item terakhir) + judul besar; **Bawah** = `NavigationBar` + judul besar & ⚙ di header. Tombol utama ＋ bulat. Chat: pesan pengguna =
+  membulat, ikon + label, terpilih = kotak putih beraksen, Pengaturan item terakhir) + judul besar; **Penuh** = `FlatTabs(full = true)`: bar
+  yang sama tanpa margin, selebar layar, tanpa sudut membulat, latar menyambung ke status bar; **Bawah** = `NavigationBar` + judul besar & ⚙ di header. Tombol utama ＋ bulat. Chat: pesan pengguna =
   gelembung pil di kanan dan **langsung tampil** saat dikirim, jawaban asisten = teks langsung tanpa gelembung (keputusan
   pemilik), tiga titik "mengetik" **hanya selama belum ada teks**; jawaban mengalir kata per kata + kursor ▍ berkedip
   (`Api.chatStream`, lihat "Chat mengalir" di bawah). Aksi baris =

@@ -86,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
@@ -108,6 +109,8 @@ enum class NavStyle(val key: String, val label: String) {
     Top("top", "Atas"),
     /** Datar = bar tab gaya web HP: ikon + label di bawahnya (Asisten … Pengaturan), kotak terpilih putih, tanpa pil. */
     Flat("flat", "Datar"),
+    /** Penuh = Datar tanpa margin: bar selebar layar, tanpa sudut membulat, latarnya menyambung sampai status bar. */
+    FlatFull("flatFull", "Penuh"),
     Bottom("bottom", "Bawah"),
     ;
 
@@ -213,6 +216,14 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                                 onSettings = { settings = true }) { tab = it.ordinal }
                             LargeTitle(current, scroll, WindowInsets(0)) { headerActions() }
                         }
+                    }
+                    // Datar tanpa margin: bar menempel ke tepi layar (kiri, kanan, atas sampai status bar).
+                    NavStyle.FlatFull -> Column {
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                            FlatTabs(current, Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets), full = true,
+                                onSettings = { settings = true }) { tab = it.ordinal }
+                        }
+                        LargeTitle(current, scroll, WindowInsets(0)) { headerActions() }
                     }
                     // Menu di bawah: judul besar + ⚙ bulat di header.
                     NavStyle.Bottom -> LargeTitle(current, scroll, TopAppBarDefaults.windowInsets) {
@@ -324,16 +335,18 @@ private fun TabSegments(current: Tab, modifier: Modifier, onSelect: (Tab) -> Uni
  * Bar tab datar gaya web HP (`web/src/App.vue`): jalur abu-abu bersudut membulat (bukan pil), tiap item ikon + label kecil
  * di bawahnya; yang terpilih = kotak terang dengan bayangan tipis, ikon & label beraksen. Item terakhir Pengaturan
  * (membuka halaman Pengaturan, bukan tab). Tinggi 56dp (area ketuk ≥40).
+ * full = gaya Penuh: tanpa sudut membulat & tanpa jarak dalam, item terpilih kotak penuh setinggi bar (tanpa bayangan).
  */
 @Composable
-private fun FlatTabs(current: Tab, modifier: Modifier, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
+private fun FlatTabs(current: Tab, modifier: Modifier, full: Boolean = false, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val itemShape = if (full) RectangleShape else RoundedCornerShape(9.dp)
     Row(
         modifier
             .height(56.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .then(if (full) Modifier else Modifier.clip(RoundedCornerShape(12.dp)))
             .background(colors.surfaceContainerHighest)
-            .padding(3.dp)
+            .then(if (full) Modifier else Modifier.padding(3.dp))
             .selectableGroup(),
     ) {
         @Composable
@@ -343,8 +356,8 @@ private fun FlatTabs(current: Tab, modifier: Modifier, onSettings: () -> Unit, o
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .then(if (selected) Modifier.shadow(1.dp, RoundedCornerShape(9.dp)) else Modifier)
-                    .clip(RoundedCornerShape(9.dp))
+                    .then(if (selected && !full) Modifier.shadow(1.dp, itemShape) else Modifier)
+                    .clip(itemShape)
                     .background(if (selected) colors.surfaceContainerLowest else Color.Transparent)
                     .selectable(selected = selected, role = role, onClick = onClick),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -363,7 +376,7 @@ private fun FlatTabs(current: Tab, modifier: Modifier, onSettings: () -> Unit, o
     }
 }
 
-/** Judul besar (nama tab) yang mengecil saat digulir; dipakai gaya menu Atas, Datar & Bawah. */
+/** Judul besar (nama tab) yang mengecil saat digulir; dipakai gaya menu Atas, Datar, Penuh & Bawah. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LargeTitle(

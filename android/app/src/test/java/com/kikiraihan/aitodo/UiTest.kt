@@ -148,6 +148,10 @@ class UiTest {
         compose.onNodeWithText("Pengingat").performClick()
         compose.onNodeWithText("Minum air").assertExists()
         compose.runOnIdle { tab.value = Tab.Todo }
+        // Penuh: bar datar tanpa margin, selebar layar.
+        compose.runOnIdle { m.chooseNavStyle(NavStyle.FlatFull) }
+        compose.onNodeWithText("Pengaturan").assertExists()
+        shot("6c-menu-penuh")
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Bottom) }
         shot("7-menu-bawah")
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
@@ -325,6 +329,8 @@ class UiTest {
         compose.onNodeWithText("Datar").performScrollTo().performClick()
         assertEquals(NavStyle.Flat, m.navStyle)
         assertEquals("flat", m.prefs.navStyle)
+        compose.onNodeWithText("Penuh").performClick()
+        assertEquals("flatFull", m.prefs.navStyle)
         shot("12-pengaturan-menu")
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
     }
