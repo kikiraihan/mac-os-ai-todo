@@ -167,6 +167,27 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
+                        Text("Geser untuk pindah tab")
+                        Text("Geser kiri/kanan di latar halaman untuk pindah tab. Geser di baris tetap untuk aksi baris.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(model.swipeTabs, model::chooseSwipeTabs)
+                }
+                if (model.swipeTabs) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Jarak geser", style = MaterialTheme.typography.labelLarge)
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            SwipeReach.entries.forEachIndexed { i, r ->
+                                SegmentedButton(model.swipeReach == r, { model.chooseSwipeReach(r) },
+                                    SegmentedButtonDefaults.itemShape(i, SwipeReach.entries.size), icon = {}) { Text(r.label) }
+                            }
+                        }
+                        Text("Seberapa jauh halaman digeser sebelum pindah tab (kibasan cepat selalu cukup).",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
                         Text("Tombol ↻ di tab Todo")
                         Text("Muat ulang semua data dari server sekarang.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

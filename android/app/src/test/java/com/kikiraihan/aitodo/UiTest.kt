@@ -195,6 +195,25 @@ class UiTest {
         page.performTouchInput { swipe(Offset(left + 20f, bottom - 40f), Offset(left + width * 0.6f, bottom - 40f), 300) }
         compose.mainClock.advanceTimeBy(1000)
         assertEquals(Tab.Todo.ordinal, compose.runOnIdle { m.prefs.lastTab })
+        // Selama jari masih menempel, halaman ikut bergeser: Todo & Pengingat tampil berdampingan (screenshot 8).
+        page.performTouchInput { down(Offset(left + width * 0.7f, bottom - 40f)); moveBy(Offset(-width * 0.35f, 0f)) }
+        compose.onNodeWithText("Beli galon").assertExists()
+        compose.onNodeWithText("Minum air").assertExists()
+        shot("8-geser-tab")
+        page.performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals(Tab.Reminders.ordinal, compose.runOnIdle { m.prefs.lastTab })
+        // Pengaturan → Tampilan → "Geser untuk pindah tab" mati: geser di latar tidak memindah tab.
+        compose.runOnIdle { m.chooseSwipeTabs(false) }
+        page.performTouchInput { swipe(Offset(left + width * 0.7f, bottom - 40f), Offset(left + width * 0.1f, bottom - 40f), 300) }
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals(Tab.Reminders.ordinal, compose.runOnIdle { m.prefs.lastTab })
+        // Nyala lagi dengan jarak Jauh (40%): geser 30% belum cukup, halaman kembali.
+        compose.runOnIdle { m.chooseSwipeTabs(true); m.chooseSwipeReach(com.kikiraihan.aitodo.ui.SwipeReach.Long) }
+        page.performTouchInput { swipe(Offset(left + width * 0.7f, bottom - 40f), Offset(left + width * 0.4f, bottom - 40f), 2000) }
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals(Tab.Reminders.ordinal, compose.runOnIdle { m.prefs.lastTab })
+        assertEquals("long", m.prefs.swipeReach)
     }
 
     /** Ketuk baris = pratinjau dulu (judul + detail + Salin/Ubah), bukan langsung form ubah — juga todo selesai. */
@@ -360,6 +379,18 @@ class UiTest {
         compose.waitForIdle()
         val ids = m.prefs.itemOrder("todo")
         assertEquals(listOf(4L, 3L, 1L, 2L), ids) // diseret ke paling bawah
+    }
+
+    /** Pengaturan → Tampilan → Geser untuk pindah tab: switch (bawaan nyala) + Jarak geser (hanya saat nyala). */
+    @Test fun swipeTabsSetting() {
+        val m = model()
+        compose.setContent { AITodoTheme { SettingsScreen(m) {} } }
+        compose.onNodeWithText("Jauh").performScrollTo().performClick()
+        assertEquals("long", m.prefs.swipeReach)
+        shot("13-pengaturan-geser-tab")
+        compose.runOnIdle { m.chooseSwipeTabs(false) }
+        compose.onNodeWithText("Jarak geser").assertDoesNotExist()
+        assertEquals(false, m.prefs.swipeTabs)
     }
 
     /** Pengaturan → Tampilan → Menu: 4 gaya, Datar = gaya web (diingat). */

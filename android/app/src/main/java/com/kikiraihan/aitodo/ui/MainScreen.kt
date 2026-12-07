@@ -76,7 +76,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,26 +88,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import kotlin.math.abs
-import kotlin.math.sign
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.key
+import kotlinx.coroutines.flow.drop
 
 /** icon = tidak terpilih (garis), selectedIcon = terpilih (terisi, aksen). */
 enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
@@ -138,6 +128,21 @@ enum class NavStyle(val key: String, val label: String) {
 }
 
 /**
+ * Jarak geser (bagian lebar layar) supaya halaman menempel ke tab sebelah saat dilepas; kibasan cepat selalu cukup.
+ * Dipilih di Pengaturan → Tampilan → "Geser untuk pindah tab".
+ */
+enum class SwipeReach(val key: String, val label: String, val fraction: Float) {
+    Short("short", "Pendek", 0.15f),
+    Normal("normal", "Sedang", 0.25f),
+    Long("long", "Jauh", 0.4f),
+    ;
+
+    companion object {
+        fun of(key: String) = entries.firstOrNull { it.key == key } ?: Normal
+    }
+}
+
+/**
  * Menu 4 tab di atas berupa segmented control ikon saja (mirip popover Mac & web HP), lalu judul besar
  * (nama tab); tombol utama = ikon bulat (＋). Tab Asisten: tombol hapus riwayat chat di header.
  * Gaya menu bisa diganti (`NavStyle`): hamburger (bawaan) = bar ringkas ≡ + judul di tengah, menu & ⚙ di drawer;
@@ -146,22 +151,32 @@ enum class NavStyle(val key: String, val label: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
-    var tab by remember { mutableIntStateOf(model.prefs.lastTab.coerceIn(0, Tab.entries.size - 1)) }
+    // Tab = halaman pager: geser kiri/kanan di badan halaman menggeser halamannya mengikuti jari (lihat TabPager);
+    // ketuk menu = halaman bergeser ke tab itu. Pager satu-satunya sumber tab terpilih.
+    val pager = rememberPagerState(initialPage = model.prefs.lastTab.coerceIn(0, Tab.entries.size - 1)) { Tab.entries.size }
     var settings by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val select: (Tab) -> Unit = { t -> scope.launch { pager.animateScrollToPage(t.ordinal, animationSpec = tween(TAB_ANIM_MS)) } }
 
     LaunchedEffect(openTab) {
         if (openTab != null) {
-            tab = openTab.ordinal
+            pager.scrollToPage(openTab.ordinal)
             onOpened()
         }
     }
-    LaunchedEffect(tab) { model.prefs.lastTab = tab }
+    LaunchedEffect(pager.settledPage) { model.prefs.lastTab = pager.settledPage }
+    // Tik getar saat halaman yang digeser jari melewati tengah (tab berganti), seperti menu tab.
+    val dragged by pager.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.currentPage }.drop(1).collect { if (dragged) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    }
     // "Lihat" dari kartu aksi chat → pindah ke tab item itu (tabnya sendiri yang membuka pratinjau).
     LaunchedEffect(model.reveal) {
         val r = model.reveal ?: return@LaunchedEffect
-        tab = when (r.kind) { "todo" -> Tab.Todo; "reminder" -> Tab.Reminders; else -> Tab.Notes }.ordinal
+        pager.scrollToPage(when (r.kind) { "todo" -> Tab.Todo; "reminder" -> Tab.Reminders; else -> Tab.Notes }.ordinal)
     }
     LaunchedEffect(model.message) {
         model.message?.let {
@@ -172,10 +187,10 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
 
     if (settings) return SettingsScreen(model) { settings = false }
 
-    val current = Tab.entries[tab]
+    // Tab yang tampil paling banyak (berganti saat halaman digeser lewat tengah): menu, aksi header & ＋ mengikutinya.
+    val current = Tab.entries[pager.currentPage]
     val style = model.navStyle
     val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
 
     // Ikon status & aksi tab di header, sama untuk semua gaya menu.
@@ -223,7 +238,7 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                         Column(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
                             // Tanpa judul besar: aksi tab (↻ / hapus chat) ikut di baris ini, konten langsung di bawahnya.
                             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                TabSegments(current, Modifier.weight(1f)) { tab = it.ordinal }
+                                TabSegments(current, Modifier.weight(1f)) { select(it) }
                                 headerActions()
                                 RoundIconButton(Icons.Outlined.Settings, "Pengaturan") { settings = true }
                             }
@@ -233,7 +248,7 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                     NavStyle.Flat -> Surface(color = MaterialTheme.colorScheme.background) {
                         Column(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
                             FlatTabs(current, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), labels = model.navLabels,
-                                onSettings = { settings = true }) { tab = it.ordinal }
+                                onSettings = { settings = true }) { select(it) }
                             // Tanpa judul besar; ↻ & hapus chat ada di layar tabnya (`inlineActions`).
                             if (!model.online) OfflineStrip()
                         }
@@ -242,7 +257,7 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                     NavStyle.FlatFull -> Column {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                             FlatTabs(current, Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets), full = true, labels = model.navLabels,
-                                onSettings = { settings = true }) { tab = it.ordinal }
+                                onSettings = { settings = true }) { select(it) }
                         }
                         if (!model.online) OfflineStrip()
                     }
@@ -258,7 +273,7 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                 }
             },
             bottomBar = {
-                if (style == NavStyle.Bottom) TabBar(current) { tab = it.ordinal }
+                if (style == NavStyle.Bottom) TabBar(current) { select(it) }
             },
             floatingActionButton = {
                 if (current == Tab.Todo || current == Tab.Reminders || current == Tab.Notes) {
@@ -267,25 +282,28 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
             },
             snackbarHost = { SnackbarHost(snack) },
         ) { pad ->
-            // Geser kiri/kanan di badan halaman = pindah tab (seperti pager). Baris yang bisa digeser (SwipeRow), carousel
-            // chip & daftar yang digulir menangani geserannya sendiri lebih dulu, jadi tab hanya pindah kalau geseran itu
-            // tidak dipakai anak (latar kosong, judul kelompok, area chat, dst.).
-            val m = Modifier.padding(pad).fillMaxSize().testTag(TAB_SWIPE_TAG).swipeTabs(current) { tab = it.ordinal }
-            AnimatedContent(
-                current, m,
-                transitionSpec = {
-                    // Tab di kanan masuk dari kanan, tab di kiri masuk dari kiri — sama dengan arah jari.
-                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                    (slideInHorizontally(tween(TAB_ANIM_MS)) { w -> dir * w / 4 } + fadeIn(tween(TAB_ANIM_MS)))
-                        .togetherWith(slideOutHorizontally(tween(TAB_ANIM_MS)) { w -> -dir * w / 4 } + fadeOut(tween(TAB_ANIM_MS / 2)))
-                },
-                label = "tab",
-            ) { t ->
+            // Geser kiri/kanan di badan halaman = pindah tab: halaman ikut bergerak mengikuti jari, tab sebelah tampil
+            // di sampingnya, lalu menempel ke tab terdekat saat dilepas. Baris yang bisa digeser (SwipeRow), kolom teks &
+            // daftar yang digulir menangani geserannya sendiri lebih dulu, jadi tab hanya bergeser kalau geseran itu tidak
+            // dipakai anak (latar kosong, judul kelompok, filter, area chat, dst.).
+            HorizontalPager(
+                pager,
+                Modifier.padding(pad).fillMaxSize().testTag(TAB_SWIPE_TAG),
+                verticalAlignment = Alignment.Top,
+                // Bisa dimatikan & diatur jaraknya di Pengaturan → Tampilan; mati = tab hanya pindah lewat menu.
+                userScrollEnabled = model.swipeTabs,
+                // key: PagerDefaults.flingBehavior mengingat jaraknya tanpa memakainya sebagai kunci, jadi dibuat ulang saat jarak diganti.
+                flingBehavior = key(model.swipeReach) { PagerDefaults.flingBehavior(pager, snapPositionalThreshold = model.swipeReach.fraction) },
+                key = { Tab.entries[it].name },
+            ) { page ->
+                // ＋ hanya untuk tab yang sedang tampil (tab sebelah yang ikut tersusun saat digeser tidak ikut membuka form).
+                val t = Tab.entries[page]
+                val add = adding && t == current
                 when (t) {
                     Tab.Chat -> ChatScreen(model, Modifier)
-                    Tab.Todo -> TodoScreen(model, Modifier, adding) { adding = false }
-                    Tab.Reminders -> RemindersScreen(model, Modifier, adding) { adding = false }
-                    Tab.Notes -> NotesScreen(model, Modifier, adding) { adding = false }
+                    Tab.Todo -> TodoScreen(model, Modifier, add) { adding = false }
+                    Tab.Reminders -> RemindersScreen(model, Modifier, add) { adding = false }
+                    Tab.Notes -> NotesScreen(model, Modifier, add) { adding = false }
                 }
             }
         }
@@ -300,7 +318,7 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
             drawerContent = {
                 AppDrawer(
                     model, drawer, current,
-                    onSelect = { t -> tab = t.ordinal; scope.launch { drawer.close() } },
+                    onSelect = { t -> select(t); scope.launch { drawer.close() } },
                     onSettings = { scope.launch { drawer.snapTo(DrawerValue.Closed) }; settings = true },
                 )
             },
@@ -324,52 +342,8 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
 /** Tag badan halaman yang bisa digeser untuk pindah tab (dipakai tes). */
 const val TAB_SWIPE_TAG = "tab-swipe"
 
-/** Lama animasi geser saat pindah tab (ketuk menu maupun geser). */
-private const val TAB_ANIM_MS = 220
-
-/** Geser minimal (bagian lebar layar) supaya tab pindah; kibasan cepat cukup TAB_SWIPE_MIN_DP. */
-private const val TAB_SWIPE_DISTANCE = 0.25f
-private const val TAB_SWIPE_MIN_DP = 48
-private const val TAB_SWIPE_VELOCITY_DP = 900
-
-/**
- * Geser kiri/kanan untuk pindah tab: jari ke kiri = tab berikutnya (Asisten → Todo → Pengingat → Catatan), jari ke kanan
- * = tab sebelumnya; tidak memutar di ujung. Pindah kalau digeser ≥25% lebar layar atau dikibas cepat, dengan tik getar.
- * Berjalan di lintasan pointer biasa (Main), jadi anak yang memakai geseran horizontal lebih dulu (SwipeRow, carousel
- * chip, kolom teks) menang — gestur ini batal kalau geserannya sudah dipakai anak, begitu juga kalau digulir vertikal.
- */
-@Composable
-private fun Modifier.swipeTabs(current: Tab, onSelect: (Tab) -> Unit): Modifier {
-    val haptic = LocalHapticFeedback.current
-    val tab by rememberUpdatedState(current)
-    val select by rememberUpdatedState(onSelect)
-    return pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            val velocity = VelocityTracker()
-            velocity.addPosition(down.uptimeMillis, down.position)
-            var total = 0f
-            val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-                change.consume()
-                total += over
-            } ?: return@awaitEachGesture
-            velocity.addPosition(start.uptimeMillis, start.position)
-            val ended = horizontalDrag(start.id) { change ->
-                total += change.positionChange().x
-                velocity.addPosition(change.uptimeMillis, change.position)
-                change.consume()
-            }
-            if (!ended) return@awaitEachGesture
-            val v = velocity.calculateVelocity().x
-            val far = abs(total) >= size.width * TAB_SWIPE_DISTANCE
-            val flung = abs(total) >= TAB_SWIPE_MIN_DP.dp.toPx() && abs(v) >= TAB_SWIPE_VELOCITY_DP.dp.toPx() && sign(v) == sign(total)
-            if (!far && !flung) return@awaitEachGesture
-            val next = Tab.entries.getOrNull(tab.ordinal + if (total < 0f) 1 else -1) ?: return@awaitEachGesture
-            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-            select(next)
-        }
-    }
-}
+/** Lama animasi geser halaman saat tab dipilih dari menu. */
+private const val TAB_ANIM_MS = 280
 
 /**
  * Segmented control gaya Apple, ikon saja, berbentuk pil (gaya Muse): jalur abu-abu membulat, "tombol" terang dengan bayangan tipis

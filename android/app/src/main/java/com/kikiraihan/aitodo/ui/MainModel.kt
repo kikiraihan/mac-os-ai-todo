@@ -94,6 +94,14 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         private set
     fun chooseCollapsibleGroups(on: Boolean) { collapsibleGroups = on; prefs.collapsibleGroups = on }
 
+    /** Geser kiri/kanan untuk pindah tab & jarak gesernya (Pengaturan → Tampilan), disimpan lokal per perangkat. */
+    var swipeTabs by mutableStateOf(prefs.swipeTabs)
+        private set
+    var swipeReach by mutableStateOf(SwipeReach.of(prefs.swipeReach))
+        private set
+    fun chooseSwipeTabs(on: Boolean) { swipeTabs = on; prefs.swipeTabs = on }
+    fun chooseSwipeReach(r: SwipeReach) { swipeReach = r; prefs.swipeReach = r.key }
+
     /** Tombol ↻ di tab Todo (Pengaturan → Tampilan) & apakah ↻ sekalian minta sinkron Meegle (Pengaturan → Integrasi Meegle). */
     var showRefresh by mutableStateOf(prefs.showRefresh)
         private set
