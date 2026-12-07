@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -334,8 +335,9 @@ private fun TabSegments(current: Tab, modifier: Modifier, onSelect: (Tab) -> Uni
  * Bar tab datar gaya web HP (`web/src/App.vue`): jalur abu-abu bersudut membulat (bukan pil), tiap item ikon + label kecil
  * di bawahnya; yang terpilih = kotak terang dengan bayangan tipis, ikon & label beraksen. Item terakhir Pengaturan
  * (membuka halaman Pengaturan, bukan tab). Tinggi 56dp (area ketuk ≥40).
- * full = gaya Penuh: bar tanpa margin & tanpa sudut membulat (selebar layar); item terpilih tetap kotak membulat
- * dengan bayangan tipis seperti Datar.
+ * full = gaya Penuh: bar tanpa margin & tanpa sudut membulat (selebar layar), **ikon saja** (nama = label aksesibilitas),
+ * tiap ikon berjarak (padding) & bar diberi jarak tipis atas-bawah; item terpilih tetap kotak membulat dengan bayangan
+ * tipis seperti Datar. Tinggi 48dp (item 40dp, area ketuk ≥40).
  */
 @Composable
 private fun FlatTabs(current: Tab, modifier: Modifier, full: Boolean = false, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
@@ -343,11 +345,12 @@ private fun FlatTabs(current: Tab, modifier: Modifier, full: Boolean = false, on
     val itemShape = RoundedCornerShape(9.dp)
     Row(
         modifier
-            .height(56.dp)
+            .height(if (full) 48.dp else 56.dp)
             .then(if (full) Modifier else Modifier.clip(RoundedCornerShape(12.dp)))
             .background(colors.surfaceContainerHighest)
-            .padding(3.dp)
+            .padding(if (full) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else PaddingValues(3.dp))
             .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(if (full) 6.dp else 0.dp),
     ) {
         @Composable
         fun Item(label: String, icon: ImageVector, selected: Boolean, role: Role, onClick: () -> Unit) {
@@ -359,13 +362,19 @@ private fun FlatTabs(current: Tab, modifier: Modifier, full: Boolean = false, on
                     .then(if (selected) Modifier.shadow(1.dp, itemShape) else Modifier)
                     .clip(itemShape)
                     .background(if (selected) colors.surfaceContainerLowest else Color.Transparent)
-                    .selectable(selected = selected, role = role, onClick = onClick),
+                    .selectable(selected = selected, role = role, onClick = onClick)
+                    .then(if (full) Modifier.semantics { contentDescription = label } else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(icon, null, Modifier.size(20.dp), tint = tint)
-                Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, softWrap = false,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                if (full) {
+                    // Penuh: ikon saja, nama tab dibacakan lewat label aksesibilitas
+                    Icon(icon, null, Modifier.size(22.dp), tint = tint)
+                } else {
+                    Icon(icon, null, Modifier.size(20.dp), tint = tint)
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, softWrap = false,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                }
             }
         }
         Tab.entries.forEach { t ->

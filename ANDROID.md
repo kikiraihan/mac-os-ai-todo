@@ -16,7 +16,7 @@ minSdk 26 (Android 8), satu APK untuk server mana pun.
 - Menu bawaan **hamburger** seperti aplikasi Claude: ≡ di kiri bar atas (nama tab di tengah) membuka laci samping berisi
   tab Asisten / Todo / Pengingat / Catatan + profil & ⚙ di bawah. Bisa diganti di Pengaturan → Tampilan → Menu:
   **Atas** (ikon tab di atas, nama tab = judul besar, ⚙ di samping), **Datar** (seperti bar tab web di HP: ikon + nama
-  tab di atas, Pengaturan item terakhir, judul besar di bawahnya), **Penuh** (sama dengan Datar tapi bar selebar layar
+  tab di atas, Pengaturan item terakhir, judul besar di bawahnya), **Penuh** (ikon saja, bar selebar layar
   tanpa margin & sudut membulat; tab terpilih tetap kotak putih membulat) atau **Bawah** (tab di bawah layar).
 - Chat: pesan yang dikirim langsung tampil, tiga titik "mengetik" hanya sampai teks pertama datang, lalu jawaban
   **mengalir kata per kata** dengan kursor berkedip (jawaban asisten = teks langsung tanpa gelembung). **Cari** di Todo, Pengingat, dan Catatan (semua kata,

@@ -150,7 +150,8 @@ class UiTest {
         compose.runOnIdle { tab.value = Tab.Todo }
         // Penuh: bar datar tanpa margin, selebar layar.
         compose.runOnIdle { m.chooseNavStyle(NavStyle.FlatFull) }
-        compose.onNodeWithText("Pengaturan").assertExists()
+        compose.onNodeWithText("Pengaturan").assertDoesNotExist() // ikon saja
+        compose.onNodeWithContentDescription("Pengaturan").assertExists()
         shot("6c-menu-penuh")
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Bottom) }
         shot("7-menu-bawah")

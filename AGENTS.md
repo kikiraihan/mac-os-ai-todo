@@ -127,7 +127,7 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   di bawah; geser-buka dimatikan supaya tidak bentrok dengan geser baris); **Atas** = segmented control pil ikon saja
   (`TabSegments`) + ⚙ bulat, judul besar di bawahnya; **Datar** = bar tab gaya web HP (`FlatTabs`: jalur abu bersudut
   membulat, ikon + label, terpilih = kotak putih beraksen, Pengaturan item terakhir) + judul besar; **Penuh** = `FlatTabs(full = true)`: bar
-  yang sama tanpa margin, selebar layar, tanpa sudut membulat, latar menyambung ke status bar (item terpilih tetap kotak
+  **ikon saja** (tiap ikon berjarak, jarak tipis atas-bawah, tinggi 48dp) tanpa margin, selebar layar, tanpa sudut membulat, latar menyambung ke status bar (item terpilih tetap kotak
   putih membulat + bayangan tipis); **Bawah** = `NavigationBar` + judul besar & ⚙ di header. Tombol utama ＋ bulat. Chat: pesan pengguna =
   gelembung pil di kanan dan **langsung tampil** saat dikirim, jawaban asisten = teks langsung tanpa gelembung (keputusan
   pemilik), tiga titik "mengetik" **hanya selama belum ada teks**; jawaban mengalir kata per kata + kursor ▍ berkedip
