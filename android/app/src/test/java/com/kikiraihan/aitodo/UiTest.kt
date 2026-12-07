@@ -259,26 +259,41 @@ class UiTest {
         m.prefs.todoFilter = "all"
         compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
         // Tekan lama → Urutkan: mode urutkan (○ jadi ≡, bar "Seret ≡ untuk mengurutkan").
-        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Bayar listrik").performTouchInput { longClick() }
         compose.onNodeWithText("Urutkan").performClick()
         compose.onNodeWithText("Seret ≡ untuk mengurutkan").assertExists()
-        compose.onNodeWithContentDescription("Pindahkan “Servis motor”").assertExists()
+        compose.onNodeWithContentDescription("Pindahkan “Bayar listrik”").assertExists()
         compose.onNodeWithContentDescription("Tandai selesai").assertDoesNotExist()
         // Tekan lama di mode urutkan = menu pindah.
-        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Bayar listrik").performTouchInput { longClick() }
         compose.onNodeWithText("Paling atas").performClick()
         val ids = m.itemOrders["todo"].orEmpty()
-        assertEquals(4L, ids.first())
+        assertEquals(1L, ids.first()) // bawaan terbaru dibuat dulu: Bayar listrik (#1) paling bawah
         assertEquals(ids, m.prefs.itemOrder("todo")) // diingat
         shot("10-urutkan-todo")
         compose.onNodeWithText("Tutup").performClick()
         compose.onNodeWithText("Seret ≡ untuk mengurutkan").assertDoesNotExist()
         // Kembali ke urutan bawaan
-        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Bayar listrik").performTouchInput { longClick() }
         compose.onNodeWithText("Urutkan").performClick()
-        compose.onNodeWithText("Servis motor").performTouchInput { longClick() }
+        compose.onNodeWithText("Bayar listrik").performTouchInput { longClick() }
         compose.onNodeWithText("Urutan bawaan (menurut waktu)").performClick()
         assertEquals(emptyList<Long>(), m.prefs.itemOrder("todo"))
+    }
+
+    @Test fun viewFromChat() {
+        val m = model()
+        // Kartu aksi yang sudah dijalankan: item todo.create membawa kind + id → tombol Lihat.
+        m.batches[7] = Batch(7, "applied", listOf(BatchItem("todo.create", "Ditambahkan: Beli galon", "todo", 3)), true)
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Chat) {} } }
+        compose.onNodeWithText("↶ Batalkan").assertExists()
+        compose.onNodeWithText("Lihat").performClick()
+        compose.waitForIdle()
+        // Pindah ke tab Todo, filter Hari ini (tenggat hari ini), pratinjau langsung terbuka.
+        assertEquals(Tab.Todo.ordinal, m.prefs.lastTab)
+        assertEquals(null, m.reveal)
+        compose.onNodeWithText("Ubah").assertExists()
+        shot("11-lihat-dari-chat")
     }
 
     @Test fun dragTodoHandle() {
@@ -287,13 +302,13 @@ class UiTest {
         compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
         compose.onNodeWithText("Kirim laporan mingguan").performTouchInput { longClick() }
         compose.onNodeWithText("Urutkan").performClick()
-        // Urutan bawaan (tenggat): Kirim laporan (kemarin), Bayar listrik, Beli galon, Servis motor. Seret ≡ ke bawah.
+        // Urutan bawaan (terbaru dibuat dulu): Servis motor (#4), Beli galon, Kirim laporan, Bayar listrik. Seret ≡ ke bawah.
         compose.onNodeWithContentDescription("Pindahkan “Kirim laporan mingguan”", useUnmergedTree = true).performTouchInput {
             down(center); repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, 25f)) }; up()
         }
         compose.waitForIdle()
         val ids = m.prefs.itemOrder("todo")
-        assertEquals(listOf(1L, 3L, 4L, 2L), ids) // diseret ke paling bawah
+        assertEquals(listOf(4L, 3L, 1L, 2L), ids) // diseret ke paling bawah
     }
 
     @Test fun whatsAppSettings() {

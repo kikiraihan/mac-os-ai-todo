@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -179,7 +180,16 @@ private fun BatchCard(model: MainModel, b: Batch) {
     val dim = b.status in listOf("undone", "rejected", "expired")
     Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            b.items.forEach { Text("• ${it.summary}", textDecoration = if (dim) TextDecoration.LineThrough else null) }
+            b.items.forEach { item ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("• ${item.summary}", Modifier.weight(1f), textDecoration = if (dim) TextDecoration.LineThrough else null)
+                    // Lihat = buka tab todo / pengingat / catatan dengan pratinjau item yang baru dibuat
+                    if (b.status == "applied" && item.viewable) {
+                        TextButton(onClick = { model.openCreated(item.kind, item.id) },
+                            modifier = Modifier.semantics { contentDescription = "Lihat ${item.summary}" }) { Text("Lihat") }
+                    }
+                }
+            }
             val status = mapOf("pending" to "Menunggu konfirmasi", "rejected" to "Dibatalkan", "expired" to "Kedaluwarsa — minta ulang lewat chat",
                 "undone" to "Sudah di-undo", "failed" to "Gagal")[b.status]
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

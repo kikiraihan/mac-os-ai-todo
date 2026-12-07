@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,8 +72,9 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
         else -> model.todos.filter { it.status == "open" }
     }.filter { TextSearch.matches(listOf(it.title, it.notes, it.list), query) }
     // Selesai: yang terakhir diselesaikan paling atas (juga di dalam tiap kelompok); lainnya menurut tenggat.
+    // Lainnya sekarang: yang paling terakhir dibuat paling atas, yang paling lama paling bawah (kelompok Hari tetap urut tanggal).
     val shown = if (showingDone) matched.sortedWith(compareByDescending<Todo> { it.completedAt }.thenByDescending { it.id })
-    else matched.sortedWith(compareBy<Todo> { it.dueDate.ifBlank { "9999" } }.thenBy { it.dueTime.ifBlank { "99" } }.thenBy { it.id })
+    else matched.sortedByDescending { it.id }
     // Kelompok Hari di filter Selesai = hari diselesaikan (terbaru dulu), bukan tenggat.
     // Urutan kelompok kategori buatan pengguna (tekan lama judul kelompok), sama untuk semua filter.
     val order = model.groupOrders["todo"].orEmpty()
@@ -84,6 +86,17 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
     val canSort = !showingDone && query.isBlank()
     val sortMode = sorting && canSort
     val keep = model.todos.map { it.id }.toSet()
+
+    // "Lihat" dari kartu aksi chat: pilih filter yang memuat todo itu (tanpa mengubah pilihan tersimpan) & buka pratinjaunya.
+    LaunchedEffect(model.reveal) {
+        val r = model.reveal?.takeIf { it.kind == "todo" } ?: return@LaunchedEffect
+        model.reveal = null
+        val t = model.todos.firstOrNull { it.id == r.id } ?: return@LaunchedEffect
+        filter = if (t.done) "done" else if (t.status == "open" && t.dueDate.isNotBlank() && t.dueDate <= today) "today" else "all"
+        query = ""
+        sorting = false
+        previewing = t.id
+    }
 
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {

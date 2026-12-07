@@ -11,6 +11,7 @@ import SwipeRow from '../components/SwipeRow.vue'
 import DetailText from '../components/DetailText.vue'
 import { copyNote } from '../copy'
 import { touch, showSwipeHint, swipeUsed } from '../swipe'
+import { newestFirst, useReveal } from '../reveal'
 
 // Filter: '' = Semua, '*' = Disematkan, selain itu nama kategori. Pilihan diingat (per browser).
 const FILTER_KEY = 'aitodo.notesFilter'
@@ -57,7 +58,20 @@ const matches = (x) => {
   return words.every((w) => text.includes(w))
 }
 const inFilter = (x, f) => (f === '' ? true : f === '*' ? x.pinned : x.list === f)
-const shown = computed(() => state.notes.filter((x) => inFilter(x, filter.value) && matches(x)))
+// Bawaan: yang disematkan tetap di atas, lalu yang paling terakhir dibuat di atas (yang paling lama di bawah).
+const shown = computed(() =>
+  state.notes.filter((x) => inFilter(x, filter.value) && matches(x)).sort((a, b) => b.pinned - a.pinned || newestFirst(a, b)),
+)
+
+// "Lihat" dari kartu aksi chat: tampilkan Semua & buka isi catatan itu.
+useReveal(
+  () => state.notes,
+  (x) => {
+    filter.value = ''
+    search.value = ''
+    if (x.content) openDetail.value = new Set([...openDetail.value, x.id])
+  },
+)
 
 const chips = computed(() => [
   { key: '', label: 'Semua' },
@@ -180,7 +194,7 @@ const presetFor = computed(() => ({ list: filter.value && filter.value !== '*' ?
       <div v-if="!state.loaded" class="empty">Memuat…</div>
       <div v-else-if="!shown.length" class="empty">{{ emptyText }}</div>
       <SwipeRow v-for="x in shown" :key="x.id" :leading="leadingFor(x)" :trailing="trailingFor(x)">
-        <div class="note">
+        <div class="note" :data-reveal="x.id">
           <button class="pin-hit" type="button" :class="{ on: x.pinned }" :disabled="busyId === x.id"
             :aria-label="x.pinned ? `Lepas sematan ${x.title}` : `Sematkan ${x.title}`"
             :title="x.pinned ? 'Lepas sematan' : 'Sematkan di atas'" @click="togglePin(x)">

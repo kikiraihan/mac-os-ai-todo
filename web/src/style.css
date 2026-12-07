@@ -367,6 +367,21 @@ h3 {
   margin-bottom: 14px;
 }
 
+/* Baris yang dibuka lewat "Lihat" di kartu aksi chat (src/reveal.js): sorotan aksen yang memudar. */
+.revealed {
+  animation: revealed 2.4s ease-out;
+}
+
+@keyframes revealed {
+  0%,
+  40% {
+    background: var(--accent-soft);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
 .btn {
   display: inline-flex;
   align-items: center;

@@ -190,6 +190,30 @@ final class NotesPane: NSView, NSGestureRecognizerDelegate, NSTextFieldDelegate,
         setAddCard(open: !addCardOpen)
     }
 
+    /// "Lihat" dari kartu aksi chat: kosongkan pencarian, pindah ke Semua bila catatannya tidak disematkan,
+    /// gulir ke barisnya lalu buka pratinjau isi. false = catatan tidak ada (dihapus / di-undo).
+    @discardableResult
+    func reveal(_ id: Int64) -> Bool {
+        guard let n = find(id) else { return false }
+        editor = nil
+        searchField.stringValue = ""
+        if pinnedOnly && !n.pinned {
+            scope.selectedSegment = 0
+            LocalPrefs.notesScope = 0
+        }
+        rebuild()
+        stale = false
+        layoutSubtreeIfNeeded()
+        // Kelompoknya terlipat / di luar batas baris → pratinjau menempel di filter
+        let anchor: NSView = rowViews[id] ?? scope
+        anchor.scrollToVisible(anchor.bounds)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, anchor.window != nil else { return }
+            self.showDetail(n, from: anchor)
+        }
+        return true
+    }
+
     func focusSearch() {
         window?.makeFirstResponder(searchField)
         searchField.currentEditor()?.selectAll(nil)

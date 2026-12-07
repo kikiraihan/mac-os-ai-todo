@@ -133,6 +133,11 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
         }
     }
     LaunchedEffect(tab) { model.prefs.lastTab = tab }
+    // "Lihat" dari kartu aksi chat → pindah ke tab item itu (tabnya sendiri yang membuka pratinjau).
+    LaunchedEffect(model.reveal) {
+        val r = model.reveal ?: return@LaunchedEffect
+        tab = when (r.kind) { "todo" -> Tab.Todo; "reminder" -> Tab.Reminders; else -> Tab.Notes }.ordinal
+    }
     LaunchedEffect(model.message) {
         model.message?.let {
             snack.showSnackbar(it)

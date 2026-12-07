@@ -9,6 +9,7 @@ import SwipeRow from '../components/SwipeRow.vue'
 import DetailText from '../components/DetailText.vue'
 import { copyTodo } from '../copy'
 import { touch, showSwipeHint, swipeUsed } from '../swipe'
+import { newestFirst, useReveal } from '../reveal'
 
 const tab = ref('today')
 const listFilter = ref('')
@@ -58,7 +59,19 @@ const tabs = [
   { key: 'all', label: 'Semua aktif' },
   { key: 'done', label: 'Selesai' },
 ]
-const shown = computed(() => groups.value[tab.value])
+// Bawaan: yang paling terakhir dibuat di atas, yang paling lama di bawah.
+const shown = computed(() => [...groups.value[tab.value]].sort(newestFirst))
+
+// "Lihat" dari kartu aksi chat: pilih filter yang memuat todo itu & buka detailnya.
+useReveal(
+  () => state.todos,
+  (x) => {
+    listFilter.value = ''
+    search.value = ''
+    tab.value = x.status === 'done' ? 'done' : !x.dueDate ? 'nodate' : x.dueDate <= t0.value ? 'today' : 'upcoming'
+    if (x.notes) openDetail.value = new Set([...openDetail.value, x.id])
+  },
+)
 
 function dueLabel(x) {
   if (!x.dueDate) return ''
@@ -205,7 +218,7 @@ const emptyText = computed(
       <div v-if="!state.loaded" class="empty">Memuat…</div>
       <div v-else-if="!shown.length" class="empty">{{ emptyText }}</div>
       <SwipeRow v-for="x in shown" :key="x.id" :leading="leadingFor(x)" :trailing="trailingFor(x)">
-        <div class="todo" :class="{ done: x.status === 'done' }">
+        <div class="todo" :class="{ done: x.status === 'done' }" :data-reveal="x.id">
           <label class="tick-hit">
             <input type="checkbox" class="tick" :class="{ high: x.priority === 'high' }" :checked="x.status === 'done'"
               :disabled="busyId === x.id" :aria-label="`Tandai ${x.title}`" @change="toggle(x)" />

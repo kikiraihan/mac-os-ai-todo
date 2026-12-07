@@ -88,6 +88,14 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   Indikator "berpikir/mengetik" hanya tampil selama belum ada teks sama sekali; setelah itu teks langsung tampil dengan
   kursor ▍ berkedip, lalu diganti jawaban akhir (`done`) beserta kartu aksinya. Klien jatuh ke `POST /api/chat` kalau
   server lama (404/405). Teks stream hanya pratinjau — kartu aksi & tambahan "Perlu konfirmasimu" baru ada di `done`.
+- **Lihat dari kartu aksi chat** (web, Mac, Android): item kartu aksi untuk `todo.create` / `reminder.create` / `note.create`
+  membawa `kind` + `id` (server `assistant.Item`). Selama kartu berstatus `applied` (bukan undo/tolak), tiap item itu punya
+  tombol **Lihat** di samping ↶ Batalkan: pindah ke tab Todo / Pengingat / Catatan, pilih filter yang memuatnya (cari
+  dikosongkan), lalu langsung buka pratinjaunya (web: `src/reveal.js` `?lihat=ID` → detail terbuka + baris disorot; Mac:
+  `PopoverController.reveal` → `DetailPreview`; Android: `MainModel.openCreated` → `PreviewSheet`). Item sudah dihapus → pesan singkat.
+- **Urutan bawaan daftar** (web, Mac, Android): todo, pengingat & catatan = **yang paling terakhir dibuat di atas** (id menurun),
+  yang paling lama di bawah. Kelompok Hari/Waktu tetap urut tanggal (urutan itu berlaku di dalam tiap kelompok), catatan
+  disematkan tetap di atas, daftar Selesai tetap urut terakhir diselesaikan. Urutan manual (Mac/Android) tetap di atas aturan ini.
 - **Perintah chat** (web, Mac, Android): ketik `/clear` (huruf besar/kecil & spasi diabaikan) = hapus semua pesan, tidak
   dikirim ke asisten; tetap lewat konfirmasi yang sama dengan tombol hapus riwayat (`ChatCommand` di Client.swift,
   `isClearCommand` di Android, `send()` di `ChatView.vue`). Perintah baru = tambah di ketiganya.

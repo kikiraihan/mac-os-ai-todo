@@ -537,6 +537,17 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       UiTest `sortTodos`, `dragTodoHandle`, ListToolsTest `itemOrderAndDrag`
 - [ ] Cek rasa seret ≡ di HP sungguhan (getar, gulir otomatis belum ada saat diseret ke ujung layar)
 
+## v0.39.0 — tombol "Lihat" di kartu aksi chat & urutan terbaru dibuat
+
+- [x] Server: item kartu aksi untuk `todo.create` / `reminder.create` / `note.create` membawa `kind` + `id` (tes assistant)
+- [x] Web: tombol Lihat per item (kartu sudah dijalankan) → `/todo|/pengingat|/catatan?lihat=ID` (`src/reveal.js`): filter
+      yang memuatnya dipilih, detail dibuka, baris digulir & disorot
+- [x] Mac: tautan Lihat di bawah jawaban asisten → tab Todo / Pengingat / Catatan, filter yang memuatnya, `DetailPreview`
+- [x] Android: TextButton Lihat di BatchCard → `MainModel.openCreated` → pindah tab & `PreviewSheet`
+- [x] Urutan bawaan todo / pengingat / catatan = paling terakhir dibuat di atas (id menurun) di ketiga klien; kelompok
+      Hari tetap urut tanggal, catatan disematkan tetap di atas, daftar Selesai tetap urut terakhir diselesaikan
+- [ ] Cek di Mac sungguhan & HP
+
 ## Berikutnya
 
 

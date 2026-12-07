@@ -131,7 +131,10 @@ class SseParser {
     }
 }
 
-data class BatchItem(val op: String, val summary: String)
+/** [kind] & [id]: todo / pengingat / catatan yang dibuat aksi ini (tombol "Lihat" di kartu aksi); kosong untuk aksi lain. */
+data class BatchItem(val op: String, val summary: String, val kind: String = "", val id: Long = 0) {
+    val viewable: Boolean get() = kind in listOf("todo", "reminder", "note") && id > 0
+}
 
 data class Batch(val id: Long, val status: String, val items: List<BatchItem>, val undoable: Boolean)
 
@@ -214,7 +217,7 @@ object Parse {
 
     fun batch(o: JSONObject) = Batch(
         o.long("id"), o.str("status"),
-        o.optJSONArray("items").mapObjects { BatchItem(it.str("op"), it.str("summary")) },
+        o.optJSONArray("items").mapObjects { BatchItem(it.str("op"), it.str("summary"), it.str("kind"), it.long("id")) },
         o.optBoolean("undoable"),
     )
 

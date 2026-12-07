@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,11 +51,23 @@ fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: 
     // Ketuk baris = pratinjau isi dulu; ubah lewat tombol Ubah di pratinjau / tekan lama.
     var previewing by remember { mutableStateOf<Long?>(null) }
     val ctx = LocalContext.current
+    // Bawaan: yang disematkan di atas, lalu yang paling terakhir dibuat (yang paling lama paling bawah).
     val shown = model.notes.filter { n -> (!pinnedOnly || n.pinned) && TextSearch.matches(listOf(n.title, n.content, n.list), query) }
+        .sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.id })
     // Hari = terakhir diubah (terbaru dulu, zona pengguna).
     val groups = sections(shown, model.noteGroup, model.zone,
         day = { n -> runCatching { Instant.parse(n.updatedAt).atZone(model.zone).toLocalDate().toString() }.getOrDefault("") },
         category = { it.list }, noDay = "Tanpa tanggal", newestFirst = true, order = model.groupOrders["note"].orEmpty())
+
+    // "Lihat" dari kartu aksi chat: tampilkan Semua bila catatannya tidak disematkan, lalu buka pratinjaunya.
+    LaunchedEffect(model.reveal) {
+        val rv = model.reveal?.takeIf { it.kind == "note" } ?: return@LaunchedEffect
+        model.reveal = null
+        val n = model.notes.firstOrNull { it.id == rv.id } ?: return@LaunchedEffect
+        if (!n.pinned) pinnedOnly = false
+        query = ""
+        previewing = n.id
+    }
 
     Column(modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
