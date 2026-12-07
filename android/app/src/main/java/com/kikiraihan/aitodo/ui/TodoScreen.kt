@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Edit
@@ -99,11 +100,18 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
     }
 
     Column(modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            val opts = listOf("today" to "Hari ini", "all" to "Semua", "done" to "Selesai")
-            opts.forEachIndexed { i, (k, label) ->
-                SegmentedButton(selected = filter == k, onClick = { filter = k; model.prefs.todoFilter = k },
-                    shape = SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(label) }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = if (model.inlineActions && model.showRefresh) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                val opts = listOf("today" to "Hari ini", "all" to "Semua", "done" to "Selesai")
+                opts.forEachIndexed { i, (k, label) ->
+                    SegmentedButton(selected = filter == k, onClick = { filter = k; model.prefs.todoFilter = k },
+                        shape = SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(label) }
+                }
+            }
+            // Gaya menu Datar & Penuh tanpa header: ↻ di samping filter.
+            if (model.inlineActions && model.showRefresh) {
+                IconButton(onClick = model::resync, enabled = !model.syncing) { Icon(Icons.Outlined.Refresh, "Sinkronkan sekarang") }
             }
         }
         SearchField(query, { query = it }, "Cari todo")

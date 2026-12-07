@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,7 +66,6 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -187,11 +185,12 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
             topBar = {
                 when (style) {
                     // Gaya Claude: ≡ di kiri, nama tab di tengah, aksi tab di kanan. Satu baris, tanpa judul besar.
+                    // Tanpa judul halaman (keputusan pemilik): ≡ di kiri, aksi tab di kanan saja.
                     NavStyle.Drawer -> CenterAlignedTopAppBar(
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Outlined.Menu, "Buka menu") }
                         },
-                        title = { Text(current.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) },
+                        title = {},
                         actions = { headerActions() },
                         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                             containerColor = MaterialTheme.colorScheme.background,
@@ -202,11 +201,12 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                     // Baris atas seperti header popover Mac: menu tab (ikon) + ⚙ bulat (gaya Muse). Judul besar di bawahnya.
                     NavStyle.Top -> Surface(color = MaterialTheme.colorScheme.background) {
                         Column(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
+                            // Tanpa judul besar: aksi tab (↻ / hapus chat) ikut di baris ini, konten langsung di bawahnya.
                             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 TabSegments(current, Modifier.weight(1f)) { tab = it.ordinal }
+                                headerActions()
                                 RoundIconButton(Icons.Outlined.Settings, "Pengaturan") { settings = true }
                             }
-                            LargeTitle(current, scroll, WindowInsets(0)) { headerActions() }
                         }
                     }
                     // Gaya web HP: bar tab datar (ikon + label, termasuk Pengaturan) lalu judul besar di bawahnya.
@@ -214,7 +214,8 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                         Column(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
                             FlatTabs(current, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), labels = model.navLabels,
                                 onSettings = { settings = true }) { tab = it.ordinal }
-                            LargeTitle(current, scroll, WindowInsets(0)) { headerActions() }
+                            // Tanpa judul besar; ↻ & hapus chat ada di layar tabnya (`inlineActions`).
+                            if (!model.online) OfflineStrip()
                         }
                     }
                     // Datar tanpa margin: bar menempel ke tepi layar (kiri, kanan, atas sampai status bar).
@@ -223,12 +224,16 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                             FlatTabs(current, Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets), full = true, labels = model.navLabels,
                                 onSettings = { settings = true }) { tab = it.ordinal }
                         }
-                        LargeTitle(current, scroll, WindowInsets(0)) { headerActions() }
+                        if (!model.online) OfflineStrip()
                     }
-                    // Menu di bawah: judul besar + ⚙ bulat di header.
-                    NavStyle.Bottom -> LargeTitle(current, scroll, TopAppBarDefaults.windowInsets) {
-                        headerActions()
-                        RoundIconButton(Icons.Outlined.Settings, "Pengaturan") { settings = true }
+                    // Menu di bawah: tanpa judul, hanya baris ringkas aksi tab + ⚙ bulat rata kanan.
+                    NavStyle.Bottom -> Surface(color = MaterialTheme.colorScheme.background) {
+                        Row(Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                            .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            headerActions()
+                            RoundIconButton(Icons.Outlined.Settings, "Pengaturan") { settings = true }
+                        }
                     }
                 }
             },
@@ -386,26 +391,18 @@ private fun FlatTabs(current: Tab, modifier: Modifier, full: Boolean = false, la
     }
 }
 
-/** Judul besar (nama tab) yang mengecil saat digulir; dipakai gaya menu Atas, Datar, Penuh & Bawah. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Gaya Datar & Penuh tidak punya header: penanda offline tipis di bawah bar tab (hanya saat offline). */
 @Composable
-private fun LargeTitle(
-    current: Tab,
-    scroll: androidx.compose.material3.TopAppBarScrollBehavior,
-    insets: WindowInsets,
-    actions: @Composable () -> Unit,
-) {
-    LargeTopAppBar(
-        title = { Text(current.label) },
-        actions = { actions() },
-        colors = TopAppBarDefaults.largeTopAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-            scrolledContainerColor = MaterialTheme.colorScheme.background,
-        ),
-        windowInsets = insets,
-        scrollBehavior = scroll,
-    )
+private fun OfflineStrip() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(Icons.Outlined.CloudOff, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Offline", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
+
+/** Gaya Datar & Penuh: tanpa header, jadi ↻ (tab Todo) & hapus riwayat chat ditaruh di layar tabnya sendiri. */
+val MainModel.inlineActions: Boolean get() = navStyle == NavStyle.Flat || navStyle == NavStyle.FlatFull
 
 /**
  * Drawer gaya aplikasi Claude di Android: nama aplikasi di atas, daftar menu berbentuk pil (terpilih = latar aksen lembut,

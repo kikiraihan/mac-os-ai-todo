@@ -153,6 +153,13 @@ class UiTest {
         compose.onNodeWithText("Pengaturan").assertDoesNotExist() // ikon saja
         compose.onNodeWithContentDescription("Pengaturan").assertExists()
         shot("6c-menu-penuh")
+        // Tanpa header: ↻ di samping filter Todo, hapus riwayat di samping kotak pesan.
+        compose.runOnIdle { tab.value = Tab.Chat }
+        compose.onNodeWithContentDescription("Hapus riwayat chat").assertExists()
+        shot("6e-menu-penuh-asisten")
+        compose.runOnIdle { tab.value = Tab.Todo }
+        compose.onNodeWithContentDescription("Sinkronkan sekarang").assertExists()
+        shot("6f-menu-penuh-todo")
         // Penuh + nama tab (Pengaturan → Tampilan → Nama tab di menu), diingat per gaya.
         compose.runOnIdle { m.chooseNavLabels(true) }
         compose.onNodeWithText("Pengaturan").assertExists()
