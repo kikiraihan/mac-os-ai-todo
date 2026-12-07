@@ -75,7 +75,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     /** Gaya menu tab (Pengaturan → Tampilan). */
     var navStyle by mutableStateOf(NavStyle.of(prefs.navStyle))
         private set
-    fun chooseNavStyle(s: NavStyle) { navStyle = s; prefs.navStyle = s.key }
+    fun chooseNavStyle(s: NavStyle) { navStyle = s; prefs.navStyle = s.key; navLabels = prefs.navLabels(s.key) }
+
+    /** Gaya Datar & Penuh: ikon + nama tab (true) atau ikon saja (false); diingat per gaya. */
+    var navLabels by mutableStateOf(prefs.navLabels(prefs.navStyle))
+        private set
+    fun chooseNavLabels(on: Boolean) { navLabels = on; prefs.setNavLabels(navStyle.key, on) }
 
     fun chooseTodoGroup(g: Grouping) { todoGroup = g; prefs.todoGroup = g.key }
     fun chooseReminderGroup(g: Grouping) { reminderGroup = g; prefs.reminderGroup = g.key }

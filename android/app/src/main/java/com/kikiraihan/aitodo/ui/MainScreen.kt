@@ -212,7 +212,7 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                     // Gaya web HP: bar tab datar (ikon + label, termasuk Pengaturan) lalu judul besar di bawahnya.
                     NavStyle.Flat -> Surface(color = MaterialTheme.colorScheme.background) {
                         Column(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
-                            FlatTabs(current, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                            FlatTabs(current, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), labels = model.navLabels,
                                 onSettings = { settings = true }) { tab = it.ordinal }
                             LargeTitle(current, scroll, WindowInsets(0)) { headerActions() }
                         }
@@ -220,7 +220,7 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                     // Datar tanpa margin: bar menempel ke tepi layar (kiri, kanan, atas sampai status bar).
                     NavStyle.FlatFull -> Column {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                            FlatTabs(current, Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets), full = true,
+                            FlatTabs(current, Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets), full = true, labels = model.navLabels,
                                 onSettings = { settings = true }) { tab = it.ordinal }
                         }
                         LargeTitle(current, scroll, WindowInsets(0)) { headerActions() }
@@ -335,17 +335,18 @@ private fun TabSegments(current: Tab, modifier: Modifier, onSelect: (Tab) -> Uni
  * Bar tab datar gaya web HP (`web/src/App.vue`): jalur abu-abu bersudut membulat (bukan pil), tiap item ikon + label kecil
  * di bawahnya; yang terpilih = kotak terang dengan bayangan tipis, ikon & label beraksen. Item terakhir Pengaturan
  * (membuka halaman Pengaturan, bukan tab). Tinggi 56dp (area ketuk ≥40).
- * full = gaya Penuh: bar tanpa margin & tanpa sudut membulat (selebar layar), **ikon saja** (nama = label aksesibilitas),
- * tiap ikon berjarak (padding) & bar diberi jarak tipis atas-bawah; item terpilih tetap kotak membulat dengan bayangan
- * tipis seperti Datar. Tinggi 48dp (item 40dp, area ketuk ≥40).
+ * full = gaya Penuh: bar tanpa margin & tanpa sudut membulat (selebar layar), tiap ikon berjarak (padding) & bar diberi
+ * jarak tipis atas-bawah; item terpilih tetap kotak membulat dengan bayangan tipis seperti Datar.
+ * labels = nama tab di bawah ikon (Pengaturan → Tampilan → "Nama tab di menu"); mati = **ikon saja** (nama = label
+ * aksesibilitas), bar 48dp (item 40dp, area ketuk ≥40).
  */
 @Composable
-private fun FlatTabs(current: Tab, modifier: Modifier, full: Boolean = false, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
+private fun FlatTabs(current: Tab, modifier: Modifier, full: Boolean = false, labels: Boolean = true, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val itemShape = RoundedCornerShape(9.dp)
     Row(
         modifier
-            .height(if (full) 48.dp else 56.dp)
+            .height(if (labels) (if (full) 60.dp else 56.dp) else 48.dp)
             .then(if (full) Modifier else Modifier.clip(RoundedCornerShape(12.dp)))
             .background(colors.surfaceContainerHighest)
             .padding(if (full) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else PaddingValues(3.dp))
@@ -363,12 +364,12 @@ private fun FlatTabs(current: Tab, modifier: Modifier, full: Boolean = false, on
                     .clip(itemShape)
                     .background(if (selected) colors.surfaceContainerLowest else Color.Transparent)
                     .selectable(selected = selected, role = role, onClick = onClick)
-                    .then(if (full) Modifier.semantics { contentDescription = label } else Modifier),
+                    .then(if (!labels) Modifier.semantics { contentDescription = label } else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                if (full) {
-                    // Penuh: ikon saja, nama tab dibacakan lewat label aksesibilitas
+                if (!labels) {
+                    // Ikon saja, nama tab dibacakan lewat label aksesibilitas
                     Icon(icon, null, Modifier.size(22.dp), tint = tint)
                 } else {
                     Icon(icon, null, Modifier.size(20.dp), tint = tint)

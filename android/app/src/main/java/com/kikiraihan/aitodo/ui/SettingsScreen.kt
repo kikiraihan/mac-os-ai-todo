@@ -142,6 +142,16 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
 
             GroupCard("Tampilan") {
                 NavStylePicker(model.navStyle, model::chooseNavStyle)
+                if (model.navStyle == NavStyle.Flat || model.navStyle == NavStyle.FlatFull) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Nama tab di menu")
+                            Text("Mati = ikon saja. Diingat per gaya (Datar / Penuh).",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(model.navLabels, model::chooseNavLabels)
+                    }
+                }
                 Text("Kelompokkan daftar menurut hari atau kategori. Bawaan: tanpa kelompok.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 GroupingPicker("Todo", model.todoGroup, model::chooseTodoGroup)
@@ -200,8 +210,8 @@ private fun NavStylePicker(value: NavStyle, onPick: (NavStyle) -> Unit) {
                 FilterChip(selected = value == s, onClick = { onPick(s) }, label = { Text(s.label) })
             }
         }
-        Text("Hamburger: menu & pengaturan di laci samping (≡). Atas: ikon tab di atas. Datar: ikon + nama tab di atas, " +
-            "seperti web. Penuh: ikon saja, selebar layar tanpa margin. Bawah: tab di bawah layar.",
+        Text("Hamburger: menu & pengaturan di laci samping (≡). Atas: ikon tab di atas. Datar: bar tab di atas seperti " +
+            "web. Penuh: bar yang sama selebar layar tanpa margin. Bawah: tab di bawah layar.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

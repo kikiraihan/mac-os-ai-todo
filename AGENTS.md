@@ -126,7 +126,8 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   mirip aplikasi Claude di Android)** = bar ringkas ≡ + nama tab di tengah, laci `AppDrawer` (nama aplikasi, menu pil, profil + ⚙
   di bawah; geser-buka dimatikan supaya tidak bentrok dengan geser baris); **Atas** = segmented control pil ikon saja
   (`TabSegments`) + ⚙ bulat, judul besar di bawahnya; **Datar** = bar tab gaya web HP (`FlatTabs`: jalur abu bersudut
-  membulat, ikon + label, terpilih = kotak putih beraksen, Pengaturan item terakhir) + judul besar; **Penuh** = `FlatTabs(full = true)`: bar
+  membulat, ikon + label, terpilih = kotak putih beraksen, Pengaturan item terakhir) + judul besar; Datar & Penuh punya switch **Nama tab di menu** (mati = ikon saja,
+  diingat per gaya `Prefs.navLabels(style)`, bawaan Datar nyala, Penuh mati); **Penuh** = `FlatTabs(full = true)`: bar
   **ikon saja** (tiap ikon berjarak, jarak tipis atas-bawah, tinggi 48dp) tanpa margin, selebar layar, tanpa sudut membulat, latar menyambung ke status bar (item terpilih tetap kotak
   putih membulat + bayangan tipis); **Bawah** = `NavigationBar` + judul besar & ⚙ di header. Tombol utama ＋ bulat. Chat: pesan pengguna =
   gelembung pil di kanan dan **langsung tampil** saat dikirim, jawaban asisten = teks langsung tanpa gelembung (keputusan

@@ -549,6 +549,7 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] Android: gaya menu ke-4 **Datar** (Pengaturan → Tampilan → Menu) = bar tab seperti web HP (ikon + label, Pengaturan
       di ujung); pemilih gaya menu jadi chip (4 label tidak muat di segmented control); UiTest `navStylePicker` & screenshot 6b
 - [x] Android: gaya menu ke-5 **Penuh** = Datar tanpa margin (selebar layar, tanpa sudut membulat; tab terpilih tetap kotak membulat; ikon saja, jarak tipis atas-bawah); screenshot 6c
+- [x] Android: switch "Nama tab di menu" untuk Datar & Penuh (ikon saja / ikon + nama, diingat per gaya); screenshot 6d
 - [ ] Cek di Mac sungguhan & HP
 
 ## Berikutnya

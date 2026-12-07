@@ -153,6 +153,12 @@ class UiTest {
         compose.onNodeWithText("Pengaturan").assertDoesNotExist() // ikon saja
         compose.onNodeWithContentDescription("Pengaturan").assertExists()
         shot("6c-menu-penuh")
+        // Penuh + nama tab (Pengaturan → Tampilan → Nama tab di menu), diingat per gaya.
+        compose.runOnIdle { m.chooseNavLabels(true) }
+        compose.onNodeWithText("Pengaturan").assertExists()
+        shot("6d-menu-penuh-nama")
+        compose.runOnIdle { m.chooseNavLabels(false); m.chooseNavStyle(NavStyle.Flat) }
+        assertEquals(true, m.navLabels) // Datar tetap dengan nama
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Bottom) }
         shot("7-menu-bawah")
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
@@ -330,8 +336,13 @@ class UiTest {
         compose.onNodeWithText("Datar").performScrollTo().performClick()
         assertEquals(NavStyle.Flat, m.navStyle)
         assertEquals("flat", m.prefs.navStyle)
+        compose.onNodeWithText("Nama tab di menu").assertExists()
         compose.onNodeWithText("Penuh").performClick()
         assertEquals("flatFull", m.prefs.navStyle)
+        assertEquals(false, m.navLabels) // bawaan Penuh: ikon saja
+        compose.runOnIdle { m.chooseNavLabels(true) }
+        assertEquals(true, m.prefs.navLabels("flatFull"))
+        compose.runOnIdle { m.chooseNavLabels(false) }
         shot("12-pengaturan-menu")
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
     }
