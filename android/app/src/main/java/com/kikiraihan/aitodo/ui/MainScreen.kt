@@ -89,6 +89,26 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import kotlin.math.abs
+import kotlin.math.sign
 
 /** icon = tidak terpilih (garis), selectedIcon = terpilih (terisi, aksen). */
 enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
@@ -247,12 +267,26 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
             },
             snackbarHost = { SnackbarHost(snack) },
         ) { pad ->
-            val m = Modifier.padding(pad)
-            when (current) {
-                Tab.Chat -> ChatScreen(model, m)
-                Tab.Todo -> TodoScreen(model, m, adding) { adding = false }
-                Tab.Reminders -> RemindersScreen(model, m, adding) { adding = false }
-                Tab.Notes -> NotesScreen(model, m, adding) { adding = false }
+            // Geser kiri/kanan di badan halaman = pindah tab (seperti pager). Baris yang bisa digeser (SwipeRow), carousel
+            // chip & daftar yang digulir menangani geserannya sendiri lebih dulu, jadi tab hanya pindah kalau geseran itu
+            // tidak dipakai anak (latar kosong, judul kelompok, area chat, dst.).
+            val m = Modifier.padding(pad).fillMaxSize().testTag(TAB_SWIPE_TAG).swipeTabs(current) { tab = it.ordinal }
+            AnimatedContent(
+                current, m,
+                transitionSpec = {
+                    // Tab di kanan masuk dari kanan, tab di kiri masuk dari kiri — sama dengan arah jari.
+                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                    (slideInHorizontally(tween(TAB_ANIM_MS)) { w -> dir * w / 4 } + fadeIn(tween(TAB_ANIM_MS)))
+                        .togetherWith(slideOutHorizontally(tween(TAB_ANIM_MS)) { w -> -dir * w / 4 } + fadeOut(tween(TAB_ANIM_MS / 2)))
+                },
+                label = "tab",
+            ) { t ->
+                when (t) {
+                    Tab.Chat -> ChatScreen(model, Modifier)
+                    Tab.Todo -> TodoScreen(model, Modifier, adding) { adding = false }
+                    Tab.Reminders -> RemindersScreen(model, Modifier, adding) { adding = false }
+                    Tab.Notes -> NotesScreen(model, Modifier, adding) { adding = false }
+                }
             }
         }
     }
@@ -284,6 +318,56 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
             confirmButton = { TextButton(onClick = { model.confirmClearChat = false; model.clearChat() }) { Text("Hapus", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { model.confirmClearChat = false }) { Text("Batal") } },
         )
+    }
+}
+
+/** Tag badan halaman yang bisa digeser untuk pindah tab (dipakai tes). */
+const val TAB_SWIPE_TAG = "tab-swipe"
+
+/** Lama animasi geser saat pindah tab (ketuk menu maupun geser). */
+private const val TAB_ANIM_MS = 220
+
+/** Geser minimal (bagian lebar layar) supaya tab pindah; kibasan cepat cukup TAB_SWIPE_MIN_DP. */
+private const val TAB_SWIPE_DISTANCE = 0.25f
+private const val TAB_SWIPE_MIN_DP = 48
+private const val TAB_SWIPE_VELOCITY_DP = 900
+
+/**
+ * Geser kiri/kanan untuk pindah tab: jari ke kiri = tab berikutnya (Asisten → Todo → Pengingat → Catatan), jari ke kanan
+ * = tab sebelumnya; tidak memutar di ujung. Pindah kalau digeser ≥25% lebar layar atau dikibas cepat, dengan tik getar.
+ * Berjalan di lintasan pointer biasa (Main), jadi anak yang memakai geseran horizontal lebih dulu (SwipeRow, carousel
+ * chip, kolom teks) menang — gestur ini batal kalau geserannya sudah dipakai anak, begitu juga kalau digulir vertikal.
+ */
+@Composable
+private fun Modifier.swipeTabs(current: Tab, onSelect: (Tab) -> Unit): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val tab by rememberUpdatedState(current)
+    val select by rememberUpdatedState(onSelect)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val velocity = VelocityTracker()
+            velocity.addPosition(down.uptimeMillis, down.position)
+            var total = 0f
+            val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                change.consume()
+                total += over
+            } ?: return@awaitEachGesture
+            velocity.addPosition(start.uptimeMillis, start.position)
+            val ended = horizontalDrag(start.id) { change ->
+                total += change.positionChange().x
+                velocity.addPosition(change.uptimeMillis, change.position)
+                change.consume()
+            }
+            if (!ended) return@awaitEachGesture
+            val v = velocity.calculateVelocity().x
+            val far = abs(total) >= size.width * TAB_SWIPE_DISTANCE
+            val flung = abs(total) >= TAB_SWIPE_MIN_DP.dp.toPx() && abs(v) >= TAB_SWIPE_VELOCITY_DP.dp.toPx() && sign(v) == sign(total)
+            if (!far && !flung) return@awaitEachGesture
+            val next = Tab.entries.getOrNull(tab.ordinal + if (total < 0f) 1 else -1) ?: return@awaitEachGesture
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            select(next)
+        }
     }
 }
 

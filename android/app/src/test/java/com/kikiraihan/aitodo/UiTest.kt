@@ -20,7 +20,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
@@ -171,6 +174,29 @@ class UiTest {
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
     }
 
+    /** Geser kiri/kanan di badan halaman = pindah tab; geser di baris tetap milik baris (tab tidak pindah). */
+    @Test fun swipeBetweenTabs() {
+        val m = model()
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Chat) {} } }
+        val page = compose.onNodeWithTag(com.kikiraihan.aitodo.ui.TAB_SWIPE_TAG)
+        // Jari ke kiri di area chat → tab berikutnya (Todo).
+        page.performTouchInput { swipeLeft(right - 20f, left + width * 0.4f, 300) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("Bayar listrik").assertExists()
+        assertEquals(Tab.Todo.ordinal, compose.runOnIdle { m.prefs.lastTab })
+        // Geser 300px di baris todo (cukup untuk pindah tab, belum 55% untuk aksi baris) → milik baris, tetap di tab Todo.
+        compose.onNodeWithText("Bayar listrik").performTouchInput { swipeLeft(centerX + 150f, centerX - 150f, 300) }
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals(Tab.Todo.ordinal, compose.runOnIdle { m.prefs.lastTab })
+        // Latar kosong di bawah daftar (bukan di tombol ＋): jari ke kiri → Pengingat, jari ke kanan → kembali ke Todo.
+        page.performTouchInput { swipe(Offset(left + width * 0.65f, bottom - 40f), Offset(left + width * 0.25f, bottom - 40f), 300) }
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals(Tab.Reminders.ordinal, compose.runOnIdle { m.prefs.lastTab })
+        page.performTouchInput { swipe(Offset(left + 20f, bottom - 40f), Offset(left + width * 0.6f, bottom - 40f), 300) }
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals(Tab.Todo.ordinal, compose.runOnIdle { m.prefs.lastTab })
+    }
+
     /** Ketuk baris = pratinjau dulu (judul + detail + Salin/Ubah), bukan langsung form ubah — juga todo selesai. */
     @Test fun tapOpensPreview() {
         val m = model()
@@ -315,7 +341,7 @@ class UiTest {
         compose.onNodeWithText("Lihat").performClick()
         compose.waitForIdle()
         // Pindah ke tab Todo, filter Hari ini (tenggat hari ini), pratinjau langsung terbuka.
-        assertEquals(Tab.Todo.ordinal, m.prefs.lastTab)
+        assertEquals(Tab.Todo.ordinal, compose.runOnIdle { m.prefs.lastTab })
         assertEquals(null, m.reveal)
         compose.onNodeWithText("Ubah").assertExists()
         shot("11-lihat-dari-chat")
