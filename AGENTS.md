@@ -140,7 +140,9 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan + jalan lain lewat ketuk / tekan lama. **Geser kiri/kanan
   di badan halaman = pindah tab** (`HorizontalPager` di MainScreen, pager = satu-satunya sumber tab terpilih): halaman ikut
   bergerak mengikuti jari dengan tab sebelah tampil di sampingnya, lalu menempel ke tab terdekat (≥25% lebar / kibasan cepat,
-  tik getar saat lewat tengah); jari ke kiri = tab berikutnya, tidak memutar. Hanya kalau geseran tidak dipakai anak (baris
+  tik getar saat lewat tengah); jari ke kiri = tab berikutnya, tidak memutar. Bisa dimatikan & diatur jaraknya di Pengaturan →
+  Tampilan ("Geser untuk pindah tab" bawaan nyala, "Jarak geser" Pendek 15% / Sedang 25% bawaan / Jauh 40% — `SwipeReach`,
+  disimpan lokal `Prefs.swipeTabs` / `swipeReach`). Hanya kalau geseran tidak dipakai anak (baris
   `SwipeRow`, kolom teks menang lebih dulu). Ketuk menu = halaman bergeser ke tab itu. **Ketuk baris = pratinjau dulu** (`PreviewSheet`:
   judul, meta, detail lengkap bisa dipilih + link, tombol Salin / Selesai·Jeda / Ubah; **tinggi awal selalu 70% layar** walau isinya
   sedikit — isi menggulir, tombol menempel di bawah; pegangan atas ditarik ke atas = "magnet" menempel ke ujung atas layar,

@@ -13,7 +13,8 @@ minSdk 26 (Android 8), satu APK untuk server mana pun.
   mulai digeser, getar saat batas 55% tercapai, tik saat batal (digeser balik), getar konfirmasi saat aksi jalan.
 - **Geser kiri/kanan di badan halaman = pindah tab** (pager): halaman ikut bergerak mengikuti jari dan tab sebelah tampil
   di sampingnya; jari ke kiri = tab berikutnya (Asisten → Todo → Pengingat → Catatan), jari ke kanan = sebelumnya, tidak
-  memutar di ujung. Lepas setelah ≥25% lebar layar atau dikibas cepat = menempel ke tab itu (tik getar). Geseran di baris yang bisa digeser, carousel chip & kolom teks tetap milik elemen itu — geser di
+  memutar di ujung. Lepas setelah ≥25% lebar layar atau dikibas cepat = menempel ke tab itu (tik getar). Bisa dimatikan
+  dan jaraknya diatur (Pendek 15% / Sedang 25% / Jauh 40%) di Pengaturan → Tampilan → "Geser untuk pindah tab". Geseran di baris yang bisa digeser, carousel chip & kolom teks tetap milik elemen itu — geser di
   latar kosong, judul kelompok, filter, atau area chat untuk pindah tab.
 - Gaya mengikuti aplikasi Muse: latar abu muda, daftar & pengaturan di kartu putih membulat berkelompok, tombol bulat,
   kolom cari & kotak pesan berbentuk pil.

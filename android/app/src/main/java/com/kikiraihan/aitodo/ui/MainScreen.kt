@@ -97,6 +97,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.key
 import kotlinx.coroutines.flow.drop
 
 /** icon = tidak terpilih (garis), selectedIcon = terpilih (terisi, aksen). */
@@ -123,6 +124,21 @@ enum class NavStyle(val key: String, val label: String) {
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key } ?: Drawer
+    }
+}
+
+/**
+ * Jarak geser (bagian lebar layar) supaya halaman menempel ke tab sebelah saat dilepas; kibasan cepat selalu cukup.
+ * Dipilih di Pengaturan → Tampilan → "Geser untuk pindah tab".
+ */
+enum class SwipeReach(val key: String, val label: String, val fraction: Float) {
+    Short("short", "Pendek", 0.15f),
+    Normal("normal", "Sedang", 0.25f),
+    Long("long", "Jauh", 0.4f),
+    ;
+
+    companion object {
+        fun of(key: String) = entries.firstOrNull { it.key == key } ?: Normal
     }
 }
 
@@ -274,7 +290,10 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
                 pager,
                 Modifier.padding(pad).fillMaxSize().testTag(TAB_SWIPE_TAG),
                 verticalAlignment = Alignment.Top,
-                flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = TAB_SWIPE_DISTANCE),
+                // Bisa dimatikan & diatur jaraknya di Pengaturan → Tampilan; mati = tab hanya pindah lewat menu.
+                userScrollEnabled = model.swipeTabs,
+                // key: PagerDefaults.flingBehavior mengingat jaraknya tanpa memakainya sebagai kunci, jadi dibuat ulang saat jarak diganti.
+                flingBehavior = key(model.swipeReach) { PagerDefaults.flingBehavior(pager, snapPositionalThreshold = model.swipeReach.fraction) },
                 key = { Tab.entries[it].name },
             ) { page ->
                 // ＋ hanya untuk tab yang sedang tampil (tab sebelah yang ikut tersusun saat digeser tidak ikut membuka form).
@@ -325,9 +344,6 @@ const val TAB_SWIPE_TAG = "tab-swipe"
 
 /** Lama animasi geser halaman saat tab dipilih dari menu. */
 private const val TAB_ANIM_MS = 280
-
-/** Bagian lebar layar yang harus digeser supaya halaman menempel ke tab sebelah (kibasan cepat juga cukup). */
-private const val TAB_SWIPE_DISTANCE = 0.25f
 
 /**
  * Segmented control gaya Apple, ikon saja, berbentuk pil (gaya Muse): jalur abu-abu membulat, "tombol" terang dengan bayangan tipis

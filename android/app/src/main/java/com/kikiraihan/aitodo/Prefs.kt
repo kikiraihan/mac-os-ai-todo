@@ -77,6 +77,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("refresh_meegle", true)
         set(v) = sp.edit().putBoolean("refresh_meegle", v).apply()
 
+    /** Geser kiri/kanan di badan halaman = pindah tab (pager). Bawaan: nyala. */
+    var swipeTabs: Boolean
+        get() = sp.getBoolean("swipe_tabs", true)
+        set(v) = sp.edit().putBoolean("swipe_tabs", v).apply()
+
+    /** Jarak geser supaya tab pindah: "short" / "normal" / "long" (`SwipeReach`). Bawaan: normal. */
+    var swipeReach: String
+        get() = sp.getString("swipe_reach", "normal") ?: "normal"
+        set(v) = sp.edit().putString("swipe_reach", v).apply()
+
     /** Kelompok bisa dilipat (ketuk judul kelompok = buka/tutup). Bawaan: mati. */
     var collapsibleGroups: Boolean
         get() = sp.getBoolean("collapsible_groups", false)

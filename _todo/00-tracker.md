@@ -562,10 +562,12 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] UiTest `swipeBetweenTabs` + screenshot 8 (di tengah geseran)
 - [ ] Cek di HP
 
-## v0.40.1 — Android: halaman ikut bergerak saat geser tab
+## v0.41.0 — Android: halaman ikut bergerak saat geser tab & bisa diatur
 
 - [x] Halaman ikut bergerak mengikuti jari (`HorizontalPager`, tab sebelah tampil di samping, menempel di ≥25%); ketuk
       menu = halaman bergeser ke tab itu (280 ms)
+- [x] Pengaturan → Tampilan: switch "Geser untuk pindah tab" (bawaan nyala, `Prefs.swipeTabs`) + "Jarak geser"
+      Pendek 15% / Sedang 25% (bawaan) / Jauh 40% (`SwipeReach`, `Prefs.swipeReach`); UiTest `swipeTabsSetting`, screenshot 13
 
 ## Berikutnya
 
