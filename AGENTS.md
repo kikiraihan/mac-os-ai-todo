@@ -138,9 +138,10 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   geser (kanan = aksi utama, kiri = hapus dikonfirmasi) yang **baru jalan kalau digeser lewat 55%** (`SWIPE_COMMIT`;
   kibasan cepat tidak dihitung) dengan getaran sebagai penanda: tik saat mulai digeser, getar batas di 55%, tik saat batal
   (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan + jalan lain lewat ketuk / tekan lama. **Geser kiri/kanan
-  di badan halaman = pindah tab** (`swipeTabs` di MainScreen, seperti pager: jari ke kiri = tab berikutnya, tidak memutar,
-  ≥25% lebar / kibasan cepat, tik getar) — hanya kalau geseran tidak dipakai anak (baris `SwipeRow`, carousel chip, kolom teks
-  menang lebih dulu); pindah tab beranimasi geser singkat (`AnimatedContent`). **Ketuk baris = pratinjau dulu** (`PreviewSheet`:
+  di badan halaman = pindah tab** (`HorizontalPager` di MainScreen, pager = satu-satunya sumber tab terpilih): halaman ikut
+  bergerak mengikuti jari dengan tab sebelah tampil di sampingnya, lalu menempel ke tab terdekat (≥25% lebar / kibasan cepat,
+  tik getar saat lewat tengah); jari ke kiri = tab berikutnya, tidak memutar. Hanya kalau geseran tidak dipakai anak (baris
+  `SwipeRow`, kolom teks menang lebih dulu). Ketuk menu = halaman bergeser ke tab itu. **Ketuk baris = pratinjau dulu** (`PreviewSheet`:
   judul, meta, detail lengkap bisa dipilih + link, tombol Salin / Selesai·Jeda / Ubah; **tinggi awal selalu 70% layar** walau isinya
   sedikit — isi menggulir, tombol menempel di bawah; pegangan atas ditarik ke atas = "magnet" menempel ke ujung atas layar,
   ditarik ke bawah = tutup), bukan langsung form ubah — juga untuk item yang sudah selesai (keputusan pemilik).

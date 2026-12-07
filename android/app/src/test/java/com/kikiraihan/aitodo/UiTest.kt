@@ -195,6 +195,14 @@ class UiTest {
         page.performTouchInput { swipe(Offset(left + 20f, bottom - 40f), Offset(left + width * 0.6f, bottom - 40f), 300) }
         compose.mainClock.advanceTimeBy(1000)
         assertEquals(Tab.Todo.ordinal, compose.runOnIdle { m.prefs.lastTab })
+        // Selama jari masih menempel, halaman ikut bergeser: Todo & Pengingat tampil berdampingan (screenshot 8).
+        page.performTouchInput { down(Offset(left + width * 0.7f, bottom - 40f)); moveBy(Offset(-width * 0.35f, 0f)) }
+        compose.onNodeWithText("Beli galon").assertExists()
+        compose.onNodeWithText("Minum air").assertExists()
+        shot("8-geser-tab")
+        page.performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals(Tab.Reminders.ordinal, compose.runOnIdle { m.prefs.lastTab })
     }
 
     /** Ketuk baris = pratinjau dulu (judul + detail + Salin/Ubah), bukan langsung form ubah — juga todo selesai. */
