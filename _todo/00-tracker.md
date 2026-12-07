@@ -559,8 +559,9 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] Geser di badan halaman = pindah tab seperti pager (jari ke kiri = tab berikutnya Asisten → Todo → Pengingat →
       Catatan, jari ke kanan = sebelumnya, tidak memutar); ≥25% lebar layar atau kibasan cepat, tik getar (`swipeTabs`)
 - [x] Geseran yang dipakai anak (baris `SwipeRow`, carousel chip, kolom teks, gulir vertikal) tetap milik anak
-- [x] Pindah tab (ketuk menu maupun geser) beranimasi geser singkat searah tab (`AnimatedContent`, 220 ms)
-- [x] UiTest `swipeBetweenTabs`
+- [x] Halaman ikut bergerak mengikuti jari (`HorizontalPager`, tab sebelah tampil di samping, menempel di ≥25%); ketuk
+      menu = halaman bergeser ke tab itu (280 ms)
+- [x] UiTest `swipeBetweenTabs` + screenshot 8 (di tengah geseran)
 - [ ] Cek di HP
 
 ## Berikutnya
