@@ -546,6 +546,8 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] Android: TextButton Lihat di BatchCard → `MainModel.openCreated` → pindah tab & `PreviewSheet`
 - [x] Urutan bawaan todo / pengingat / catatan = paling terakhir dibuat di atas (id menurun) di ketiga klien; kelompok
       Hari tetap urut tanggal, catatan disematkan tetap di atas, daftar Selesai tetap urut terakhir diselesaikan
+- [x] Android: gaya menu ke-4 **Datar** (Pengaturan → Tampilan → Menu) = bar tab seperti web HP (ikon + label, Pengaturan
+      di ujung); pemilih gaya menu jadi chip (4 label tidak muat di segmented control); UiTest `navStylePicker` & screenshot 6b
 - [ ] Cek di Mac sungguhan & HP
 
 ## Berikutnya

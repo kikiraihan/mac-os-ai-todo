@@ -141,6 +141,13 @@ class UiTest {
         // Gaya menu lain dari Pengaturan → Tampilan.
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Top); tab.value = Tab.Todo }
         shot("6-menu-atas")
+        // Datar (gaya web): ikon + nama tab, Pengaturan di ujung kanan.
+        compose.runOnIdle { m.chooseNavStyle(NavStyle.Flat) }
+        compose.onNodeWithText("Pengaturan").assertExists()
+        shot("6b-menu-datar")
+        compose.onNodeWithText("Pengingat").performClick()
+        compose.onNodeWithText("Minum air").assertExists()
+        compose.runOnIdle { tab.value = Tab.Todo }
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Bottom) }
         shot("7-menu-bawah")
         compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
@@ -309,6 +316,17 @@ class UiTest {
         compose.waitForIdle()
         val ids = m.prefs.itemOrder("todo")
         assertEquals(listOf(4L, 3L, 1L, 2L), ids) // diseret ke paling bawah
+    }
+
+    /** Pengaturan → Tampilan → Menu: 4 gaya, Datar = gaya web (diingat). */
+    @Test fun navStylePicker() {
+        val m = model()
+        compose.setContent { AITodoTheme { SettingsScreen(m) {} } }
+        compose.onNodeWithText("Datar").performScrollTo().performClick()
+        assertEquals(NavStyle.Flat, m.navStyle)
+        assertEquals("flat", m.prefs.navStyle)
+        shot("12-pengaturan-menu")
+        compose.runOnIdle { m.chooseNavStyle(NavStyle.Drawer) }
     }
 
     @Test fun whatsAppSettings() {
