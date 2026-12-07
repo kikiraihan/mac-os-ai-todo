@@ -86,7 +86,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
@@ -335,18 +334,19 @@ private fun TabSegments(current: Tab, modifier: Modifier, onSelect: (Tab) -> Uni
  * Bar tab datar gaya web HP (`web/src/App.vue`): jalur abu-abu bersudut membulat (bukan pil), tiap item ikon + label kecil
  * di bawahnya; yang terpilih = kotak terang dengan bayangan tipis, ikon & label beraksen. Item terakhir Pengaturan
  * (membuka halaman Pengaturan, bukan tab). Tinggi 56dp (area ketuk ≥40).
- * full = gaya Penuh: tanpa sudut membulat & tanpa jarak dalam, item terpilih kotak penuh setinggi bar (tanpa bayangan).
+ * full = gaya Penuh: bar tanpa margin & tanpa sudut membulat (selebar layar); item terpilih tetap kotak membulat
+ * dengan bayangan tipis seperti Datar.
  */
 @Composable
 private fun FlatTabs(current: Tab, modifier: Modifier, full: Boolean = false, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val itemShape = if (full) RectangleShape else RoundedCornerShape(9.dp)
+    val itemShape = RoundedCornerShape(9.dp)
     Row(
         modifier
             .height(56.dp)
             .then(if (full) Modifier else Modifier.clip(RoundedCornerShape(12.dp)))
             .background(colors.surfaceContainerHighest)
-            .then(if (full) Modifier else Modifier.padding(3.dp))
+            .padding(3.dp)
             .selectableGroup(),
     ) {
         @Composable
@@ -356,7 +356,7 @@ private fun FlatTabs(current: Tab, modifier: Modifier, full: Boolean = false, on
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .then(if (selected && !full) Modifier.shadow(1.dp, itemShape) else Modifier)
+                    .then(if (selected) Modifier.shadow(1.dp, itemShape) else Modifier)
                     .clip(itemShape)
                     .background(if (selected) colors.surfaceContainerLowest else Color.Transparent)
                     .selectable(selected = selected, role = role, onClick = onClick),
