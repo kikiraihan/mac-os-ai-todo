@@ -75,7 +75,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     /** Gaya menu tab (Pengaturan → Tampilan). */
     var navStyle by mutableStateOf(NavStyle.of(prefs.navStyle))
         private set
-    fun chooseNavStyle(s: NavStyle) { navStyle = s; prefs.navStyle = s.key }
+    fun chooseNavStyle(s: NavStyle) { navStyle = s; prefs.navStyle = s.key; navLabels = prefs.navLabels(s.key) }
+
+    /** Gaya Datar & Penuh: ikon + nama tab (true) atau ikon saja (false); diingat per gaya. */
+    var navLabels by mutableStateOf(prefs.navLabels(prefs.navStyle))
+        private set
+    fun chooseNavLabels(on: Boolean) { navLabels = on; prefs.setNavLabels(navStyle.key, on) }
 
     fun chooseTodoGroup(g: Grouping) { todoGroup = g; prefs.todoGroup = g.key }
     fun chooseReminderGroup(g: Grouping) { reminderGroup = g; prefs.reminderGroup = g.key }
@@ -176,6 +181,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     /** Pesan singkat (snackbar). */
     var message by mutableStateOf<String?>(null)
+
+    /**
+     * "Lihat" dari kartu aksi chat: item yang harus dibuka di tabnya (MainScreen pindah tab, layar tab memilih filter
+     * yang memuatnya lalu membuka pratinjau dan mengosongkan ini lagi).
+     */
+    var reveal by mutableStateOf<Reveal?>(null)
 
     val zone: ZoneId
         get() = try {
@@ -278,6 +289,27 @@ class MainModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 if (e is ApiException && e.status == 0) online = false else fail(e)
             }
+        }
+    }
+
+    /** Tombol "Lihat" di kartu aksi: baru dibuat & belum termuat → muat sekali dulu; sudah tidak ada → pesan singkat. */
+    fun openCreated(kind: String, id: Long) {
+        fun present() = when (kind) {
+            "todo" -> todos.any { it.id == id }
+            "reminder" -> reminders.any { it.id == id }
+            "note" -> notes.any { it.id == id }
+            else -> false
+        }
+        viewModelScope.launch {
+            if (!present()) try {
+                val a = api
+                todos = a.todos("all")
+                reminders = a.reminders()
+                notes = a.notes()
+            } catch (_: Exception) {
+            }
+            if (present()) reveal = Reveal(kind, id)
+            else say(when (kind) { "todo" -> "Todo itu sudah dihapus"; "reminder" -> "Pengingat itu sudah dihapus"; else -> "Catatan itu sudah dihapus" })
         }
     }
 
@@ -452,3 +484,6 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
 /** Perintah `/clear` di kotak pesan chat (sama dengan Mac `ChatCommand.isClear` & web). */
 fun isClearCommand(text: String): Boolean = text.trim().lowercase() == "/clear"
+
+/** Item yang dibuka lewat "Lihat" di kartu aksi chat: [kind] = todo | reminder | note. */
+data class Reveal(val kind: String, val id: Long)

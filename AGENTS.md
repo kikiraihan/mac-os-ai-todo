@@ -88,6 +88,14 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   Indikator "berpikir/mengetik" hanya tampil selama belum ada teks sama sekali; setelah itu teks langsung tampil dengan
   kursor ▍ berkedip, lalu diganti jawaban akhir (`done`) beserta kartu aksinya. Klien jatuh ke `POST /api/chat` kalau
   server lama (404/405). Teks stream hanya pratinjau — kartu aksi & tambahan "Perlu konfirmasimu" baru ada di `done`.
+- **Lihat dari kartu aksi chat** (web, Mac, Android): item kartu aksi untuk `todo.create` / `reminder.create` / `note.create`
+  membawa `kind` + `id` (server `assistant.Item`). Selama kartu berstatus `applied` (bukan undo/tolak), tiap item itu punya
+  tombol **Lihat** di samping ↶ Batalkan: pindah ke tab Todo / Pengingat / Catatan, pilih filter yang memuatnya (cari
+  dikosongkan), lalu langsung buka pratinjaunya (web: `src/reveal.js` `?lihat=ID` → detail terbuka + baris disorot; Mac:
+  `PopoverController.reveal` → `DetailPreview`; Android: `MainModel.openCreated` → `PreviewSheet`). Item sudah dihapus → pesan singkat.
+- **Urutan bawaan daftar** (web, Mac, Android): todo, pengingat & catatan = **yang paling terakhir dibuat di atas** (id menurun),
+  yang paling lama di bawah. Kelompok Hari/Waktu tetap urut tanggal (urutan itu berlaku di dalam tiap kelompok), catatan
+  disematkan tetap di atas, daftar Selesai tetap urut terakhir diselesaikan. Urutan manual (Mac/Android) tetap di atas aturan ini.
 - **Perintah chat** (web, Mac, Android): ketik `/clear` (huruf besar/kecil & spasi diabaikan) = hapus semua pesan, tidak
   dikirim ke asisten; tetap lewat konfirmasi yang sama dengan tombol hapus riwayat (`ChatCommand` di Client.swift,
   `isClearCommand` di Android, `send()` di `ChatView.vue`). Perintah baru = tambah di ketiganya.
@@ -114,10 +122,16 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   **Muse** (pilihan pemilik): latar abu sangat muda, daftar & pengaturan di **kartu putih membulat berkelompok**
   (`sectioned` / `groupedCell` / `GroupCard`, warna kartu = `surfaceContainerLowest`), tombol header bulat putih
   (`RoundIconButton`), kolom cari & kotak pesan berbentuk pil. Menu tab (Asisten | Todo | Pengingat | Catatan; tab bawaan Todo)
-  punya 3 gaya (`NavStyle`, Pengaturan → Tampilan → Menu, disimpan `Prefs.navStyle`): **Hamburger (bawaan, pilihan pemilik —
-  mirip aplikasi Claude di Android)** = bar ringkas ≡ + nama tab di tengah, laci `AppDrawer` (nama aplikasi, menu pil, profil + ⚙
+  punya 5 gaya (`NavStyle`, Pengaturan → Tampilan → Menu, disimpan `Prefs.navStyle`): **Hamburger (bawaan, pilihan pemilik —
+  mirip aplikasi Claude di Android)** = bar ringkas ≡ (tanpa nama tab) + aksi tab di kanan, laci `AppDrawer` (nama aplikasi, menu pil, profil + ⚙
   di bawah; geser-buka dimatikan supaya tidak bentrok dengan geser baris); **Atas** = segmented control pil ikon saja
-  (`TabSegments`) + ⚙ bulat, judul besar di bawahnya; **Bawah** = `NavigationBar` + judul besar & ⚙ di header. Tombol utama ＋ bulat. Chat: pesan pengguna =
+  (`TabSegments`) + aksi tab + ⚙ bulat dalam satu baris; **Datar** = bar tab gaya web HP (`FlatTabs`: jalur abu bersudut
+  membulat, ikon + label, terpilih = kotak putih beraksen, Pengaturan item terakhir); Datar & Penuh punya switch **Nama tab di menu** (mati = ikon saja,
+  diingat per gaya `Prefs.navLabels(style)`, bawaan Datar nyala, Penuh mati); **Penuh** = `FlatTabs(full = true)`: bar
+  **ikon saja** (tiap ikon berjarak, jarak tipis atas-bawah, tinggi 48dp) tanpa margin, selebar layar, tanpa sudut membulat, latar menyambung ke status bar (item terpilih tetap kotak
+  putih membulat + bayangan tipis); **Bawah** = `NavigationBar` + baris ringkas aksi tab & ⚙ di atas.
+  **Tidak ada judul halaman** (Asisten/Todo/… — keputusan pemilik): konten mulai tepat di bawah menu. Datar & Penuh tanpa
+  header → ↻ di samping filter tab Todo, hapus riwayat chat di samping kotak pesan (`MainModel.inlineActions`), offline = strip tipis. Tombol utama ＋ bulat. Chat: pesan pengguna =
   gelembung pil di kanan dan **langsung tampil** saat dikirim, jawaban asisten = teks langsung tanpa gelembung (keputusan
   pemilik), tiga titik "mengetik" **hanya selama belum ada teks**; jawaban mengalir kata per kata + kursor ▍ berkedip
   (`Api.chatStream`, lihat "Chat mengalir" di bawah). Aksi baris =
@@ -134,7 +148,7 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   **Kelompok bisa dilipat** (bawaan mati, `Prefs.collapsibleGroups`): mati = judul kelompok biasa tanpa buka/tutup, nyala =
   ketuk judul untuk lipat (`Folding` / `MainModel.folding`, diingat di `Prefs.collapsedGroups`); saat mencari semua kelompok
   terbuka (hasil langsung terlihat), kosongkan cari = terlipat lagi. Pengaturan → **WhatsApp** (hanya bila aktif di server). Tab
-  Asisten: hapus riwayat chat (ikon di header, dikonfirmasi); model AI bawaan dipilih di Pengaturan → Asisten. Tanggal & jam lewat
+  Asisten: hapus riwayat chat (ikon di header / di samping kotak pesan untuk Datar & Penuh, dikonfirmasi); model AI bawaan dipilih di Pengaturan → Asisten. Tanggal & jam lewat
   `DateDialog` / `TimeDialog`. Notifikasi dari kotak masuk server dengan tombol Salin / Selesai / Tunda
   (`Notifier.kt`, `ActionReceiver.kt`) — jangan membuat jadwal notifikasi sendiri di HP.
 - **Integrasi Meegle** ([`docs/INTEGRASI.md`](docs/INTEGRASI.md)): impor **satu arah** work item → todo dengan login session

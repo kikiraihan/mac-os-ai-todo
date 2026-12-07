@@ -116,6 +116,13 @@ class Prefs(context: Context) {
         get() = sp.getString("nav_style", "drawer") ?: "drawer"
         set(v) = sp.edit().putString("nav_style", v).apply()
 
+    /**
+     * Nama tab di bawah ikon untuk gaya menu Datar & Penuh, diingat per gaya (kunci = `NavStyle.key`).
+     * Bawaan: Datar pakai nama (seperti web), Penuh ikon saja.
+     */
+    fun navLabels(style: String): Boolean = sp.getBoolean("nav_labels_$style", style == "flat")
+    fun setNavLabels(style: String, on: Boolean) = sp.edit().putBoolean("nav_labels_$style", on).apply()
+
     var lastTab: Int
         get() = sp.getInt("last_tab", 1) // bawaan: tab Todo
         set(v) = sp.edit().putInt("last_tab", v).apply()

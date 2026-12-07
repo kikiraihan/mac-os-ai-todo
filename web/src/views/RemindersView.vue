@@ -7,11 +7,15 @@ import ReminderForm from '../components/ReminderForm.vue'
 import Icon from '../components/Icon.vue'
 import SwipeRow from '../components/SwipeRow.vue'
 import { touch, showSwipeHint, swipeUsed } from '../swipe'
+import { newestFirst, useReveal } from '../reveal'
 
 const editing = ref(null)
 const creating = ref(false)
-const active = computed(() => state.reminders.filter((r) => r.active))
-const inactive = computed(() => state.reminders.filter((r) => !r.active))
+// Bawaan: yang paling terakhir dibuat di atas, yang paling lama di bawah.
+const active = computed(() => state.reminders.filter((r) => r.active).sort(newestFirst))
+const inactive = computed(() => state.reminders.filter((r) => !r.active).sort(newestFirst))
+// "Lihat" dari kartu aksi chat: gulir & sorot barisnya (keduanya selalu tampil, tanpa filter).
+useReveal(() => state.reminders, () => {})
 const todoTitle = (id) => state.todos.find((x) => x.id === id)?.title
 
 async function run(fn, ok) {
@@ -62,7 +66,7 @@ function remove(r) {
     <div class="card list">
       <div v-if="!active.length" class="empty">Belum ada pengingat aktif. Buat di sini atau minta asisten: “tiap hari jam 8 ingetin minum vitamin”.</div>
       <SwipeRow v-for="r in active" :key="r.id" :leading="leadingFor(r)" :trailing="trailingFor(r)">
-        <div class="rem">
+        <div class="rem" :data-reveal="r.id">
           <div class="grow body" @click="editing = r">
             <div class="title">{{ r.title }}</div>
             <div class="meta">
@@ -85,7 +89,7 @@ function remove(r) {
       <h3 class="group">Dijeda / selesai · {{ inactive.length }}</h3>
       <div class="card list">
         <SwipeRow v-for="r in inactive" :key="r.id" :leading="leadingFor(r)" :trailing="trailingFor(r)">
-          <div class="rem off">
+          <div class="rem off" :data-reveal="r.id">
             <div class="grow body" @click="editing = r">
               <div class="title">{{ r.title }}</div>
               <div class="meta"><span>{{ r.scheduleText }}</span>

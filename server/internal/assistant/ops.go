@@ -340,6 +340,10 @@ func toOps(raw []map[string]any) ([]Op, error) {
 type Item struct {
 	Op      string `json:"op"`
 	Summary string `json:"summary"`
+	// Kind & ID menunjuk data yang baru dibuat (todo | reminder | note) supaya klien bisa
+	// menampilkan tombol "Lihat" di kartu aksi chat. Kosong untuk aksi lain & kartu konfirmasi.
+	Kind string `json:"kind,omitempty"`
+	ID   int64  `json:"id,omitempty"`
 }
 
 func todoInput(o Op) core.TodoInput {
@@ -361,6 +365,8 @@ func execute(c *core.Ctx, ops []Op) ([]Item, error) {
 			continue
 		}
 		var summary string
+		var kind string
+		var refID int64
 		switch o.Op {
 		case "todo.create":
 			creates++
@@ -370,6 +376,7 @@ func execute(c *core.Ctx, ops []Op) ([]Item, error) {
 			}
 			created[creates] = t.ID
 			summary = "Ditambahkan: " + todoLabel(c, t)
+			kind, refID = "todo", t.ID
 		case "todo.update":
 			t, err := core.UpdateTodo(c, o.TodoID, todoInput(o))
 			if err != nil {
@@ -418,6 +425,7 @@ func execute(c *core.Ctx, ops []Op) ([]Item, error) {
 				return nil, err
 			}
 			summary = "Pengingat: " + reminderLabel(c, r)
+			kind, refID = "reminder", r.ID
 		case "reminder.update":
 			in := core.ReminderInput{Title: o.Title, Message: o.Message, Schedule: o.Schedule}
 			r, err := core.UpdateReminder(c, o.ReminderID, in)
@@ -459,6 +467,7 @@ func execute(c *core.Ctx, ops []Op) ([]Item, error) {
 				return nil, err
 			}
 			summary = "Catatan ditambahkan: " + n.Title
+			kind, refID = "note", n.ID
 		case "note.update":
 			n, err := core.UpdateNote(c, o.NoteID, noteInput(o))
 			if err != nil {
@@ -505,7 +514,7 @@ func execute(c *core.Ctx, ops []Op) ([]Item, error) {
 		default:
 			return nil, fmt.Errorf("op %q tidak didukung", o.Op)
 		}
-		items = append(items, Item{Op: o.Op, Summary: summary})
+		items = append(items, Item{Op: o.Op, Summary: summary, Kind: kind, ID: refID})
 	}
 	return items, nil
 }

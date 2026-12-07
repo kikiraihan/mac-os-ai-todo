@@ -93,6 +93,10 @@ func TestCreateTodoWithReminder(t *testing.T) {
 	if len(todos) != 1 || len(rems) != 1 || rems[0].TodoID == nil || *rems[0].TodoID != todos[0].ID {
 		t.Fatalf("todos %+v rems %+v", todos, rems)
 	}
+	// Kartu aksi menunjuk data yang dibuat (tombol "Lihat" di klien).
+	if it := rep.Batch.Items; it[0].Kind != "todo" || it[0].ID != todos[0].ID || it[1].Kind != "reminder" || it[1].ID != rems[0].ID {
+		t.Fatalf("item refs %+v", it)
+	}
 	// Prompt berisi tabel kalender & data, dan JSON mode untuk kenari.
 	sys := f.requests[0]["messages"].([]any)[0].(map[string]any)["content"].(string)
 	if !strings.Contains(sys, "(besok)") || f.requests[0]["response_format"] == nil {

@@ -319,6 +319,15 @@ struct ChatMessage: Codable {
 struct BatchItem: Codable {
     let op: String
     let summary: String
+    /// Data yang dibuat aksi ini (todo | reminder | note) untuk tombol "Lihat"; nil untuk aksi lain / server lama.
+    var kind: String? = nil
+    var id: Int64? = nil
+
+    /// Tujuan tombol "Lihat" (hanya todo / pengingat / catatan yang baru dibuat).
+    var viewTarget: (kind: String, id: Int64)? {
+        guard let kind, ["todo", "reminder", "note"].contains(kind), let id, id > 0 else { return nil }
+        return (kind, id)
+    }
 }
 
 struct BatchView: Codable {
@@ -966,14 +975,13 @@ struct TodoBuckets {
             else if x.dueDate == t { today.append(x) }
             else { upcoming.append(x) }
         }
-        let byDue: (Todo, Todo) -> Bool = { a, b in
-            if a.dueDate != b.dueDate { return a.dueDate < b.dueDate }
-            if a.dueTime != b.dueTime { return (a.dueTime.isEmpty ? "99" : a.dueTime) < (b.dueTime.isEmpty ? "99" : b.dueTime) }
-            return a.id < b.id
-        }
-        overdue.sort(by: byDue)
-        today.sort(by: byDue)
-        upcoming.sort(by: byDue)
+        // Urutan bawaan: yang paling terakhir dibuat di atas, yang paling lama di bawah (id naik sesuai waktu dibuat).
+        // Mendatang tetap urut tanggal (dikelompokkan per hari di `upcomingByDay`); di dalam satu hari terbaru di atas.
+        let newest: (Todo, Todo) -> Bool = { $0.id > $1.id }
+        overdue.sort(by: newest)
+        today.sort(by: newest)
+        upcoming.sort { a, b in a.dueDate != b.dueDate ? a.dueDate < b.dueDate : a.id > b.id }
+        noDate.sort(by: newest)
     }
 
     /// Todo mendatang dikelompokkan per tanggal (urut naik) untuk tampilan "Semua" di tab Manual.

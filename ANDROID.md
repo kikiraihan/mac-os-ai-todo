@@ -13,9 +13,14 @@ minSdk 26 (Android 8), satu APK untuk server mana pun.
   mulai digeser, getar saat batas 55% tercapai, tik saat batal (digeser balik), getar konfirmasi saat aksi jalan.
 - Gaya mengikuti aplikasi Muse: latar abu muda, daftar & pengaturan di kartu putih membulat berkelompok, tombol bulat,
   kolom cari & kotak pesan berbentuk pil.
-- Menu bawaan **hamburger** seperti aplikasi Claude: ≡ di kiri bar atas (nama tab di tengah) membuka laci samping berisi
+- Menu bawaan **hamburger** seperti aplikasi Claude: ≡ di kiri bar atas membuka laci samping berisi
   tab Asisten / Todo / Pengingat / Catatan + profil & ⚙ di bawah. Bisa diganti di Pengaturan → Tampilan → Menu:
-  **Atas** (ikon tab di atas, nama tab = judul besar, ⚙ di samping) atau **Bawah** (tab di bawah layar).
+  **Atas** (ikon tab di atas, ⚙ di samping), **Datar** (seperti bar tab web di HP: ikon + nama
+  tab di atas, Pengaturan item terakhir), **Penuh** (bawaan ikon saja, bar selebar layar
+  tanpa margin & sudut membulat; tab terpilih tetap kotak putih membulat) atau **Bawah** (tab di bawah layar).
+  Tidak ada judul halaman: konten langsung mulai di bawah menu (Datar & Penuh: ↻ di samping filter Todo, hapus
+  riwayat chat di samping kotak pesan).
+  Datar & Penuh: switch **Nama tab di menu** = ikon + nama atau ikon saja (diingat per gaya).
 - Chat: pesan yang dikirim langsung tampil, tiga titik "mengetik" hanya sampai teks pertama datang, lalu jawaban
   **mengalir kata per kata** dengan kursor berkedip (jawaban asisten = teks langsung tanpa gelembung). **Cari** di Todo, Pengingat, dan Catatan (semua kata,
   huruf besar/kecil & aksen diabaikan — sama dengan Mac).

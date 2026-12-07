@@ -350,11 +350,11 @@ final class Store {
     }
 
     /// Pengingat lepas (tanpa todo): yang aktif urut waktu berbunyi berikutnya, lalu yang dijeda.
+    /// Urutan bawaan sekarang: yang paling terakhir dibuat di atas (aktif maupun dijeda).
     var looseReminders: (active: [Reminder], paused: [Reminder]) {
         let loose = reminders.filter { $0.todoId == nil }
-        // RFC3339 UTC → urutan string = urutan waktu; yang tanpa jadwal berikutnya di akhir
-        let active = loose.filter(\.active).sorted { ($0.nextFireAt.isEmpty ? "~" : $0.nextFireAt) < ($1.nextFireAt.isEmpty ? "~" : $1.nextFireAt) }
-        return (active, loose.filter { !$0.active }.sorted { $0.title.localizedCompare($1.title) == .orderedAscending })
+        let active = loose.filter(\.active).sorted { $0.id > $1.id }
+        return (active, loose.filter { !$0.active }.sorted { $0.id > $1.id })
     }
 
     /// Semua pengingat aktif (lepas & milik todo), urut waktu berbunyi berikutnya; yang tanpa jadwal di akhir.
@@ -424,7 +424,8 @@ final class Store {
                                             DispatchQueue.main.async {
                                                 var rev = max(t.rev, u.rev, rs.rev)
                                                 if case .success(let ns) = r5 {
-                                                    self.notes = ns.notes
+                                                    // Bawaan: yang paling terakhir dibuat di atas (disematkan tetap kelompok sendiri)
+                                                    self.notes = ns.notes.sorted { $0.id > $1.id }
                                                     rev = max(rev, ns.rev)
                                                 }
                                                 self.me = me
@@ -2012,15 +2013,29 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
     }
 
     /// Jawaban asisten: teks polos penuh lebar + daftar aksi di bawahnya.
-    private func addAssistant(_ text: String, items: [BatchItem] = [], muted: Bool = false, error: Bool = false) {
+    /// canView: kartu aksinya sudah dijalankan → todo / pengingat / catatan yang dibuat dapat tombol "Lihat".
+    private func addAssistant(_ text: String, items: [BatchItem] = [], muted: Bool = false, error: Bool = false, canView: Bool = false) {
         let w = PopoverController.contentWidth
         let color: NSColor = error ? Theme.danger : (muted ? .secondaryLabelColor : .labelColor)
         var views: [NSView] = [UI.text(text, width: w, size: 13, color: color, lineSpacing: 3)]
         for it in items {
             let icon = NSImageView(image: UI.symbol("checkmark.circle", 11) ?? NSImage())
             icon.contentTintColor = Theme.accent
-            let l = UI.text(it.summary, width: w - 20, size: 12, color: .secondaryLabelColor)
-            let r = UI.stack([icon, l], vertical: false, spacing: 6)
+            let target = canView ? it.viewTarget : nil
+            let l = UI.text(it.summary, width: w - 20 - (target == nil ? 0 : 52), size: 12, color: .secondaryLabelColor)
+            var parts: [NSView] = [icon, l]
+            if let target {
+                let b = NSButton(title: "Lihat", target: self, action: #selector(viewItemClicked(_:)))
+                b.isBordered = false
+                b.font = .systemFont(ofSize: 12, weight: .medium)
+                b.contentTintColor = Theme.accent
+                b.tag = Int(target.id)
+                b.identifier = NSUserInterfaceItemIdentifier(target.kind)
+                b.toolTip = "Buka di tab " + (["todo": "Todo", "reminder": "Pengingat", "note": "Catatan"][target.kind] ?? "") + " & tampilkan pratinjaunya"
+                b.setAccessibilityLabel("Lihat " + it.summary)
+                parts += [NSView(), b]
+            }
+            let r = UI.stack(parts, vertical: false, spacing: 6)
             r.alignment = .firstBaseline
             views.append(r)
         }
@@ -2150,7 +2165,7 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
                 for m in page.messages.suffix(30) {
                     let batch = m.batchId.flatMap { page.batches[String($0)] }
                     if m.role == "user" { self.addUser(m.content) } else {
-                        self.addAssistant(m.content, items: batch?.items ?? [])
+                        self.addAssistant(m.content, items: batch?.items ?? [], canView: batch?.status == "applied")
                         self.setBatch(batch)
                     }
                 }
@@ -2311,7 +2326,7 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
                 self.busy = false
                 switch r {
                 case .success(let rep):
-                    self.addAssistant(rep.assistant.content, items: rep.batch?.items ?? [])
+                    self.addAssistant(rep.assistant.content, items: rep.batch?.items ?? [], canView: rep.batch?.status == "applied")
                     self.setBatch(rep.batch)
                     if rep.batch != nil { self.store.refresh() }
                 case .failure(let e):
@@ -2333,7 +2348,8 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
                 self.busy = false
                 switch r {
                 case .success(let res):
-                    self.addAssistant(label, items: action == "confirm" ? res.batch.items : [], muted: action != "confirm")
+                    self.addAssistant(label, items: action == "confirm" ? res.batch.items : [], muted: action != "confirm",
+                                      canView: res.batch.status == "applied")
                     if action == "undo" { self.undoable = nil }
                     self.setBatch(res.batch)
                     self.store.refresh()
@@ -2347,6 +2363,56 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
     }
 
     @objc private func confirm() { batchAction(pending, "confirm", done: "Sudah kujalankan.") }
+    @objc private func viewItemClicked(_ sender: NSButton) {
+        guard let kind = sender.identifier?.rawValue else { return }
+        reveal(kind, Int64(sender.tag))
+    }
+
+    /// "Lihat" di kartu aksi chat: buka tab Todo / Pengingat / Catatan, pilih filter yang memuat item itu, gulir ke
+    /// barisnya lalu buka pratinjaunya (`DetailPreview`). Baru dibuat & belum tersinkron → sinkron sekali dulu.
+    func reveal(_ kind: String, _ id: Int64, retried: Bool = false) {
+        let found: Bool
+        switch kind {
+        case "todo": found = store.todos.contains { $0.id == id }
+        case "reminder": found = store.reminders.contains { $0.id == id }
+        case "note": found = store.notes.contains { $0.id == id }
+        default: return
+        }
+        guard found else {
+            if retried {
+                let what = ["todo": "Todo itu sudah selesai atau dihapus", "reminder": "Pengingat itu sudah dihapus",
+                            "note": "Catatan itu sudah dihapus"][kind] ?? ""
+                return addAssistant(what + ".", muted: true)
+            }
+            return store.refresh { [weak self] in self?.reveal(kind, id, retried: true) }
+        }
+        if kind == "note" {
+            select(.notes)
+            notesPane.reveal(id)
+            return
+        }
+        select(kind == "todo" ? .todo : .reminders)
+        searchField.stringValue = ""
+        editor = nil
+        if kind == "todo", let t = store.todos.first(where: { $0.id == id }) {
+            // Hari ini = terlambat & hari ini; selain itu Semua
+            scope.selectedSegment = !t.dueDate.isEmpty && t.dueDate <= Clock.ymd(Date(), store.tz) ? 0 : 1
+        } else if let r = store.reminders.first(where: { $0.id == id }) {
+            // Hari ini = pengingat lepas yang berbunyi hari ini; aktif lainnya di Semua; dijeda di Selesai
+            scope.selectedSegment = !r.active ? 2 : todayReminders.contains { $0.id == id } ? 0 : 1
+        }
+        scopeChanged()
+        view.layoutSubtreeIfNeeded()
+        // Kelompoknya terlipat / di luar batas baris → pratinjau menempel di filter
+        let anchor: NSView = (kind == "todo" ? rowViews[id] : reminderRowViews[id]) ?? scope
+        anchor.scrollToVisible(anchor.bounds)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, anchor.window != nil else { return }
+            if kind == "todo", let t = self.findTodo(id) { self.showDetail(t, from: anchor) }
+            if kind == "reminder", let r = self.findReminder(id) { self.showReminderDetail(r, from: anchor) }
+        }
+    }
+
     @objc private func reject() { batchAction(pending, "reject", done: "Oke, dibatalkan.") }
     @objc private func undo() { batchAction(undoable, "undo", done: "Aksi terakhir sudah dibatalkan.") }
     @objc private func dismissUndo() {
@@ -2850,6 +2916,7 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
 
     /// Kelompok kategori (urut abjad, "Tanpa kategori" paling bawah); di dalamnya urut tenggat seperti biasa:
     /// terlambat, hari ini, mendatang, lalu tanpa tenggat. Hari ini = hanya terlambat & hari ini.
+    /// (Sekarang di dalam kelompok: yang paling terakhir dibuat di atas, tidak lagi urut tenggat.)
     /// Urutan kelompok bisa diubah (tahan ⌃ lalu seret judul kelompok, atau klik kanan judul → Urutkan kelompok).
     private func rebuildByCategory(_ b: TodoBuckets) {
         let todos = showAll ? b.overdue + b.today + b.upcoming + b.noDate : b.overdue + b.today
@@ -2860,7 +2927,8 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         let ordered = ManualOrder.apply(names + (groups[""] == nil ? [] : [""]), order: LocalPrefs.todoGroupOrder, id: { $0 })
         var left = PopoverController.maxAllRows
         for name in ordered where left > 0 {
-            let rows = Array((groups[name] ?? []).prefix(left))
+            // Di dalam kelompok kategori: yang paling terakhir dibuat di atas
+            let rows = Array((groups[name] ?? []).sorted { $0.id > $1.id }.prefix(left))
             let start = listStack.arrangedSubviews.count
             section(name.isEmpty ? "Tanpa kategori" : name, rows)
             left -= rows.count
@@ -3108,10 +3176,10 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
             let day = max(Clock.ymd(d, store.tz), today) // terlewat = hari ini
             if days.last?.day == day { days[days.count - 1].list.append(r) } else { days.append((day, [r])) }
         }
-        // Urutan manual (⌃ + seret) berlaku di dalam tiap hari
+        // Urutan manual (⌃ + seret) berlaku di dalam tiap hari; bawaannya yang paling terakhir dibuat di atas
         func rows(_ list: [Reminder], showDay: Bool) {
             var items: [(id: Int64, view: NSView)] = []
-            for r in ManualOrder.apply(list, order: LocalPrefs.reminderOrder, id: \.id) {
+            for r in ManualOrder.apply(list.sorted { $0.id > $1.id }, order: LocalPrefs.reminderOrder, id: \.id) {
                 let row = reminderRow(r, showDay: showDay)
                 addListRow(row)
                 items.append((r.id, row))

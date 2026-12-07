@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,8 +66,9 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
         .filter { r -> TextSearch.matches(listOf(r.title, r.message, r.scheduleText, r.todoId?.let(todoTitle::get).orEmpty()), query) }
         .let { list ->
             // Selesai & jeda: yang terakhir selesai/dijeda paling atas (juga di dalam tiap kelompok).
+            // Aktif: yang paling terakhir dibuat paling atas, yang paling lama paling bawah (kelompok Hari tetap urut tanggal).
             if (showDone) list.sortedWith(compareByDescending<Reminder> { it.updatedAt }.thenByDescending { it.id })
-            else list.sortedBy { it.nextFireAt.ifBlank { "9" } }
+            else list.sortedByDescending { it.id }
         }
     // Hari = bunyi berikutnya (zona pengguna); di Selesai & jeda = hari selesai/dijeda (terbaru dulu). Kategori = kategori todo terkait.
     val order = model.groupOrders["reminder"].orEmpty()
@@ -80,6 +82,17 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
     val canSort = !showDone && query.isBlank()
     val sortMode = sorting && canSort
     val keep = model.reminders.map { it.id }.toSet()
+
+    // "Lihat" dari kartu aksi chat: pilih Aktif / Selesai & jeda sesuai pengingatnya lalu buka pratinjaunya.
+    LaunchedEffect(model.reveal) {
+        val rv = model.reveal?.takeIf { it.kind == "reminder" } ?: return@LaunchedEffect
+        model.reveal = null
+        val r = model.reminders.firstOrNull { it.id == rv.id } ?: return@LaunchedEffect
+        showDone = !r.active
+        query = ""
+        sorting = false
+        previewing = r.id
+    }
 
     Column(modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {

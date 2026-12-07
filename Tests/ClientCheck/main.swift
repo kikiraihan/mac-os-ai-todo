@@ -163,6 +163,8 @@ check(buckets.total == buckets.badge + buckets.upcoming.count + buckets.noDate.c
 // asisten tanpa AI: shortcut membuat pengingat lewat chat tidak mungkin, jadi pakai /todo + undo
 guard case .success(let rep) = wait({ api.chat("/todo tes dari Mac", $0) }) else { print("chat gagal"); exit(1) }
 check(rep.batch?.status == "applied" && rep.batch?.undoable == true, "chat /todo → kartu aksi bisa di-undo")
+check(rep.batch?.items.first?.viewTarget?.kind == "todo" && (rep.batch?.items.first?.viewTarget?.id ?? 0) > 0,
+      "kartu aksi menunjuk todo yang dibuat (tombol Lihat)")
 if let b = rep.batch, case .success(let u) = wait({ api.batch(b.id, "undo", $0) }) {
     check(u.batch.status == "undone", "undo dari Mac")
 } else { check(false, "undo dari Mac") }

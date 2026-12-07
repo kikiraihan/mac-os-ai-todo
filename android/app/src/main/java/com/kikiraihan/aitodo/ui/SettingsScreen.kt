@@ -10,6 +10,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -139,6 +142,16 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
 
             GroupCard("Tampilan") {
                 NavStylePicker(model.navStyle, model::chooseNavStyle)
+                if (model.navStyle == NavStyle.Flat || model.navStyle == NavStyle.FlatFull) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Nama tab di menu")
+                            Text("Mati = ikon saja. Diingat per gaya (Datar / Penuh).",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(model.navLabels, model::chooseNavLabels)
+                    }
+                }
                 Text("Kelompokkan daftar menurut hari atau kategori. Bawaan: tanpa kelompok.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 GroupingPicker("Todo", model.todoGroup, model::chooseTodoGroup)
@@ -183,18 +196,22 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
     }
 }
 
-/** Gaya menu tab: Hamburger (bawaan, seperti aplikasi Claude) | Atas | Bawah. */
+/**
+ * Gaya menu tab: Hamburger (bawaan, seperti aplikasi Claude) | Atas | Datar (gaya web) | Bawah.
+ * 4 pilihan tidak muat di segmented control (label "Hamburger" terpotong) → chip selebar labelnya, turun baris bila sempit.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NavStylePicker(value: NavStyle, onPick: (NavStyle) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Menu", style = MaterialTheme.typography.labelLarge)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val opts = NavStyle.entries
-            opts.forEachIndexed { i, s ->
-                SegmentedButton(value == s, { onPick(s) }, SegmentedButtonDefaults.itemShape(i, opts.size), icon = {}) { Text(s.label) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NavStyle.entries.forEach { s ->
+                FilterChip(selected = value == s, onClick = { onPick(s) }, label = { Text(s.label) })
             }
         }
-        Text("Hamburger: menu & pengaturan di laci samping (≡). Atas: ikon tab di atas. Bawah: tab di bawah layar.",
+        Text("Hamburger: menu & pengaturan di laci samping (≡). Atas: ikon tab di atas. Datar: bar tab di atas seperti " +
+            "web. Penuh: bar yang sama selebar layar tanpa margin. Bawah: tab di bawah layar.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -537,6 +537,23 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       UiTest `sortTodos`, `dragTodoHandle`, ListToolsTest `itemOrderAndDrag`
 - [ ] Cek rasa seret ≡ di HP sungguhan (getar, gulir otomatis belum ada saat diseret ke ujung layar)
 
+## v0.39.0 — tombol "Lihat" di kartu aksi chat & urutan terbaru dibuat
+
+- [x] Server: item kartu aksi untuk `todo.create` / `reminder.create` / `note.create` membawa `kind` + `id` (tes assistant)
+- [x] Web: tombol Lihat per item (kartu sudah dijalankan) → `/todo|/pengingat|/catatan?lihat=ID` (`src/reveal.js`): filter
+      yang memuatnya dipilih, detail dibuka, baris digulir & disorot
+- [x] Mac: tautan Lihat di bawah jawaban asisten → tab Todo / Pengingat / Catatan, filter yang memuatnya, `DetailPreview`
+- [x] Android: TextButton Lihat di BatchCard → `MainModel.openCreated` → pindah tab & `PreviewSheet`
+- [x] Urutan bawaan todo / pengingat / catatan = paling terakhir dibuat di atas (id menurun) di ketiga klien; kelompok
+      Hari tetap urut tanggal, catatan disematkan tetap di atas, daftar Selesai tetap urut terakhir diselesaikan
+- [x] Android: gaya menu ke-4 **Datar** (Pengaturan → Tampilan → Menu) = bar tab seperti web HP (ikon + label, Pengaturan
+      di ujung); pemilih gaya menu jadi chip (4 label tidak muat di segmented control); UiTest `navStylePicker` & screenshot 6b
+- [x] Android: gaya menu ke-5 **Penuh** = Datar tanpa margin (selebar layar, tanpa sudut membulat; tab terpilih tetap kotak membulat; ikon saja, jarak tipis atas-bawah); screenshot 6c
+- [x] Android: switch "Nama tab di menu" untuk Datar & Penuh (ikon saja / ikon + nama, diingat per gaya); screenshot 6d
+- [x] Android: tanpa judul halaman di semua gaya menu, konten rata atas; Datar & Penuh: ↻ di samping filter Todo, hapus
+      chat di samping kotak pesan, strip Offline; screenshot 6e/6f
+- [ ] Cek di Mac sungguhan & HP
+
 ## Berikutnya
 
 

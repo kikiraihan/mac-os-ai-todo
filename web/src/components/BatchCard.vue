@@ -1,17 +1,24 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { post } from '../api'
 import { toast, errorText } from '../store'
+import { revealTarget } from '../reveal'
 
 const props = defineProps({ batch: { type: Object, required: true } })
 const emit = defineEmits(['update'])
 const busy = ref(false)
+const router = useRouter()
+
+// "Lihat" hanya untuk todo / pengingat / catatan yang dibuat kartu ini dan belum di-undo.
+const target = (it) => (props.batch.status === 'applied' ? revealTarget(it) : null)
 
 const icons = {
   'todo.create': '➕', 'todo.update': '✏️', 'todo.complete': '✅', 'todo.reopen': '↩️', 'todo.delete': '🗑',
   'todo.archiveDone': '📦', 'reminder.create': '🔔', 'reminder.update': '🔔', 'reminder.pause': '⏸',
   'reminder.resume': '▶️', 'reminder.snooze': '⏰', 'reminder.delete': '🗑', 'memory.add': '🧠',
-  'memory.update': '🧠', 'memory.remove': '🧠',
+  'memory.update': '🧠', 'memory.remove': '🧠', 'note.create': '📝', 'note.update': '📝', 'note.pin': '📌',
+  'note.unpin': '📌', 'note.delete': '🗑',
 }
 const statusText = computed(() => ({
   pending: 'Menunggu konfirmasi',
@@ -39,7 +46,10 @@ async function act(action) {
 <template>
   <div class="batch" :class="batch.status">
     <ul>
-      <li v-for="(it, i) in batch.items" :key="i"><span class="ic">{{ icons[it.op] || '•' }}</span>{{ it.summary }}</li>
+      <li v-for="(it, i) in batch.items" :key="i">
+        <span class="ic">{{ icons[it.op] || '•' }}</span><span class="grow">{{ it.summary }}</span>
+        <button v-if="target(it)" class="btn sm view" :aria-label="`Lihat ${it.summary}`" @click="router.push(target(it))">Lihat</button>
+      </li>
     </ul>
     <div class="batch-foot">
       <span v-if="statusText" class="small muted">{{ statusText }}</span>
@@ -87,6 +97,10 @@ li {
 }
 .ic {
   width: 20px;
+  flex-shrink: 0;
+}
+li .view {
+  align-self: center;
   flex-shrink: 0;
 }
 .batch-foot {
