@@ -287,6 +287,12 @@ final class NotesPane: NSView, NSGestureRecognizerDelegate, NSTextFieldDelegate,
             self.closeAdvanced()
             self.window?.makeFirstResponder(self.titleField)
         }
+        // ⤢ = lanjut di jendela besar (isian ikut terbawa), kartu cepat dikosongkan
+        e.onExpand = { [weak self] cur in
+            guard let self, self.app.openNoteWindow(cur) else { return }
+            self.closeAdvanced()
+            self.titleField.stringValue = ""
+        }
         e.onSave = { [weak self, weak e] body in
             guard let self, let e else { return }
             e.busy = true
@@ -644,6 +650,10 @@ final class NotesPane: NSView, NSGestureRecognizerDelegate, NSTextFieldDelegate,
         guard let n = find(id) else { return }
         let e = NoteEditor(note: n, lists: lists)
         e.onCancel = { [weak self] in self?.endEdit() }
+        e.onExpand = { [weak self] cur in
+            guard let self, self.app.openNoteWindow(cur) else { return }
+            self.endEdit()
+        }
         e.onDelete = { [weak self] in self?.delete(n) }
         e.onSave = { [weak self, weak e] body in
             guard let self, let e else { return }
@@ -738,6 +748,7 @@ final class NotesPane: NSView, NSGestureRecognizerDelegate, NSTextFieldDelegate,
 ///   │                                           │
 ///   │ Kategori [Link            ▾]  ☐ Sematkan  │
 ///   └ pesan galat         [Hapus…] [Batal] [Simpan] ┘
+/// `full: true` = jendela edit besar (EditorWindow, dari ⤢ di kartu): judul form, isi = TextArea yang ikut membesar.
 final class NoteEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
     let note: Note
     let titleField = NSTextField()
@@ -748,14 +759,23 @@ final class NoteEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
     private let cancelButton = NSButton(title: "Batal", target: nil, action: nil)
     private let saveButton = NSButton(title: "Simpan", target: nil, action: nil)
     private let deleteButton = NSButton(title: "Hapus…", target: nil, action: nil)
+    /// Mode besar: isi = TextArea; contentField hanya untuk kartu di popover.
+    private lazy var contentArea = TextArea(text: note.content, placeholder: "Isi: teks, link, daftar (satu butir per baris)…",
+                                            minHeight: 200, label: "Isi catatan")
+    private let expandButton = NSButton(image: UI.symbol("arrow.up.left.and.arrow.down.right", 11) ?? NSImage(),
+                                        target: nil, action: nil)
+    private let full: Bool
 
     var onSave: (([String: Any]) -> Void)?
     var onCancel: (() -> Void)?
     var onDelete: (() -> Void)?
+    /// Kartu di popover: ⤢ = pindah ke jendela edit besar dengan isian saat ini (nil = tombol disembunyikan).
+    var onExpand: ((Note) -> Void)? { didSet { expandButton.isHidden = full || onExpand == nil } }
     var busy = false { didSet { [saveButton, cancelButton, deleteButton].forEach { $0.isEnabled = !busy } } }
 
-    init(note: Note, lists: [String]) {
+    init(note: Note, lists: [String], full: Bool = false) {
         self.note = note
+        self.full = full
         super.init(frame: .zero)
         build(lists)
     }
@@ -814,17 +834,47 @@ final class NoteEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
         error.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         var rows: [NSView] = []
-        if note.id == 0 {
+        if full {
+            rows.append(UI.label(note.id == 0 ? "Catatan baru" : "Ubah catatan", size: 15, weight: .semibold))
+        } else if note.id == 0 {
             rows.append(UI.label("Catatan baru", size: 12, weight: .semibold, color: .secondaryLabelColor))
             saveButton.title = "Simpan"
         }
         let meta = UI.stack([listBox, pinCheck], vertical: false, spacing: 8)
         var buttonViews: [NSView] = [error, NSView(), cancelButton, saveButton]
         if note.id != 0 { buttonViews.insert(deleteButton, at: 2) }
+        if full {
+            // Ukuran biasa seperti lembar Pengaturan; ↩ di isi = baris baru → Simpan lewat ⌘↩
+            for c in [listBox, pinCheck, cancelButton, saveButton, deleteButton] as [NSControl] {
+                c.controlSize = .regular
+                c.font = .systemFont(ofSize: NSFont.systemFontSize)
+            }
+            cancelButton.keyEquivalent = "\u{1b}"
+            saveButton.keyEquivalent = "\r"
+            saveButton.keyEquivalentModifierMask = .command
+            saveButton.toolTip = "Simpan (⌘↩)"
+        } else {
+            // ⤢ di kiri baris tombol: buka form ini di jendela besar (kolom isi lega)
+            expandButton.isBordered = false
+            expandButton.contentTintColor = .secondaryLabelColor
+            expandButton.toolTip = "Buka di jendela besar"
+            expandButton.setAccessibilityLabel("Buka di jendela besar")
+            expandButton.target = self
+            expandButton.action = #selector(expandTapped)
+            expandButton.isHidden = onExpand == nil
+            buttonViews.insert(expandButton, at: 0)
+        }
         let buttons = UI.stack(buttonViews, vertical: false, spacing: 8)
-        rows += [titleField, contentField, meta, buttons]
-        let form = UI.stack(rows, spacing: 8)
+        rows += [titleField, full ? contentArea : contentField, meta, buttons]
+        let form = UI.stack(rows, spacing: full ? 12 : 8)
         for v in rows { v.widthAnchor.constraint(equalTo: form.widthAnchor).isActive = true }
+
+        if full {
+            form.distribution = .fill // sisa tinggi jendela → kolom isi
+            addSubview(form)
+            UI.pin(form, to: self, top: 20, left: 20, bottom: 20, right: 20)
+            return
+        }
 
         let card = RoundedBox(fill: .controlBackgroundColor, stroke: Theme.accent, radius: 12)
         card.addSubview(form)
@@ -839,10 +889,20 @@ final class NoteEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
         error.isHidden = false
     }
 
+    /// Isian saat ini sebagai Note (id & data lain tetap) — dibawa ke jendela edit besar lewat ⤢.
+    @objc private func expandTapped() {
+        var n = note
+        n.title = titleField.stringValue
+        n.content = full ? contentArea.string : contentField.stringValue
+        n.list = listBox.stringValue
+        n.pinned = pinCheck.state == .on
+        onExpand?(n)
+    }
+
     @objc private func save() {
         guard !busy else { return }
         let title = titleField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        let content = contentField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let content = (full ? contentArea.string : contentField.stringValue).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty || !content.isEmpty else { return showError("Isi judul atau isinya dulu.") }
         error.isHidden = true
         onSave?([
