@@ -1361,6 +1361,135 @@ final class DetailTextView: NSTextView {
     }
 }
 
+/// NSTextView teks polos dengan placeholder. Esc diteruskan ke form (= Batal, bukan daftar pelengkap kata),
+/// Tab / ⇧Tab = pindah kolom (bukan karakter tab).
+final class PlaceholderTextView: NSTextView {
+    var placeholder = "" { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty, !placeholder.isEmpty else { return }
+        let x = textContainerInset.width + (textContainer?.lineFragmentPadding ?? 0)
+        (placeholder as NSString).draw(at: NSPoint(x: x, y: textContainerInset.height), withAttributes: [
+            .font: font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize),
+            .foregroundColor: NSColor.placeholderTextColor,
+        ])
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        needsDisplay = true
+    }
+
+    override func cancelOperation(_ sender: Any?) { nextResponder?.cancelOperation(sender) }
+    override func insertTab(_ sender: Any?) { window?.selectNextKeyView(sender) }
+    override func insertBacktab(_ sender: Any?) { window?.selectPreviousKeyView(sender) }
+}
+
+/// Kolom teks panjang untuk jendela / lembar edit besar (detail todo, isi catatan, pesan pengingat):
+/// NSTextView di dalam NSScrollView — ↩ = baris baru, menggulir, undo, ⌘F cari, ikut membesar bersama jendela.
+/// Teks polos tanpa koreksi otomatis supaya link, perintah (`--resume`) & kode tidak berubah.
+final class TextArea: NSScrollView {
+    let textView = PlaceholderTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 120))
+    var string: String {
+        get { textView.string }
+        set { textView.string = newValue }
+    }
+
+    init(text: String, placeholder: String, minHeight: CGFloat, label: String) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: minHeight))
+        let tv = textView
+        tv.isRichText = false
+        tv.importsGraphics = false
+        tv.allowsUndo = true
+        tv.usesFindBar = true
+        tv.isIncrementalSearchingEnabled = true
+        tv.isAutomaticQuoteSubstitutionEnabled = false
+        tv.isAutomaticDashSubstitutionEnabled = false
+        tv.isAutomaticTextReplacementEnabled = false
+        tv.isAutomaticSpellingCorrectionEnabled = false
+        tv.isAutomaticLinkDetectionEnabled = false
+        tv.font = .systemFont(ofSize: NSFont.systemFontSize)
+        tv.textColor = .labelColor
+        tv.backgroundColor = .textBackgroundColor
+        tv.drawsBackground = true
+        tv.textContainerInset = NSSize(width: 4, height: 6)
+        tv.minSize = .zero
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.widthTracksTextView = true
+        tv.textContainer?.containerSize = NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude)
+        tv.string = text
+        tv.placeholder = placeholder
+        tv.setAccessibilityLabel(label)
+        documentView = tv
+        hasVerticalScroller = true
+        autohidesScrollers = true
+        borderType = .bezelBorder
+        translatesAutoresizingMaskIntoConstraints = false
+        heightAnchor.constraint(greaterThanOrEqualToConstant: minHeight).isActive = true
+        // Sisa ruang jendela diberikan ke kolom ini (bukan ke judul / tombol)
+        setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .vertical)
+    }
+
+    required init?(coder: NSCoder) { fatalError("tidak dipakai") }
+}
+
+/// Jendela edit besar (todo / catatan), dibuka dari tombol ⤢ di kartu ubah / isian lengkap popover.
+/// Ukuran & posisinya diingat, kolom detail/isi memenuhi sisa ruang. Satu jendela sekaligus;
+/// menutup jendela = Batal (perubahan yang belum disimpan dibuang, sama dengan kartu di popover).
+final class EditorWindow: NSObject, NSWindowDelegate {
+    static let shared = EditorWindow()
+    private var window: NSWindow?
+
+    /// false = jendela edit lain masih terbuka (dibawa ke depan, isinya tidak diganti).
+    @discardableResult
+    func show(_ content: NSView, title: String, focus: NSView) -> Bool {
+        if bringToFront() { return false }
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 560),
+                         styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
+        w.title = title // judul tetap terbaca di Mission Control / ⌘`; di jendela diwakili judul form
+        w.titleVisibility = .hidden
+        w.titlebarAppearsTransparent = true
+        w.isReleasedWhenClosed = false
+        w.contentView = content
+        w.contentMinSize = NSSize(width: 440, height: 380)
+        w.delegate = self
+        let name = "AITodo.EditorWindow"
+        if !w.setFrameUsingName(name) { w.center() }
+        w.setFrameAutosaveName(name)
+        window = w
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+        w.makeFirstResponder(focus)
+        if let f = focus as? NSTextField {
+            f.currentEditor()?.selectedRange = NSRange(location: f.stringValue.utf16.count, length: 0)
+        }
+        return true
+    }
+
+    var hostWindow: NSWindow? { window }
+
+    /// Jendela edit sudah terbuka → bawa ke depan (dengan bunyi) dan kembalikan true; isinya tidak diganti.
+    func bringToFront() -> Bool {
+        guard let w = window else { return false }
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+        NSSound.beep()
+        return true
+    }
+
+    func close() { window?.close() }
+
+    func windowWillClose(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        window?.contentView = nil
+        window = nil
+    }
+}
+
 /// Pratinjau detail todo (NSPopover, gaya Quick Look ringkas):
 ///   ┌ Riset laptop                 ┐  ← judul (bisa dipilih)
 ///   │ Besok 09:00 · Kantor          │
@@ -2787,6 +2916,13 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
                                              kind: daily ? "daily" : "once", todoId: Int64(quickTodoPopup.selectedTag()))
             let e = ReminderEditor(reminder: nil, todos: store.todos, tz: store.tz, compact: true, draft: draft)
             e.onCancel = { [weak self] in self?.closeAdvanced(focus: true) }
+            // ⤢ = lanjut di lembar Pengaturan → Pengingat (kolom pesan lebih besar), isian ikut terbawa
+            e.onExpand = { [weak self] d in
+                guard let self else { return }
+                self.closeAdvanced(focus: false)
+                self.resetQuickCard()
+                self.app.editReminder(nil, draft: d)
+            }
             e.onSave = { [weak self, weak e] body in
                 guard let self, let e else { return }
                 e.busy = true
@@ -2806,6 +2942,11 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
             let lists = Array(Set(store.todos.map(\.list).filter { !$0.isEmpty })).sorted()
             let e = TodoEditor(todo: blank, lists: lists, tz: store.tz)
             e.onCancel = { [weak self] in self?.closeAdvanced(focus: true) }
+            e.onExpand = { [weak self] cur in
+                guard let self, self.app.openTodoWindow(cur) else { return }
+                self.closeAdvanced(focus: false)
+                self.resetQuickCard()
+            }
             e.onSave = { [weak self, weak e] fields in
                 guard let self, let e else { return }
                 e.busy = true
@@ -3864,6 +4005,11 @@ final class PopoverController: NSViewController, NSGestureRecognizerDelegate {
         let lists = Array(Set(store.todos.map(\.list).filter { !$0.isEmpty })).sorted()
         let e = TodoEditor(todo: t, lists: lists, tz: store.tz)
         e.onCancel = { [weak self] in self?.endEdit() }
+        // ⤢ = lanjut ubah di jendela besar (isian saat ini ikut terbawa)
+        e.onExpand = { [weak self] cur in
+            guard let self, self.app.openTodoWindow(cur) else { return }
+            self.endEdit()
+        }
         e.onSave = { [weak self, weak e] fields in
             guard let self, let e else { return }
             e.busy = true
@@ -4235,12 +4381,19 @@ final class TodoEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
     private let saveButton = NSButton(title: "Simpan", target: nil, action: nil)
     private let deleteButton = NSButton(title: "Hapus…", target: nil, action: nil)
     private let notesField = NSTextField()
+    /// Mode lengkap (lembar / jendela besar): detail = TextArea yang menggulir & ikut membesar.
+    private lazy var notesArea = TextArea(text: todo.notes, placeholder: "Detail (opsional): link, rincian, daftar…",
+                                          minHeight: 160, label: "Detail")
+    private let expandButton = NSButton(image: UI.symbol("arrow.up.left.and.arrow.down.right", 11) ?? NSImage(),
+                                        target: nil, action: nil)
     private let full: Bool
     private static let priorities = ["low", "normal", "high"]
 
     var onSave: (([String: String]) -> Void)?
     var onCancel: (() -> Void)?
     var onDelete: (() -> Void)?
+    /// Kartu di popover: ⤢ = pindah ke jendela edit besar dengan isian saat ini (nil = tombol disembunyikan).
+    var onExpand: ((Todo) -> Void)? { didSet { expandButton.isHidden = full || onExpand == nil } }
     var busy = false { didSet { [saveButton, cancelButton, deleteButton].forEach { $0.isEnabled = !busy } } }
 
     init(todo: Todo, lists: [String], tz: TimeZone, full: Bool = false) {
@@ -4327,6 +4480,7 @@ final class TodoEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
         var buttonViews: [NSView] = [error, NSView(), cancelButton, saveButton]
         var rows: [NSView] = [titleField, meta, when]
         // Detail (opsional): link, rincian, daftar catatan — ↩ = baris baru. Ada di kartu ubah & lembar penuh.
+        // Mode lengkap memakai notesArea (TextArea); notesField hanya untuk kartu di popover.
         notesField.stringValue = todo.notes
         notesField.placeholderString = "Detail (opsional): link, rincian, daftar…"
         notesField.bezelStyle = .roundedBezel
@@ -4342,7 +4496,7 @@ final class TodoEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
             notesField.controlSize = .small
             notesField.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         }
-        rows.insert(notesField, at: 1)
+        rows.insert(full ? notesArea : notesField, at: 1)
         if full {
             let head = UI.label(todo.id == 0 ? "Todo baru" : "Ubah todo", size: 15, weight: .semibold)
             rows.insert(head, at: 0)
@@ -4355,11 +4509,25 @@ final class TodoEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
             }
             [cancelButton, saveButton, deleteButton].forEach { $0.controlSize = .regular }
             cancelButton.keyEquivalent = "\u{1b}"
-            saveButton.keyEquivalent = "\r" // lembar: ↩ = Simpan (tombol bawaan)
+            // ↩ di kolom detail = baris baru → Simpan lewat ⌘↩ (↩ di kolom judul tetap menyimpan)
+            saveButton.keyEquivalent = "\r"
+            saveButton.keyEquivalentModifierMask = .command
+            saveButton.toolTip = "Simpan (⌘↩)"
         } else if todo.id == 0 {
             // Popover → Isian lengkap: judul kecil seperti judul kelompok daftar
             rows.insert(UI.label("Todo baru", size: 12, weight: .semibold, color: .secondaryLabelColor), at: 0)
             saveButton.title = "Tambah"
+        }
+        if !full {
+            // ⤢ di kiri baris tombol: buka form ini di jendela besar (kolom detail lega)
+            expandButton.isBordered = false
+            expandButton.contentTintColor = .secondaryLabelColor
+            expandButton.toolTip = "Buka di jendela besar"
+            expandButton.setAccessibilityLabel("Buka di jendela besar")
+            expandButton.target = self
+            expandButton.action = #selector(expandTapped)
+            expandButton.isHidden = onExpand == nil
+            buttonViews.insert(expandButton, at: 0)
         }
         let buttons = UI.stack(buttonViews, vertical: false, spacing: 8)
         rows.append(buttons)
@@ -4368,6 +4536,7 @@ final class TodoEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
         listBox.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         if full {
+            form.distribution = .fill // sisa tinggi lembar / jendela → kolom detail
             form.translatesAutoresizingMaskIntoConstraints = false
             addSubview(form)
             UI.pin(form, to: self, top: 20, left: 20, bottom: 20, right: 20)
@@ -4382,6 +4551,21 @@ final class TodoEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
     }
 
     @objc private func deleteTapped() { onDelete?() }
+
+    /// Isian saat ini sebagai Todo (id & data lain tetap) — dibawa ke jendela edit besar.
+    private func current() -> Todo {
+        var t = todo
+        let hasDate = dateCheck.state == .on
+        t.title = titleField.stringValue
+        t.notes = full ? notesArea.string : notesField.stringValue
+        t.list = listBox.stringValue
+        t.priority = TodoEditor.priorities[max(0, priority.indexOfSelectedItem)]
+        t.dueDate = hasDate ? Clock.ymd(datePicker.dateValue, tz) : ""
+        t.dueTime = hasDate && timeCheck.state == .on ? Clock.hm(timePicker.dateValue, tz) : ""
+        return t
+    }
+
+    @objc private func expandTapped() { onExpand?(current()) }
 
     /// Jam hanya bisa dipakai kalau ada tanggal (aturan yang sama dengan server & web).
     @objc private func checksChanged() {
@@ -4411,7 +4595,7 @@ final class TodoEditor: NSView, NSTextFieldDelegate, NSComboBoxDelegate {
             "dueDate": hasDate ? Clock.ymd(datePicker.dateValue, tz) : "",
             "dueTime": hasTime ? Clock.hm(timePicker.dateValue, tz) : "",
         ]
-        fields["notes"] = notesField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        fields["notes"] = (full ? notesArea.string : notesField.stringValue).trimmingCharacters(in: .whitespacesAndNewlines)
         onSave?(fields)
     }
 
@@ -5300,9 +5484,10 @@ final class TodoPage: NSViewController, NSTableViewDataSource, NSTableViewDelega
         guard let window = view.window, sheetWindow == nil else { return }
         let lists = Array(Set((store.todos + doneTodos).map(\.list).filter { !$0.isEmpty })).sorted()
         let e = TodoEditor(todo: t, lists: lists, tz: store.tz, full: true)
-        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        // Lembar bisa diperbesar (tarik tepinya): kolom detail ikut membesar
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 300), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         sheet.contentView = e
-        e.widthAnchor.constraint(equalToConstant: 460).isActive = true
+        e.widthAnchor.constraint(greaterThanOrEqualToConstant: 460).isActive = true
         let close = { [weak self, weak sheet] in
             guard let sheet else { return }
             window.endSheet(sheet)
@@ -5645,17 +5830,19 @@ final class ReminderPage: NSViewController, NSTableViewDataSource, NSTableViewDe
     func controlTextDidChange(_ obj: Notification) { reload() }
     @objc private func addTapped() { edit(nil) }
 
-    /// Lembar pengingat baru (nil) / ubah, di atas jendela Pengaturan.
-    func edit(_ r: Reminder?) {
+    /// Lembar pengingat baru (nil) / ubah, di atas jendela Pengaturan. draft = isian awal pengingat baru
+    /// (dari kartu popover lewat ⤢).
+    func edit(_ r: Reminder?, draft: ReminderEditor.Draft? = nil) {
         guard store.connected, let window = view.window, sheetWindow == nil else { return }
-        let e = ReminderEditor(reminder: r, todos: store.todos, tz: store.tz)
-        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        let e = ReminderEditor(reminder: r, todos: store.todos, tz: store.tz, draft: draft)
+        // Lembar bisa diperbesar (tarik tepinya): kolom pesan ikut membesar
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 300), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         sheet.contentView = e
-        e.widthAnchor.constraint(equalToConstant: 460).isActive = true
+        e.widthAnchor.constraint(greaterThanOrEqualToConstant: 460).isActive = true
         let fit = { [weak e, weak sheet] in
             guard let e, let sheet else { return }
             e.layoutSubtreeIfNeeded()
-            sheet.setContentSize(NSSize(width: 460, height: max(200, e.fittingSize.height)))
+            sheet.setContentSize(NSSize(width: max(460, sheet.contentLayoutRect.width), height: max(200, e.fittingSize.height)))
         }
         e.onLayoutChange = fit
         let close = { [weak self, weak sheet] in
@@ -5768,6 +5955,11 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
         var kind: String
         /// Todo terkait dari kartu cepat (0 = tanpa todo).
         var todoId: Int64 = 0
+        /// Pesan / detail yang sudah diketik (⤢ dari kartu popover ke lembar besar).
+        var message = ""
+        /// Hari (1 = Sen … 7 = Min) & tanggal bulanan yang sudah dipilih (nil = bawaan).
+        var weekdays: [Int]? = nil
+        var monthDay: Int? = nil
     }
     let reminder: Reminder?
     let tz: TimeZone
@@ -5775,6 +5967,11 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
     private let draft: Draft?
     let titleField = NSTextField()
     private let messageField = NSTextField()
+    /// Lembar (bukan ringkas): pesan = TextArea yang menggulir & ikut membesar.
+    private lazy var messageArea = TextArea(text: reminder?.message ?? draft?.message ?? "", placeholder: "Pesan / detail (opsional)",
+                                            minHeight: 96, label: "Pesan")
+    private let expandButton = NSButton(image: UI.symbol("arrow.up.left.and.arrow.down.right", 11) ?? NSImage(),
+                                        target: nil, action: nil)
     private let todoPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let kindPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let datePicker = NSDatePicker()
@@ -5798,6 +5995,8 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
     var onCancel: (() -> Void)?
     var onDelete: (() -> Void)?
     var onLayoutChange: (() -> Void)?
+    /// Kartu ringkas pengingat baru: ⤢ = pindah ke lembar besar dengan isian saat ini (nil = tombol disembunyikan).
+    var onExpand: ((Draft) -> Void)? { didSet { expandButton.isHidden = !compact || onExpand == nil } }
     var busy = false { didSet { [saveButton, cancelButton, deleteButton].forEach { $0.isEnabled = !busy } } }
 
     init(reminder: Reminder?, todos: [Todo], tz: TimeZone, compact: Bool = false, draft: Draft? = nil) {
@@ -5828,7 +6027,7 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
         titleField.bezelStyle = .roundedBezel
         titleField.delegate = self
         titleField.setAccessibilityLabel("Judul pengingat")
-        messageField.stringValue = r?.message ?? ""
+        messageField.stringValue = r?.message ?? draft?.message ?? ""
         messageField.placeholderString = "Pesan (opsional)"
         messageField.bezelStyle = .roundedBezel
         messageField.delegate = self
@@ -5902,10 +6101,10 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
 
         weekdays.setAccessibilityLabel("Hari")
         for (i, _) in (0..<7).enumerated() { weekdays.setWidth(compact ? 34 : 40, forSegment: i) }
-        let days = sch?.weekdays ?? [cal.component(.weekday, from: Date()) == 1 ? 7 : cal.component(.weekday, from: Date()) - 1]
+        let days = sch?.weekdays ?? draft?.weekdays ?? [cal.component(.weekday, from: Date()) == 1 ? 7 : cal.component(.weekday, from: Date()) - 1]
         for d in days where d >= 1 && d <= 7 { weekdays.setSelected(true, forSegment: d - 1) }
         for d in 1...31 { monthDay.addItem(withTitle: "\(d)") }
-        monthDay.selectItem(at: (sch?.monthDay ?? cal.component(.day, from: Date())) - 1)
+        monthDay.selectItem(at: (sch?.monthDay ?? draft?.monthDay ?? cal.component(.day, from: Date())) - 1)
         monthDay.setAccessibilityLabel("Tanggal tiap bulan")
 
         dateRow = UI.stack([caption("Tanggal"), datePicker], vertical: false, spacing: 8)
@@ -5921,7 +6120,10 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
         saveButton.action = #selector(save)
         if !compact {
             cancelButton.keyEquivalent = "\u{1b}"
+            // ↩ di kolom pesan = baris baru → Simpan lewat ⌘↩ (↩ di kolom judul tetap menyimpan)
             saveButton.keyEquivalent = "\r"
+            saveButton.keyEquivalentModifierMask = .command
+            saveButton.toolTip = "Simpan (⌘↩)"
         }
         saveButton.bezelColor = Theme.accent
         deleteButton.action = #selector(deleteTapped)
@@ -5935,6 +6137,17 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
 
         var buttonViews: [NSView] = [error, NSView(), cancelButton, saveButton]
         if r != nil { buttonViews.insert(deleteButton, at: 0) }
+        if compact {
+            // ⤢ di kiri baris tombol: lanjut di lembar besar (kolom pesan lega)
+            expandButton.isBordered = false
+            expandButton.contentTintColor = .secondaryLabelColor
+            expandButton.toolTip = "Buka di jendela besar"
+            expandButton.setAccessibilityLabel("Buka di jendela besar")
+            expandButton.target = self
+            expandButton.action = #selector(expandTapped)
+            expandButton.isHidden = onExpand == nil
+            buttonViews.insert(expandButton, at: 0)
+        }
         if compact {
             saveButton.title = r == nil ? "Tambah" : "Simpan"
             // Kontrol kecil seperti kartu ubah todo di popover
@@ -5950,7 +6163,7 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
             : UI.label(r == nil ? "Pengingat baru" : "Ubah pengingat", size: 15, weight: .semibold)
         let rows: [NSView] = [
             head,
-            titleField, messageField,
+            titleField, compact ? messageField : messageArea,
             UI.stack([caption("Todo terkait"), todoPopup], vertical: false, spacing: 8),
             UI.stack([caption("Jadwal"), kindPopup], vertical: false, spacing: 8),
             dateRow, timeRow, dayRow, note,
@@ -5967,6 +6180,7 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
             addSubview(card)
             UI.pin(card, to: self, top: 4, bottom: 4)
         } else {
+            form.distribution = .fill // sisa tinggi lembar → kolom pesan
             addSubview(form)
             UI.pin(form, to: self, top: 20, left: 20, bottom: 20, right: 20)
         }
@@ -5990,6 +6204,17 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
     @objc private func kindChanged() {
         updateKind()
         onLayoutChange?()
+    }
+
+    /// Isian saat ini sebagai Draft (pengingat baru) — dibawa ke lembar besar lewat ⤢.
+    @objc private func expandTapped() {
+        let day = Clock.ymd(datePicker.dateValue, tz)
+        let start = Clock.due(day, Clock.hm(timePicker.dateValue, tz), tz) ?? datePicker.dateValue
+        var d = Draft(title: titleField.stringValue, start: start, kind: kind ?? "once", todoId: Int64(todoPopup.selectedTag()))
+        d.message = compact ? messageField.stringValue : messageArea.string
+        d.weekdays = (0..<7).filter { weekdays.isSelected(forSegment: $0) }.map { $0 + 1 }
+        d.monthDay = monthDay.indexOfSelectedItem + 1
+        onExpand?(d)
     }
 
     @objc private func todoPicked() {
@@ -6040,7 +6265,7 @@ final class ReminderEditor: NSView, NSTextFieldDelegate {
         guard !title.isEmpty || todoID != 0 else { return showError("Judul tidak boleh kosong.") }
         var body: [String: Any] = [
             "title": title,
-            "message": messageField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
+            "message": (compact ? messageField.stringValue : messageArea.string).trimmingCharacters(in: .whitespacesAndNewlines),
             "todoId": todoID,
         ]
         if let s = buildSchedule() {
@@ -6410,9 +6635,9 @@ final class SettingsWindow: NSObject {
     }
 
     /// Buka lembar pengingat baru (nil) / ubah pengingat di tab Pengingat.
-    func editReminder(_ r: Reminder?) {
+    func editReminder(_ r: Reminder?, draft: ReminderEditor.Draft? = nil) {
         show(.reminders)
-        DispatchQueue.main.async { [weak self] in self?.reminders.edit(r) }
+        DispatchQueue.main.async { [weak self] in self?.reminders.edit(r, draft: draft) }
     }
 
     /// Status aplikasi berubah → perbarui isi jendela (digabung, dijalankan setelah aksi yang sedang berjalan selesai)
@@ -7159,10 +7384,102 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.show(.reminders)
     }
 
-    /// nil = pengingat baru.
-    func editReminder(_ r: Reminder?) {
+    /// nil = pengingat baru (draft = isian awal dari kartu popover).
+    func editReminder(_ r: Reminder?, draft: ReminderEditor.Draft? = nil) {
         closePopover()
-        settings.editReminder(r)
+        settings.editReminder(r, draft: draft)
+    }
+
+    /// Jendela edit besar untuk todo (id 0 = baru) — dari ⤢ di kartu ubah / isian lengkap popover.
+    /// false = jendela edit lain masih terbuka (kartu di popover jangan ditutup).
+    @discardableResult
+    func openTodoWindow(_ t: Todo) -> Bool {
+        if EditorWindow.shared.bringToFront() { return false }
+        let lists = Array(Set(store.todos.map(\.list).filter { !$0.isEmpty })).sorted()
+        let e = TodoEditor(todo: t, lists: lists, tz: store.tz, full: true)
+        e.onCancel = { EditorWindow.shared.close() }
+        e.onSave = { [weak self, weak e] fields in
+            guard let self, let e else { return }
+            e.busy = true
+            let done: (String?) -> Void = { err in
+                e.busy = false
+                if let err { e.showError(err) } else { EditorWindow.shared.close() }
+            }
+            if t.id == 0 { self.createTodo(fields: fields, done: done) } else { self.updateTodo(t.id, fields, done: done) }
+        }
+        // Hapus selalu dikonfirmasi (lembar di atas jendela edit)
+        e.onDelete = { [weak self, weak e] in
+            guard let e, let w = EditorWindow.shared.hostWindow else { return }
+            let a = NSAlert()
+            a.messageText = "Hapus “\(t.title)”?"
+            a.informativeText = "Pengingat milik todo ini ikut terhapus. Tindakan ini tidak bisa dibatalkan."
+            a.alertStyle = .warning
+            a.addButton(withTitle: "Hapus")
+            a.addButton(withTitle: "Batal")
+            a.buttons.first?.hasDestructiveAction = true
+            a.beginSheetModal(for: w) { r in
+                guard r == .alertFirstButtonReturn, let self else { return }
+                self.store.api.deleteTodo(t.id) { res in
+                    DispatchQueue.main.async {
+                        switch res {
+                        case .success: EditorWindow.shared.close()
+                        case .failure(let err): e.showError("Gagal menghapus: \(err.description)")
+                        }
+                        self.store.refresh()
+                    }
+                }
+            }
+        }
+        closePopover() // jendela besar menggantikan kartu di popover
+        return EditorWindow.shared.show(e, title: t.id == 0 ? "Todo baru" : "Ubah todo", focus: e.titleField)
+    }
+
+    /// Jendela edit besar untuk catatan (id 0 = baru) — dari ⤢ di kartu catatan popover.
+    @discardableResult
+    func openNoteWindow(_ n: Note) -> Bool {
+        if EditorWindow.shared.bringToFront() { return false }
+        let lists = Array(Set(store.notes.map(\.list).filter { !$0.isEmpty })).sorted()
+        let e = NoteEditor(note: n, lists: lists, full: true)
+        e.onCancel = { EditorWindow.shared.close() }
+        e.onSave = { [weak self, weak e] body in
+            guard let self, let e else { return }
+            e.busy = true
+            let finish: (Result<APIClient.NoteResult, APIError>) -> Void = { r in
+                DispatchQueue.main.async {
+                    e.busy = false
+                    switch r {
+                    case .success: EditorWindow.shared.close()
+                    case .failure(let err): e.showError("Gagal menyimpan: \(err.description)")
+                    }
+                    self.store.refresh()
+                }
+            }
+            if n.id == 0 { self.store.api.createNote(body, finish) } else { self.store.api.updateNote(n.id, body, finish) }
+        }
+        e.onDelete = { [weak self, weak e] in
+            guard let e, let w = EditorWindow.shared.hostWindow else { return }
+            let a = NSAlert()
+            a.messageText = "Hapus catatan “\(n.title)”?"
+            a.informativeText = "Catatan juga terhapus di web."
+            a.alertStyle = .warning
+            a.addButton(withTitle: "Hapus")
+            a.addButton(withTitle: "Batal")
+            a.buttons.first?.hasDestructiveAction = true
+            a.beginSheetModal(for: w) { r in
+                guard r == .alertFirstButtonReturn, let self else { return }
+                self.store.api.deleteNote(n.id) { res in
+                    DispatchQueue.main.async {
+                        switch res {
+                        case .success: EditorWindow.shared.close()
+                        case .failure(let err): e.showError("Gagal menghapus: \(err.description)")
+                        }
+                        self.store.refresh()
+                    }
+                }
+            }
+        }
+        closePopover() // jendela besar menggantikan kartu di popover
+        return EditorWindow.shared.show(e, title: n.id == 0 ? "Catatan baru" : "Ubah catatan", focus: e.titleField)
     }
 
     /// Aktif → selesai (berhenti berbunyi), atau selesai → aktif lagi. Jadwal yang sudah lewat tidak bisa

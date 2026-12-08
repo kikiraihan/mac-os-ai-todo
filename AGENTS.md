@@ -53,6 +53,10 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   Kartu tersembunyi bawaan; tampil lewat tombol ＋ di header (⌘N), Esc / ＋ lagi menutup. Tautan
   **"Isian lengkap…"** (atau ⌥-klik ＋) mengganti kartu cepat dengan form lengkap di tempat (`TodoEditor`
   todo baru / `ReminderEditor` `compact`), isian cepat ikut terbawa; Batal = kembali ke kartu cepat.
+- **Jendela edit besar** (Mac): tombol ⤢ di kiri baris tombol kartu ubah / isian lengkap popover (todo, catatan,
+  pengingat baru) memindahkan isian saat ini ke `EditorWindow` (todo & catatan; jendela terpisah, bisa diubah ukurannya,
+  diingat, tutup = Batal) atau lembar Pengaturan → Pengingat. Kolom panjang di mode besar = `TextArea` (NSTextView,
+  ↩ = baris baru, tanpa koreksi otomatis) → Simpan = ⌘↩.
 - Aksi alternatif mengikuti pola macOS: tahan ⌥ untuk menampilkan aksi kedua (mis. ○ selesai → ✎
   ubah, menu Salin → Salin judul saja), selalu dengan jalan lain yang mudah ditemukan (klik dua kali, klik kanan).
 - **Urutan manual** (popover Mac, tab Todo & Pengingat, bukan filter Selesai): tahan ⌃ → lingkaran jadi pegangan ≡,

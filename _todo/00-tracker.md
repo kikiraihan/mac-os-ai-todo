@@ -569,6 +569,17 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] Pengaturan → Tampilan: switch "Geser untuk pindah tab" (bawaan nyala, `Prefs.swipeTabs`) + "Jarak geser"
       Pendek 15% / Sedang 25% (bawaan) / Jauh 40% (`SwipeReach`, `Prefs.swipeReach`); UiTest `swipeTabsSetting`, screenshot 13
 
+## v0.42.0 — Mac: jendela edit besar (todo, catatan, pengingat)
+
+- [x] Tombol ⤢ "Buka di jendela besar" di kartu ubah / isian lengkap popover (todo, catatan, pengingat baru); isian yang
+      sudah diketik ikut terbawa, kartu di popover ditutup
+- [x] `EditorWindow`: jendela terpisah yang bisa diubah ukurannya (ukuran & posisi diingat), satu jendela sekaligus,
+      tutup = Batal; Hapus… dikonfirmasi
+- [x] `TextArea` (NSTextView + gulir) untuk detail todo / isi catatan / pesan pengingat: ↩ = baris baru, undo, ⌘F,
+      teks polos tanpa koreksi otomatis (`--resume`, link & kode tidak berubah), ikut membesar bersama jendela
+- [x] Lembar Pengaturan → Todo & Pengingat ikut memakai `TextArea` dan bisa diperbesar; Simpan = ⌘↩ (↩ di judul tetap menyimpan)
+- [ ] Cek di Mac
+
 ## Berikutnya
 
 
