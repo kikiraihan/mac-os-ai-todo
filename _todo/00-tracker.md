@@ -580,6 +580,13 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [x] Lembar Pengaturan → Todo & Pengingat ikut memakai `TextArea` dan bisa diperbesar; Simpan = ⌘↩ (↩ di judul tetap menyimpan)
 - [ ] Cek di Mac
 
+## v0.42.1 — Meegle: item yang masih punya node belum selesai tidak masuk Selesai
+
+- [x] Halaman `mywork todo --action done` = node milik pengguna yang selesai, bukan work item-nya. Dulu halaman done menimpa
+      halaman todo, jadi item multi-node (mis. satu node selesai, "Tech Review, Tech Design" masih jalan) pindah ke Selesai
+      tiap sinkron. Sekarang item yang masih ada di halaman todo tetap terbuka (`integrations.go`) + tes
+- [ ] Pemilik: buka lagi sekali todo yang terlanjur selesai (sinkron tidak pernah membuka lagi todo — keputusan lama)
+
 ## Berikutnya
 
 

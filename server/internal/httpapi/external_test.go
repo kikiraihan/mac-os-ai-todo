@@ -179,6 +179,20 @@ func TestMeegleSyncEndpoint(t *testing.T) {
 	if _, out = web.do("POST", "/api/integrations/meegle/sync", body, true); out["summary"] != "1 selesai" {
 		t.Fatalf("selesai: %v", out)
 	}
+	// Item dengan beberapa node: satu node selesai (halaman done) tapi node lain masih di halaman todo →
+	// todo tetap terbuka (dulu halaman done menimpa todo dan item pindah ke Selesai).
+	multi := func(state, key string) map[string]any {
+		return map[string]any{"list": []any{map[string]any{"node_info": map[string]any{"node_name": state, "node_state_key": key},
+			"work_item_info": map[string]any{"work_item_id": 503, "work_item_name": "Instant settlement"}}}}
+	}
+	if code, out := web.do("POST", "/api/integrations/meegle/sync", map[string]any{"host": "meegle.com",
+		"todo": []any{multi("Tech Design", "state_3")}, "done": []any{multi("PRD Review", "state_2")}}, true); code != 200 || out["summary"] != "1 baru" {
+		t.Fatalf("item todo + done: %d %v", code, out)
+	}
+	_, out = web.do("GET", "/api/todos?status=open", nil, true)
+	if td := out["todos"].([]any)[0].(map[string]any); td["title"] != "[Tech Design] Instant settlement" {
+		t.Fatalf("item yang masih di halaman todo harus tetap terbuka: %v", out["todos"])
+	}
 	// Detail `workitem get` melengkapi prioritas, node owner & tautan.
 	page2 := map[string]any{"list": []any{map[string]any{"node_info": map[string]any{"node_name": "Backend Development",
 		"node_state_key": "node_be_dev_502"}, "work_item_info": map[string]any{"work_item_id": 502, "work_item_name": "Voucher"}}}}

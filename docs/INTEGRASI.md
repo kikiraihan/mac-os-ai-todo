@@ -67,6 +67,7 @@ Bisa diulang kapan saja (mis. tiap pagi) — impor **idempoten**: item yang sama
 | Detail **di atas & di bawah** blok itu, kategori, prioritas | **milikmu** (tidak pernah ditimpa); prioritas & kategori hanya diisi saat todo dibuat |
 | Jam tenggat, pengingat | milikmu; notifikasi tenggat, pengingat, ringkasan WhatsApp berjalan seperti todo biasa |
 | Selesai di Meegle | todo diselesaikan (pengingat sekali-jalan miliknya ikut mati) |
+| Node-mu ada yang selesai, tapi masih ada node-mu yang belum (item muncul di halaman *todo* & *done*) | todo **tetap terbuka** — hanya item yang muncul di *done* saja yang dianggap selesai |
 | Dibuka lagi di Meegle | todo **tidak** dibuka lagi — selesai di AI Todo tetap selesai |
 | Item sudah selesai saat impor pertama | dilewati |
 | Todo kamu hapus | item itu tidak diimpor lagi (undo hapus → link-nya hidup lagi) |

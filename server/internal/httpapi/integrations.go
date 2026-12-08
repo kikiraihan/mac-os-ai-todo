@@ -72,7 +72,9 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	loc := s.loc(u)
-	// Halaman todo dulu, lalu done (item yang sama di keduanya = selesai).
+	// Halaman todo dulu, lalu done. Halaman done = node milikmu yang sudah selesai, bukan work item-nya:
+	// item yang masih ada di halaman todo (masih punya node yang belum kamu selesaikan, mis. Tech Review selesai
+	// tapi Tech Design belum) tetap terbuka. Hanya item yang muncul di done saja yang dianggap selesai.
 	byID := map[string]core.ExternalItem{}
 	var order []string
 	details := map[string]meegle.Detail{}
@@ -91,7 +93,11 @@ func (s *Server) meegleSync(w http.ResponseWriter, r *http.Request) {
 			}
 			pages++
 			for _, it := range items {
-				if _, seen := byID[it.ExternalID]; !seen {
+				prev, seen := byID[it.ExternalID]
+				if seen && it.Done && !prev.Done {
+					continue // masih ada di halaman todo → belum selesai
+				}
+				if !seen {
 					order = append(order, it.ExternalID)
 				}
 				byID[it.ExternalID] = it
