@@ -16,6 +16,9 @@ minSdk 26 (Android 8), satu APK untuk server mana pun.
   memutar di ujung. Lepas setelah ≥25% lebar layar atau dikibas cepat = menempel ke tab itu (tik getar). Bisa dimatikan
   dan jaraknya diatur (Pendek 15% / Sedang 25% / Jauh 40%) di Pengaturan → Tampilan → "Geser untuk pindah tab". Geseran di baris yang bisa digeser, carousel chip & kolom teks tetap milik elemen itu — geser di
   latar kosong, judul kelompok, filter, atau area chat untuk pindah tab.
+- **Geser baris untuk aksi** (kanan = selesai / tunda / sematkan, kiri = hapus) bisa dimatikan per tab — Todo, Pengingat,
+  Catatan — di Pengaturan → Tampilan → "Geser baris untuk aksi" (bawaan nyala). Mati = aksi lewat ketuk (pratinjau) atau
+  tekan lama saja, dan geser di baris itu ikut memindah tab.
 - Gaya mengikuti aplikasi Muse: latar abu muda, daftar & pengaturan di kartu putih membulat berkelompok, tombol bulat,
   kolom cari & kotak pesan berbentuk pil.
 - Menu bawaan **hamburger** seperti aplikasi Claude: ≡ di kiri bar atas membuka laci samping berisi

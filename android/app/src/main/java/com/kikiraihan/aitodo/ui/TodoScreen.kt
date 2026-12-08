@@ -138,6 +138,7 @@ fun TodoScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: (
                 SwipeRow(
                     start = SwipeAction(if (t.done) "Buka lagi" else "Selesai", Icons.Outlined.CheckCircle, OkGreen) { model.toggleTodo(t) },
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = t },
+                    enabled = model.swipeRowsOn("todo"),
                 ) {
                     TodoRow(model, t, t.id in withReminder, today,
                         onOpen = { previewing = t.id },

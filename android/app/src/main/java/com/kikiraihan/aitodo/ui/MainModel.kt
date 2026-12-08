@@ -102,6 +102,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     fun chooseSwipeTabs(on: Boolean) { swipeTabs = on; prefs.swipeTabs = on }
     fun chooseSwipeReach(r: SwipeReach) { swipeReach = r; prefs.swipeReach = r.key }
 
+    /** Geser baris untuk aksi per tab ("todo" / "reminder" / "note", Pengaturan → Tampilan); mati = aksi lewat ketuk / tekan lama saja. */
+    var swipeRows by mutableStateOf(listOf("todo", "reminder", "note").associateWith { prefs.swipeRows(it) })
+        private set
+    fun swipeRowsOn(tab: String): Boolean = swipeRows[tab] ?: true
+    fun chooseSwipeRows(tab: String, on: Boolean) { swipeRows = swipeRows + (tab to on); prefs.setSwipeRows(tab, on) }
+
     /** Tombol ↻ di tab Todo (Pengaturan → Tampilan) & apakah ↻ sekalian minta sinkron Meegle (Pengaturan → Integrasi Meegle). */
     var showRefresh by mutableStateOf(prefs.showRefresh)
         private set

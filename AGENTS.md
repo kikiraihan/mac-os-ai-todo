@@ -141,7 +141,9 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   (`Api.chatStream`, lihat "Chat mengalir" di bawah). Aksi baris =
   geser (kanan = aksi utama, kiri = hapus dikonfirmasi) yang **baru jalan kalau digeser lewat 55%** (`SWIPE_COMMIT`;
   kibasan cepat tidak dihitung) dengan getaran sebagai penanda: tik saat mulai digeser, getar batas di 55%, tik saat batal
-  (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan + jalan lain lewat ketuk / tekan lama. **Geser kiri/kanan
+  (balik di bawah 45%, `SWIPE_RELEASE`), getar konfirmasi saat aksi jalan + jalan lain lewat ketuk / tekan lama. Geser baris bisa dimatikan per tab (Todo / Pengingat /
+  Catatan) di Pengaturan → Tampilan → "Geser baris untuk aksi" (bawaan nyala, `Prefs.swipeRows(tab)`; mati = geserannya jatuh ke
+  geser pindah tab). **Geser kiri/kanan
   di badan halaman = pindah tab** (`HorizontalPager` di MainScreen, pager = satu-satunya sumber tab terpilih): halaman ikut
   bergerak mengikuti jari dengan tab sebelah tampil di sampingnya, lalu menempel ke tab terdekat (≥25% lebar / kibasan cepat,
   tik getar saat lewat tengah); jari ke kiri = tab berikutnya, tidak memutar. Bisa dimatikan & diatur jaraknya di Pengaturan →

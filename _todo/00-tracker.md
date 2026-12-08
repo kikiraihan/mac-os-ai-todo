@@ -587,6 +587,18 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       tiap sinkron. Sekarang item yang masih ada di halaman todo tetap terbuka (`integrations.go`) + tes
 - [ ] Pemilik: buka lagi sekali todo yang terlanjur selesai (sinkron tidak pernah membuka lagi todo — keputusan lama)
 
+## v0.42.2 — Android: daftar Todo, Pengingat & Catatan bisa digulir lagi
+
+- [x] Sejak judul besar dihapus, gaya menu selain Hamburger masih memakai `exitUntilCollapsedScrollBehavior` tanpa top bar
+      yang memasang batas tingginya, jadi gulir ke bawah ditelan Scaffold. Semua gaya sekarang `pinnedScrollBehavior`
+- [ ] Cek di HP
+
+## v0.43.0 — Android: geser baris untuk aksi bisa dimatikan per tab
+
+- [x] Pengaturan → Tampilan → "Geser baris untuk aksi": switch Todo / Pengingat / Catatan (bawaan nyala, `Prefs.swipeRows(tab)`).
+      Mati = `SwipeRow(enabled = false)`: baris tidak bisa digeser, geserannya jatuh ke geser pindah tab + tes `swipeRowsSetting`
+- [ ] Cek di HP
+
 ## Berikutnya
 
 

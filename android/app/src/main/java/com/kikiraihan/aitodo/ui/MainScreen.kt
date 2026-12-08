@@ -214,7 +214,10 @@ fun MainScreen(model: MainModel, openTab: Tab?, onOpened: () -> Unit) {
     }
 
     val content: @Composable () -> Unit = {
-        val scroll = if (style == NavStyle.Drawer) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+        // Selalu pinned: sejak judul besar (LargeTopAppBar) dihapus tidak ada top bar yang memasang batas tinggi untuk
+        // exitUntilCollapsed (batasnya tetap -Float.MAX_VALUE), jadi koneksinya menelan semua gulir ke bawah dan daftar
+        // Todo / Pengingat / Catatan tidak bisa digulir. Pinned tidak memakan gulir, hanya mewarnai bar Hamburger.
+        val scroll = TopAppBarDefaults.pinnedScrollBehavior()
         Scaffold(
             modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
             topBar = {
