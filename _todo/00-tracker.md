@@ -593,6 +593,12 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       yang memasang batas tingginya, jadi gulir ke bawah ditelan Scaffold. Semua gaya sekarang `pinnedScrollBehavior`
 - [ ] Cek di HP
 
+## v0.43.0 — Android: geser baris untuk aksi bisa dimatikan per tab
+
+- [x] Pengaturan → Tampilan → "Geser baris untuk aksi": switch Todo / Pengingat / Catatan (bawaan nyala, `Prefs.swipeRows(tab)`).
+      Mati = `SwipeRow(enabled = false)`: baris tidak bisa digeser, geserannya jatuh ke geser pindah tab + tes `swipeRowsSetting`
+- [ ] Cek di HP
+
 ## Berikutnya
 
 

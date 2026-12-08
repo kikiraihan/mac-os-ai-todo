@@ -118,6 +118,7 @@ fun RemindersScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdd
                         model.act("Ditunda 10 menit") { it.snooze(r.id, 10) }
                     } else null,
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = r },
+                    enabled = model.swipeRowsOn("reminder"),
                 ) {
                     ReminderRow(model, r, r.todoId?.let(todoTitle::get), { previewing = r.id }, { editing = r }, { deleting = r },
                         onSort = if (canSort) { { sorting = true } } else null)

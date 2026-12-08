@@ -83,6 +83,7 @@ fun NotesScreen(model: MainModel, modifier: Modifier, adding: Boolean, onAdded: 
                 SwipeRow(
                     start = SwipeAction(if (n.pinned) "Lepas" else "Sematkan", Icons.Outlined.PushPin, OkGreen) { togglePin(model, n) },
                     end = SwipeAction("Hapus", DeleteIcon, DangerRed) { deleting = n },
+                    enabled = model.swipeRowsOn("note"),
                 ) {
                     NoteRow(model, n, onOpen = { previewing = n.id }, onEdit = { editing = n }, onCopy = {
                         Notifier.copy(ctx, n.copyText())

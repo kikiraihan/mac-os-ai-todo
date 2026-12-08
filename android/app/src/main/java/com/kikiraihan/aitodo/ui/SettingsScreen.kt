@@ -165,6 +165,18 @@ fun SettingsScreen(model: MainModel, onBack: () -> Unit) {
                     }
                     Switch(model.collapsibleGroups, model::chooseCollapsibleGroups)
                 }
+                // Geser baris untuk aksi, per tab. Mati = aksi lewat ketuk (pratinjau) / tekan lama saja.
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Geser baris untuk aksi", style = MaterialTheme.typography.labelLarge)
+                    Text("Kanan = selesai / tunda / sematkan, kiri = hapus. Mati = aksi lewat ketuk atau tekan lama saja.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    listOf("todo" to "Todo", "reminder" to "Pengingat", "note" to "Catatan").forEach { (tab, label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, Modifier.weight(1f))
+                            Switch(model.swipeRowsOn(tab), { model.chooseSwipeRows(tab, it) })
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Geser untuk pindah tab")

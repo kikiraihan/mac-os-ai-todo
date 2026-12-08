@@ -87,6 +87,10 @@ class Prefs(context: Context) {
         get() = sp.getString("swipe_reach", "normal") ?: "normal"
         set(v) = sp.edit().putString("swipe_reach", v).apply()
 
+    /** Geser baris untuk aksi (selesai/tunda/sematkan, hapus) per tab "todo" / "reminder" / "note". Bawaan: nyala. */
+    fun swipeRows(tab: String): Boolean = sp.getBoolean("swipe_rows_$tab", true)
+    fun setSwipeRows(tab: String, on: Boolean) = sp.edit().putBoolean("swipe_rows_$tab", on).apply()
+
     /** Kelompok bisa dilipat (ketuk judul kelompok = buka/tutup). Bawaan: mati. */
     var collapsibleGroups: Boolean
         get() = sp.getBoolean("collapsible_groups", false)

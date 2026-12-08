@@ -240,9 +240,11 @@ const val SWIPE_HINT = 0.2f
  * tercapai" + warna penuh saat lewat 55%, tik saat batal (digeser balik di bawah SWIPE_RELEASE), dan getar
  * konfirmasi saat dilepas & aksi jalan. Lepas sebelum batas = kembali.
  * Setiap aksi geser juga punya jalan lain lewat ketukan (lembar ubah / menu) dan aksi aksesibilitas.
+ * enabled = false (Pengaturan → Tampilan → Geser baris untuk aksi): baris tidak bisa digeser, geserannya jatuh ke induk
+ * (geser pindah tab); aksi aksesibilitas tetap ada.
  */
 @Composable
-fun SwipeRow(start: SwipeAction?, end: SwipeAction?, content: @Composable () -> Unit) {
+fun SwipeRow(start: SwipeAction?, end: SwipeAction?, enabled: Boolean = true, content: @Composable () -> Unit) {
     val haptic = LocalHapticFeedback.current
     var width by remember { mutableFloatStateOf(0f) }
     var drag by remember { mutableFloatStateOf(0f) }
@@ -299,6 +301,7 @@ fun SwipeRow(start: SwipeAction?, end: SwipeAction?, content: @Composable () -> 
                 .draggable(
                     drags,
                     Orientation.Horizontal,
+                    enabled = enabled,
                     onDragStopped = {
                         val run = if (armed) (if (drag > 0f) start else end) else null
                         armed = false

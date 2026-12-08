@@ -393,6 +393,21 @@ class UiTest {
         assertEquals(false, m.prefs.swipeTabs)
     }
 
+    /** Pengaturan → Tampilan → Geser baris untuk aksi (per tab, bawaan nyala): mati = geser di baris jatuh ke geser pindah tab. */
+    @Test fun swipeRowsSetting() {
+        val m = model()
+        assertEquals(true, m.swipeRowsOn("todo"))
+        compose.runOnIdle { m.chooseSwipeRows("todo", false) }
+        assertEquals(false, m.prefs.swipeRows("todo"))
+        assertEquals(true, m.prefs.swipeRows("note"))
+        compose.setContent { AITodoTheme { MainScreen(m, Tab.Todo) {} } }
+        // Geser 300px di baris todo: baris tidak bisa digeser lagi, jadi halaman pindah ke Pengingat.
+        compose.onNodeWithText("Bayar listrik").performTouchInput { swipeLeft(centerX + 150f, centerX - 150f, 300) }
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals(Tab.Reminders.ordinal, compose.runOnIdle { m.prefs.lastTab })
+        assertEquals(false, m.todos.first { it.id == 1L }.done)
+    }
+
     /** Pengaturan → Tampilan → Menu: 4 gaya, Datar = gaya web (diingat). */
     @Test fun navStylePicker() {
         val m = model()
