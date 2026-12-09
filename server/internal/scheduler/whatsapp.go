@@ -19,9 +19,40 @@ const (
 
 var waMonths = [...]string{"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
 
-// waOn: WhatsApp aktif di server, pengguna diizinkan, dan punya nomor tujuan.
+// waOn: WhatsApp aktif di server, pengguna diizinkan, dan punya nomor / grup tujuan.
 func (s *Scheduler) waOn(u db.User, p UserPrefs) bool {
-	return s.WA != nil && len(p.WANumbers) > 0 && s.WA.Allowed(u.Username)
+	return s.WA != nil && len(p.WANumbers)+len(s.waGroups(p)) > 0 && s.WA.Allowed(u.Username)
+}
+
+// waGroups: grup tujuan pengguna; kosong kalau admin mematikan grup (langsung berhenti menerima).
+func (s *Scheduler) waGroups(p UserPrefs) []string {
+	if !s.WA.GroupsEnabled() {
+		return nil
+	}
+	return p.WAGroupIDs()
+}
+
+// waSend mengantre satu pesan ke nomor & grup pengguna. build(hide) menyusun teksnya: nomor mengikuti
+// "sembunyikan isi", grup selalu disembunyikan kecuali pengguna mengizinkan isi todo tampil di grup.
+func (s *Scheduler) waSend(u db.User, p UserPrefs, kind string, build func(hide bool) (string, bool)) {
+	groups := s.waGroups(p)
+	groupHide := p.HideContent || !p.WAGroupContent
+	if groupHide == p.HideContent {
+		if text, ok := build(p.HideContent); ok {
+			s.WA.Queue(u.ID, kind, append(append([]string(nil), p.WANumbers...), groups...), text)
+		}
+		return
+	}
+	if len(p.WANumbers) > 0 {
+		if text, ok := build(p.HideContent); ok {
+			s.WA.Queue(u.ID, kind, p.WANumbers, text)
+		}
+	}
+	if len(groups) > 0 {
+		if text, ok := build(groupHide); ok {
+			s.WA.Queue(u.ID, kind, groups, text)
+		}
+	}
 }
 
 // link: tautan ke halaman AI Todo (web / PWA). Tanpa PUBLIC_URL tidak ada tautan.
@@ -37,24 +68,25 @@ func (s *Scheduler) waReminder(u db.User, p UserPrefs, r db.Reminder, n push.Not
 	if !s.waOn(u, p) || !p.WAReminders {
 		return
 	}
-	if p.HideContent {
-		s.WA.Queue(u.ID, "reminder", p.WANumbers, "🔔 Ada pengingat. Buka AI Todo untuk melihatnya."+s.link(n.URL))
-		return
-	}
-	text := "🔔 *" + waEscape(r.Title) + "*"
-	if strings.TrimSpace(body) != "" && body != r.Title {
-		text += "\n" + strings.TrimSpace(body)
-	}
-	if n.TodoID != 0 {
-		if t, err := db.GetTodo(s.DB, u.ID, n.TodoID); err == nil && t.Title != r.Title {
-			text += "\nTodo: " + t.Title
+	s.waSend(u, p, "reminder", func(hide bool) (string, bool) {
+		if hide {
+			return "🔔 Ada pengingat. Buka AI Todo untuk melihatnya." + s.link(n.URL), true
 		}
-	}
-	s.WA.Queue(u.ID, "reminder", p.WANumbers, text+s.link(n.URL))
+		text := "🔔 *" + waEscape(r.Title) + "*"
+		if strings.TrimSpace(body) != "" && body != r.Title {
+			text += "\n" + strings.TrimSpace(body)
+		}
+		if n.TodoID != 0 {
+			if t, err := db.GetTodo(s.DB, u.ID, n.TodoID); err == nil && t.Title != r.Title {
+				text += "\nTodo: " + t.Title
+			}
+		}
+		return text + s.link(n.URL), true
+	})
 }
 
-// waMorning: pesan rutin pagi — semua todo yang belum selesai, per kategori.
-func (s *Scheduler) waMorning(u db.User, p UserPrefs, now time.Time) (string, bool) {
+// waMorning: pesan rutin pagi — semua todo yang belum selesai, per kategori. hide = hanya jumlah (tanpa judul).
+func (s *Scheduler) waMorning(u db.User, hide bool, now time.Time) (string, bool) {
 	open := sortTodos(s.openTodos(u))
 	if len(open) == 0 {
 		return "", false
@@ -70,14 +102,14 @@ func (s *Scheduler) waMorning(u db.User, p UserPrefs, now time.Time) (string, bo
 	if late > 0 {
 		head += fmt.Sprintf(" (%d terlambat)", late)
 	}
-	if p.HideContent {
+	if hide {
 		return head + "." + s.link("/todo"), true
 	}
 	return head + ":\n" + waGroups(open, now) + s.link("/todo"), true
 }
 
-// waEvening: pesan rutin malam — review hari ini (selesai vs belum) + daftar yang belum selesai.
-func (s *Scheduler) waEvening(u db.User, p UserPrefs, now time.Time) (string, bool) {
+// waEvening: pesan rutin malam — review hari ini (selesai vs belum) + daftar yang belum selesai. hide = hanya jumlah.
+func (s *Scheduler) waEvening(u db.User, hide bool, now time.Time) (string, bool) {
 	open := sortTodos(s.openTodos(u))
 	today := now.Format("2006-01-02")
 	var doneToday []db.Todo
@@ -101,7 +133,7 @@ func (s *Scheduler) waEvening(u db.User, p UserPrefs, now time.Time) (string, bo
 	if missed > 0 {
 		head += fmt.Sprintf(" · ⚠️ %d lewat/hari ini", missed)
 	}
-	if p.HideContent {
+	if hide {
 		return head + s.link("/todo"), true
 	}
 	var b strings.Builder

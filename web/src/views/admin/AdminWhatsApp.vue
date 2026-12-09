@@ -45,6 +45,13 @@ const statusLabel = {
   NOT_FOUND: 'Belum ada',
 }
 const statusClass = (s) => (s === 'WORKING' ? 'ok' : s === 'SCAN_QR_CODE' || s === 'STARTING' ? 'warn' : 'danger')
+// WAHA sebelum 2026.6.1: banyak session masih fitur berbayar (Plus) → hanya session "default".
+const oldWaha = computed(() => {
+  const v = info.value?.wahaVersion
+  if (!v?.version || v.tier === 'PLUS') return false
+  const [y, m, d] = v.version.split('.').map((n) => parseInt(n, 10) || 0)
+  return y * 10000 + m * 100 + d < 20260601
+})
 const phoneOf = (s) => (s.me?.id ? '+' + s.me.id.split('@')[0] : '')
 
 async function load() {
@@ -202,6 +209,22 @@ async function saveAccess(mode) {
   }
 }
 
+// --- Grup tujuan -----------------------------------------------------------------------
+// Pengguna menambah grup sendiri lewat tautan undangan (nomor pengirim ikut bergabung). Admin hanya bisa mematikannya.
+async function setGroups(enabled) {
+  if (!enabled && !confirm('Matikan kirim ke grup? Pengguna tidak bisa menambah grup dan pesan ke grup berhenti (pilihan grup tetap tersimpan).')) return
+  busy.value = 'groups'
+  try {
+    const res = await put('/admin/whatsapp/groups', { enabled })
+    info.value = { ...info.value, groupsEnabled: res.groupsEnabled }
+    toast(res.groupsEnabled ? 'Pengguna boleh menambah grup lewat tautan undangan' : 'Kirim ke grup dimatikan')
+  } catch (e) {
+    toast(errorText(e), 'error')
+  } finally {
+    busy.value = ''
+  }
+}
+
 // --- Log pesan -------------------------------------------------------------------------
 const list = ref(null) // { items, total, page, size, retentionDays }
 const f = ref({ q: '', kind: '', status: '' })
@@ -298,6 +321,11 @@ onUnmounted(stopQR)
           <dl class="kv small">
             <dt>Alamat</dt><dd class="mono">{{ info.baseUrl }}</dd>
             <dt>API key</dt><dd>{{ info.hasKey ? 'Terpasang' : 'Kosong' }} <span class="muted">(WAHA_API_KEY, hanya di .env)</span></dd>
+            <dt>Versi WAHA</dt>
+            <dd v-if="info.wahaVersion"><span class="mono">{{ info.wahaVersion.version }}</span>
+              <span class="muted">{{ [info.wahaVersion.engine, info.wahaVersion.tier].filter(Boolean).join(' · ') }}</span>
+              <span v-if="oldWaha" class="tag warn">Lama — hanya 1 session</span></dd>
+            <dd v-else class="muted">tidak diketahui</dd>
             <dt>Session bawaan</dt><dd class="mono">{{ info.envSession }} <span class="muted">(WAHA_SESSION)</span></dd>
             <dt>Boleh dipakai</dt>
             <dd>{{ info.allUsers ? 'semua pengguna' : info.users.join(', ') || 'tidak ada' }}
@@ -425,11 +453,25 @@ onUnmounted(stopQR)
         </div>
       </section>
       <div v-else class="empty">Memuat…</div>
+      <section v-if="info?.configured" class="card">
+        <h3>Grup WhatsApp</h3>
+        <p class="muted small">Pengguna yang diizinkan bisa menambah grup sebagai tujuan (maks. 3) dengan menempel tautan undangan grup
+          di Pengaturan → WhatsApp; nomor pengirim (session <b class="mono">{{ info.session }}</b>) otomatis bergabung ke grup itu.
+          Isi todo di grup bawaannya disembunyikan (hanya jumlah & tautan) — pengguna sendiri yang bisa menampilkannya.</p>
+        <p class="wa-warn small">Nomor pengirim bisa dimasukkan ke grup mana saja oleh pengguna yang punya tautan undangannya. Keluarkan
+          nomor pengirim dari grup lewat WhatsApp (info grup) bila perlu.</p>
+        <div class="seg access-seg" role="radiogroup" aria-label="Grup WhatsApp">
+          <button role="radio" :class="{ on: info.groupsEnabled }" :aria-checked="info.groupsEnabled" :disabled="!!busy"
+            @click="!info.groupsEnabled && setGroups(true)">Nyala</button>
+          <button role="radio" :class="{ on: !info.groupsEnabled }" :aria-checked="!info.groupsEnabled" :disabled="!!busy"
+            @click="info.groupsEnabled && setGroups(false)">Mati</button>
+        </div>
+      </section>
     </template>
 
     <template v-else>
       <p class="muted small">Setiap percobaan kirim WhatsApp: pesan rutin pagi/malam, pengingat, dan tes. Isi pesan <b>tidak</b> disimpan
-        (berisi todo pengguna) dan nomor disamarkan.
+        (berisi todo pengguna) dan nomor / ID grup disamarkan.
         <template v-if="list">Log disimpan {{ list.retentionDays }} hari.</template></p>
       <div class="card">
         <form class="filters" @submit.prevent="search">
@@ -604,5 +646,11 @@ onUnmounted(stopQR)
 }
 .danger-text {
   color: var(--danger);
+}
+.wa-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  padding: 8px 12px;
+  border-radius: 8px;
 }
 </style>

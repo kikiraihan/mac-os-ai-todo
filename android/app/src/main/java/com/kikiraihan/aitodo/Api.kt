@@ -194,8 +194,14 @@ class Api(val base: String, private val token: String?) {
     /** Simpan pengaturan WhatsApp (nomor dirapikan server: 0812… → 62812…); kembalikan versi tersimpan. */
     suspend fun saveWhatsApp(w: WhatsAppPrefs) = Parse.whatsAppPrefs(
         put("/me/prefs", JSONObject().put("waNumbers", JSONArray(w.numbers.filter { it.isNotBlank() })).put("waMorningTime", w.morning)
-            .put("waEveningTime", w.evening).put("waReminders", w.reminders)).getJSONObject("prefs"),
+            .put("waEveningTime", w.evening).put("waReminders", w.reminders)
+            .put("waGroupContent", w.groupContent)).getJSONObject("prefs"),
+        w.groupsEnabled,
     )
+    /** Tambah grup tujuan lewat tautan undangan (nomor pengirim AI Todo bergabung ke grup); kembalikan nama grup. */
+    suspend fun joinWhatsAppGroup(link: String) = post("/whatsapp/groups", JSONObject().put("link", link)).getJSONObject("group").str("name")
+    /** Hapus grup dari tujuan (nomor pengirim tetap di grup sampai dikeluarkan admin grup). */
+    suspend fun removeWhatsAppGroup(keep: List<WaGroup>) = put("/me/prefs", JSONObject().put("waGroups", JSONArray(keep.map { it.id })))
     /** Integrasi Meegle: aktif/mati & format judul todo (server langsung menyusun ulang judul todo Meegle). */
     suspend fun setMeegle(on: Boolean) = put("/me/prefs", JSONObject().put("meegle", on))
     suspend fun saveMeegleTitle(f: MeegleTitle) = put("/me/prefs", JSONObject().put("meegleTitle", f.toJson()))
@@ -203,7 +209,7 @@ class Api(val base: String, private val token: String?) {
     suspend fun saveMeegleInfo(f: MeegleInfoFormat) = put("/me/prefs", JSONObject().put("meegleInfo", f.toJson()))
     /** Minta aplikasi Mac (yang menyala) menjalankan sinkron Meegle sekarang — HP tidak bisa menjalankan meegle-cli. */
     suspend fun requestMeegleSync() = post("/integrations/meegle/request-sync")
-    /** Kirim pesan tes ke semua nomor WhatsApp yang tersimpan; kembalikan jumlah yang terkirim. */
+    /** Kirim pesan tes ke semua nomor & grup WhatsApp yang tersimpan; kembalikan jumlah tujuan yang terkirim. */
     suspend fun testWhatsApp() = post("/whatsapp/test").optInt("sent")
     suspend fun batchAction(id: Long, action: String) = Parse.batch(post("/chat/batches/$id/$action").getJSONObject("batch"))
 

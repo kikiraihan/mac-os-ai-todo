@@ -17,6 +17,14 @@ class ParseTest {
             "waReminders":false},"whatsapp":{"enabled":true}}""")).whatsapp!!
         assertEquals(WhatsAppPrefs(listOf("6281234567890"), "08:30", "", false), w)
         assertEquals(WhatsAppPrefs(emptyList(), "09:00", "21:00", true), Parse.whatsAppPrefs(JSONObject("{}")))
+        // Grup tujuan (ditambah lewat tautan undangan) + saklar admin; isi di grup bawaannya disembunyikan.
+        val g = Parse.me(JSONObject("""{$base,"prefs":{"waGroups":[{"id":"120363000000000001@g.us","name":"Tim Kantor"}],"waGroupContent":true},
+            "whatsapp":{"enabled":true,"groups":true}}""")).whatsapp!!
+        assertEquals(listOf(WaGroup("120363000000000001@g.us", "Tim Kantor")), g.groups)
+        assertTrue(g.groupContent)
+        assertTrue(g.groupsEnabled)
+        assertFalse(w.groupsEnabled)
+        assertFalse(Parse.whatsAppPrefs(JSONObject("{}")).groupContent)
     }
 
     @Test fun meegleTitleFromMe() {

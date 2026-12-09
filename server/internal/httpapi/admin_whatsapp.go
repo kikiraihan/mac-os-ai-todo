@@ -28,6 +28,8 @@ const (
 	// "" = belum pernah diatur admin → ikut WAHA_USERS dari environment.
 	settingWAAccess = "wa_access"
 	settingWAUsers  = "wa_users" // username dipisah koma (huruf kecil)
+	// "1" = admin mematikan grup tujuan (pengguna tidak bisa menambah grup lewat tautan, pesan ke grup berhenti).
+	settingWAGroupsOff = "wa_groups_off"
 )
 
 // LoadWhatsAppSession: dipanggil saat server mulai — session & akses pengguna pilihan admin menimpa
@@ -38,6 +40,9 @@ func (s *Server) LoadWhatsAppSession() {
 	}
 	if v, _ := s.DB.GetSetting(settingWASession); whatsapp.ValidSession(v) {
 		s.WA.SetSession(v)
+	}
+	if v, _ := s.DB.GetSetting(settingWAGroupsOff); v == "1" {
+		s.WA.SetGroupsEnabled(false)
 	}
 	switch mode, _ := s.DB.GetSetting(settingWAAccess); mode {
 	case "all":
@@ -126,6 +131,34 @@ func (s *Server) adminSetWhatsAppAccess(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"access": s.waAccess()})
 }
 
+// PUT /api/admin/whatsapp/groups — {"enabled": false} mematikan grup tujuan: pengguna tidak bisa menambah grup lewat
+// tautan undangan dan pesan ke grup berhenti (pilihan grup pengguna tetap tersimpan). Bawaan nyala.
+func (s *Server) adminSetWhatsAppGroups(w http.ResponseWriter, r *http.Request) {
+	if !s.waReady(w) {
+		return
+	}
+	var in struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Enabled == nil {
+		writeErr(w, http.StatusBadRequest, "isi enabled")
+		return
+	}
+	off := ""
+	if !*in.Enabled {
+		off = "1"
+	}
+	if err := s.DB.SetSetting(settingWAGroupsOff, off); err != nil {
+		fail(w, err)
+		return
+	}
+	s.WA.SetGroupsEnabled(*in.Enabled)
+	writeJSON(w, http.StatusOK, map[string]bool{"groupsEnabled": s.WA.GroupsEnabled()})
+}
+
 func (s *Server) saveWAAccess(mode, users string) error {
 	if err := s.DB.SetSetting(settingWAAccess, mode); err != nil {
 		return err
@@ -133,7 +166,7 @@ func (s *Server) saveWAAccess(mode, users string) error {
 	return s.DB.SetSetting(settingWAUsers, users)
 }
 
-// RecordWhatsApp: pencatat hasil kirim (whatsapp.Client.OnSent) → tabel wa_messages, nomor disamarkan.
+// RecordWhatsApp: pencatat hasil kirim (whatsapp.Client.OnSent) → tabel wa_messages, nomor / ID grup disamarkan.
 func (s *Server) RecordWhatsApp(r whatsapp.Result) {
 	m := db.WAMessage{UserID: r.UserID, Kind: r.Kind, Recipient: whatsapp.Mask(r.To), Session: r.Session, OK: r.Err == nil,
 		Chars: r.Chars, LatencyMs: int(r.Latency.Milliseconds())}
@@ -216,11 +249,15 @@ func (s *Server) adminWhatsApp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out["accounts"] = accounts
+	out["groupsEnabled"] = s.WA.GroupsEnabled()
 	ctx, cancel := waCtx(r)
 	defer cancel()
 	list, err := s.WA.Sessions(ctx)
 	if err != nil {
 		out["error"] = err.Error()
+	}
+	if v, err := s.WA.ServerVersion(ctx); err == nil && v.Version != "" {
+		out["wahaVersion"] = v // versi WAHA: sejak 2026.6.1 banyak session gratis
 	}
 	owned := s.waOwned()
 	sessions := []adminWASession{}

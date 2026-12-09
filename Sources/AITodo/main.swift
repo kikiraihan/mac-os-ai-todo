@@ -325,8 +325,10 @@ final class Store {
         }
     }
 
-    func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool, _ done: @escaping (APIError?) -> Void) {
-        api.saveWhatsApp(numbers: numbers, morning: morning, evening: evening, reminders: reminders) { [weak self] r in
+    func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool,
+                      groupContent: Bool? = nil, _ done: @escaping (APIError?) -> Void) {
+        api.saveWhatsApp(numbers: numbers, morning: morning, evening: evening, reminders: reminders,
+                         groupContent: groupContent) { [weak self] r in
             DispatchQueue.main.async {
                 guard let self else { return }
                 switch r {
@@ -336,6 +338,39 @@ final class Store {
                                      whatsapp: cur.whatsapp)
                     }
                     self.onChange?()
+                    done(nil)
+                case .failure(let e):
+                    done(e)
+                }
+            }
+        }
+    }
+
+    /// Prefs baru dari server (WhatsApp) → me diperbarui, tampilan disegarkan.
+    private func applyPrefs(_ prefs: Prefs) {
+        if let cur = me {
+            me = Me(user: cur.user, timezone: cur.timezone, prefs: prefs, ai: cur.ai, version: cur.version, whatsapp: cur.whatsapp)
+        }
+        onChange?()
+    }
+
+    /// Tambah grup WhatsApp tujuan lewat tautan undangan (nomor pengirim bergabung). done: nama grup atau error.
+    func joinWhatsAppGroup(link: String, _ done: @escaping (Result<APIClient.WhatsAppJoin, APIError>) -> Void) {
+        api.joinWhatsAppGroup(link: link) { [weak self] r in
+            DispatchQueue.main.async {
+                if case .success(let res) = r { self?.applyPrefs(res.prefs) }
+                done(r)
+            }
+        }
+    }
+
+    /// Hapus grup dari tujuan (yang disisakan = ids).
+    func keepWhatsAppGroups(_ ids: [String], _ done: @escaping (APIError?) -> Void) {
+        api.keepWhatsAppGroups(ids) { [weak self] r in
+            DispatchQueue.main.async {
+                switch r {
+                case .success(let res):
+                    self?.applyPrefs(res.prefs)
                     done(nil)
                 case .failure(let e):
                     done(e)
@@ -4849,6 +4884,8 @@ enum Form {
 
 /// Tab WhatsApp: nomor tujuan, pesan rutin pagi (todo belum selesai) & malam (review), pengingat ikut dikirim.
 /// Sama dengan web → Pengaturan → WhatsApp dan Android; disimpan di server (PUT /api/me/prefs).
+/// Grup tujuan ditambah dengan menempel tautan undangan (nomor pengirim ikut bergabung, panduan lewat tombol "Panduan…");
+/// isi todo di grup bawaannya disembunyikan.
 final class WhatsAppPage: FormPage {
     unowned let app: AppDelegate
     private var shown = "" // isian dari server yang sedang tampil; diisi ulang hanya kalau berubah (ketikan tidak hilang)
@@ -4864,6 +4901,15 @@ final class WhatsAppPage: FormPage {
     private lazy var morningSwitch = Form.toggle(self, #selector(switched(_:)))
     private lazy var eveningSwitch = Form.toggle(self, #selector(switched(_:)))
     private lazy var remindersSwitch = Form.toggle(self, #selector(noop(_:)))
+    private lazy var groupContentSwitch = Form.toggle(self, #selector(noop(_:)))
+    private lazy var linkField: NSTextField = {
+        let f = NSTextField()
+        f.placeholderString = "https://chat.whatsapp.com/…"
+        f.setAccessibilityLabel("Tautan undangan grup WhatsApp")
+        f.widthAnchor.constraint(equalToConstant: 200).isActive = true
+        return f
+    }()
+    private lazy var joinButton = Form.button("Tambah", self, #selector(joinGroup))
     private lazy var morningPicker = WhatsAppPage.timePicker("Jam pesan pagi")
     private lazy var eveningPicker = WhatsAppPage.timePicker("Jam pesan malam")
     private lazy var saveButton: NSButton = {
@@ -4918,8 +4964,10 @@ final class WhatsAppPage: FormPage {
         let s = app.store
         let enabled = s.connected && (s.me?.whatsapp?.enabled ?? false)
         let p = s.me?.prefs
+        let groupsOn = s.me?.whatsapp?.groups ?? false
         let sig = [enabled ? "1" : "0", (p?.waNumbers ?? []).joined(separator: ","), p?.waMorningTime ?? "", p?.waEveningTime ?? "",
-                   (p?.waReminders ?? true) ? "1" : "0"].joined(separator: "|")
+                   (p?.waReminders ?? true) ? "1" : "0", (p?.waGroups ?? []).map { $0.id + "=" + $0.name }.joined(separator: ","),
+                   (p?.waGroupContent ?? false) ? "1" : "0", groupsOn ? "1" : "0"].joined(separator: "|")
         guard sig != shown else { return }
         shown = sig
         guard enabled, let p else {
@@ -4936,14 +4984,44 @@ final class WhatsAppPage: FormPage {
         WhatsAppPage.setTime(eveningPicker, evening, fallback: "21:00")
         remindersSwitch.state = (p.waReminders ?? true) ? .on : .off
         status.stringValue = ""
-        updateControls()
         let morningRow = UI.stack([morningPicker, morningSwitch], vertical: false, spacing: 8)
         let eveningRow = UI.stack([eveningPicker, eveningSwitch], vertical: false, spacing: 8)
-        set([
+        groupContentSwitch.state = (p.waGroupContent ?? false) ? .on : .off
+        updateControls()
+        let maxGroups = s.me?.whatsapp?.maxGroups ?? 3
+        let groups = p.waGroups ?? []
+        var groupRows: [NSView] = groups.map { g in
+            let remove = Form.button("Hapus", self, #selector(removeGroup(_:)))
+            remove.identifier = NSUserInterfaceItemIdentifier(g.id)
+            remove.setAccessibilityLabel("Hapus grup \(g.name)")
+            return Form.row(g.name.isEmpty ? "Grup tanpa nama" : g.name, nil, remove)
+        }
+        if groups.count < maxGroups {
+            linkField.stringValue = ""
+            groupRows.append(Form.row("Tautan undangan", "Tempel tautan undangan grup — nomor pengirim AI Todo otomatis bergabung ke grup.",
+                                      UI.stack([linkField, joinButton], vertical: false, spacing: 8)))
+        }
+        let guide = Form.button("Panduan…", self, #selector(showGuide))
+        guide.bezelStyle = .helpButton
+        guide.title = ""
+        guide.setAccessibilityLabel("Cara menambah grup")
+        guide.toolTip = "Cara menambah grup"
+        groupRows.append(Form.row("Cara menambah grup", "Salin tautan undangan dari info grup di WhatsApp, lalu tempel di atas.", guide))
+        if !groups.isEmpty {
+            groupRows.append(Form.row("Judul todo di grup",
+                                      "Pesan ke grup terbaca semua anggota grup. Mati (bawaan) = hanya jumlah todo & tautan, tanpa judul.",
+                                      groupContentSwitch))
+        }
+        var sections: [NSView] = [
             Form.section("Nomor tujuan", [
                 Form.row("Nomor WhatsApp", "Bisa lebih dari satu (maks. \(WhatsAppNumbers.max)), pisahkan dengan koma. 0812… otomatis jadi +62812….",
                          numbersField),
             ]),
+        ]
+        if groupsOn {
+            sections.append(Form.section("Grup tujuan (opsional, maks. \(maxGroups))", groupRows))
+        }
+        set(sections + [
             Form.section("Pesan rutin", [
                 Form.row("Pesan pagi", "Daftar todo yang belum selesai, dikelompokkan per kategori, plus tautan ke AI Todo.", morningRow),
                 Form.row("Pesan malam", "Review hari ini: yang selesai & yang belum, plus daftar yang belum selesai.", eveningRow),
@@ -4957,7 +5035,66 @@ final class WhatsAppPage: FormPage {
         morningPicker.isEnabled = morningSwitch.state == .on
         eveningPicker.isEnabled = eveningSwitch.state == .on
         saveButton.isEnabled = !busy
-        testButton.isEnabled = !busy && !(app.store.me?.prefs.waNumbers ?? []).isEmpty
+        let groupsOn = app.store.me?.whatsapp?.groups ?? false
+        let savedGroups = groupsOn ? (app.store.me?.prefs.waGroups ?? []) : []
+        testButton.isEnabled = !busy && !((app.store.me?.prefs.waNumbers ?? []).isEmpty && savedGroups.isEmpty)
+        joinButton.isEnabled = !busy
+    }
+
+    private func showStatus(_ text: String, error: Bool) {
+        if error { NSSound.beep() }
+        status.stringValue = text
+        status.textColor = error ? Theme.danger : .secondaryLabelColor
+    }
+
+    @objc private func showGuide() {
+        let a = NSAlert()
+        a.messageText = "Cara menambah grup"
+        a.informativeText = WhatsAppGroupGuide.steps
+        a.addButton(withTitle: "OK")
+        a.runModal()
+    }
+
+    /// Tempel tautan undangan → nomor pengirim bergabung ke grup, grup jadi tujuan.
+    @objc private func joinGroup() {
+        let link = linkField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !link.isEmpty else { return showGuide() }
+        busy = true
+        updateControls()
+        showStatus("Bergabung ke grup…", error: false)
+        app.store.joinWhatsAppGroup(link: link) { [weak self] r in
+            guard let self else { return }
+            self.busy = false
+            switch r {
+            case .success(let res):
+                self.shown = ""
+                self.reload()
+                let name = res.group.name.isEmpty ? "tanpa nama" : res.group.name
+                self.showStatus(res.added ? "Grup “\(name)” ditambahkan." : "Grup “\(name)” sudah ada.", error: false)
+            case .failure(let e):
+                self.updateControls()
+                self.showStatus(e.description, error: true)
+            }
+        }
+    }
+
+    /// Hapus grup dari tujuan (dikonfirmasi). Nomor pengirim tetap di grup sampai dikeluarkan admin grup.
+    @objc private func removeGroup(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue, let groups = app.store.me?.prefs.waGroups,
+              let g = groups.first(where: { $0.id == id }) else { return }
+        let a = NSAlert()
+        a.messageText = "Berhenti mengirim ke grup “\(g.name.isEmpty ? "tanpa nama" : g.name)”?"
+        a.informativeText = "Nomor pengirim AI Todo tetap di grup sampai dikeluarkan admin grup."
+        a.addButton(withTitle: "Hapus").hasDestructiveAction = true
+        a.addButton(withTitle: "Batal")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        app.store.keepWhatsAppGroups(groups.map(\.id).filter { $0 != id }) { [weak self] err in
+            guard let self else { return }
+            if let err { return self.showStatus(err.description, error: true) }
+            self.shown = ""
+            self.reload()
+            self.showStatus("Grup dihapus dari tujuan.", error: false)
+        }
     }
 
     @objc private func switched(_ sender: NSSwitch) { updateControls() }
@@ -4976,7 +5113,8 @@ final class WhatsAppPage: FormPage {
         app.store.saveWhatsApp(numbers: numbers,
                                morning: morningSwitch.state == .on ? WhatsAppPage.hhmm(morningPicker) : "",
                                evening: eveningSwitch.state == .on ? WhatsAppPage.hhmm(eveningPicker) : "",
-                               reminders: remindersSwitch.state == .on) { [weak self] err in
+                               reminders: remindersSwitch.state == .on,
+                               groupContent: app.store.me?.whatsapp?.groups == nil ? nil : groupContentSwitch.state == .on) { [weak self] err in
             guard let self else { return }
             self.busy = false
             if let err {
@@ -5005,7 +5143,7 @@ final class WhatsAppPage: FormPage {
                 self.updateControls()
                 switch r {
                 case .success(let t):
-                    self.status.stringValue = "Tes terkirim ke \(t.sent) nomor."
+                    self.status.stringValue = "Tes terkirim ke \(t.sent) tujuan."
                     self.status.textColor = .secondaryLabelColor
                 case .failure(let e):
                     NSSound.beep()

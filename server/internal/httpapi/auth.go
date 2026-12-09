@@ -250,7 +250,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		"timezone":  s.loc(u).String(),
 		"prefs":     scheduler.PrefsFrom(m),
 		"ai":        s.Assistant.Info(),
-		"whatsapp":  map[string]bool{"enabled": s.WA.Allowed(u.Username)},
+		"whatsapp":  s.waInfo(u),
 		"sessionId": sessionOf(r).ID,
 		"version":   s.Cfg.Version,
 	})
@@ -346,6 +346,8 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		WAMorningTime  *string           `json:"waMorningTime"`
 		WAEveningTime  *string           `json:"waEveningTime"`
 		WAReminders    *bool             `json:"waReminders"`
+		WAGroups       *[]string         `json:"waGroups"`
+		WAGroupContent *bool             `json:"waGroupContent"`
 		Meegle         *bool             `json:"meegle"`
 		MeegleTitle    *core.TitleFormat `json:"meegleTitle"`
 		MeegleInfo     *core.InfoFormat  `json:"meegleInfo"`
@@ -390,6 +392,17 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		if p.WANumbers == nil {
 			p.WANumbers = []string{}
 		}
+	}
+	if in.WAGroups != nil {
+		groups, err := keepWAGroups(p.WAGroups, *in.WAGroups)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		p.WAGroups = groups
+	}
+	if in.WAGroupContent != nil {
+		p.WAGroupContent = *in.WAGroupContent
 	}
 	if in.WAMorningTime != nil {
 		p.WAMorningTime = *in.WAMorningTime
@@ -440,6 +453,8 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		scheduler.KeyWAMorningTime:  p.WAMorningTime,
 		scheduler.KeyWAEveningTime:  p.WAEveningTime,
 		scheduler.KeyWAReminders:    b(p.WAReminders),
+		scheduler.KeyWAGroups:       waGroupsValue(p.WAGroups),
+		scheduler.KeyWAGroupContent: b(p.WAGroupContent),
 		scheduler.KeyMeegle:         b(p.Meegle),
 		scheduler.KeyMeegleTitle:    p.MeegleTitle.String(),
 		scheduler.KeyMeegleInfo:     p.MeegleInfo.String(),

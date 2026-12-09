@@ -4,6 +4,7 @@ package scheduler
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"strconv"
@@ -36,7 +37,10 @@ const (
 	KeyWAMorningTime = "wa_morning_time" // pesan rutin pagi, "" = mati
 	KeyWAEveningTime = "wa_evening_time" // pesan rutin malam (review), "" = mati
 	KeyWAReminders   = "wa_reminders"    // "0" = pengingat tidak dikirim ke WhatsApp
-	keyLastWAMorning = "last_wa_morning_date"
+	// Grup tujuan (ID …@g.us, hanya dari daftar yang dibuka admin) & isi todo di pesan grup ("1" = tampil; bawaan disembunyikan).
+	KeyWAGroups       = "wa_groups"
+	KeyWAGroupContent = "wa_group_content"
+	keyLastWAMorning  = "last_wa_morning_date"
 
 	// Integrasi Meegle (impor work item lewat MCP, lihat docs/INTEGRASI.md). "1" = aktif.
 	KeyMeegle = "integration_meegle"
@@ -71,6 +75,10 @@ type UserPrefs struct {
 	WAMorningTime string   `json:"waMorningTime"`
 	WAEveningTime string   `json:"waEveningTime"`
 	WAReminders   bool     `json:"waReminders"`
+	// WAGroups: grup WhatsApp tujuan (ID …@g.us + nama). Pesan ke grup terbaca semua anggotanya, jadi isi todo
+	// disembunyikan kecuali WAGroupContent dinyalakan pengguna.
+	WAGroups       []WAGroup `json:"waGroups"`
+	WAGroupContent bool      `json:"waGroupContent"`
 	// Meegle: pengguna mengizinkan AI (lewat MCP) mengimpor work item Meegle menjadi todo.
 	Meegle bool `json:"meegle"`
 	// Sinkron otomatis terakhir (dari aplikasi Mac lewat meegle-cli); tidak bisa diubah lewat PUT /me/prefs.
@@ -84,9 +92,24 @@ type UserPrefs struct {
 	MeegleSyncRequest string `json:"meegleSyncRequest"`
 }
 
+// WAGroup: satu grup WhatsApp tujuan pengguna.
+type WAGroup struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// WAGroupIDs: ID grup tujuan pengguna.
+func (p UserPrefs) WAGroupIDs() []string {
+	out := []string{}
+	for _, g := range p.WAGroups {
+		out = append(out, g.ID)
+	}
+	return out
+}
+
 func PrefsFrom(m map[string]string) UserPrefs {
 	p := UserPrefs{BriefTime: DefaultBriefTime, NudgeTime: DefaultNudgeTime, DueNotify: true,
-		WANumbers: []string{}, WAMorningTime: DefaultWAMorningTime, WAEveningTime: DefaultWAEveningTime, WAReminders: true}
+		WANumbers: []string{}, WAMorningTime: DefaultWAMorningTime, WAEveningTime: DefaultWAEveningTime, WAReminders: true, WAGroups: []WAGroup{}}
 	if v, ok := m[KeyWAMorningTime]; ok {
 		p.WAMorningTime = v
 	}
@@ -99,6 +122,17 @@ func PrefsFrom(m map[string]string) UserPrefs {
 			p.WANumbers = append(p.WANumbers, n)
 		}
 	}
+	if v := m[KeyWAGroups]; v != "" {
+		var list []WAGroup
+		if json.Unmarshal([]byte(v), &list) == nil {
+			for _, g := range list {
+				if g.ID != "" {
+					p.WAGroups = append(p.WAGroups, g)
+				}
+			}
+		}
+	}
+	p.WAGroupContent = m[KeyWAGroupContent] == "1"
 	if v, ok := m[KeyBriefTime]; ok {
 		p.BriefTime = v
 	}
@@ -136,6 +170,8 @@ type Scheduler struct {
 // WhatsApp: pengirim pesan WhatsApp (whatsapp.Client; diganti tiruan di tes).
 type WhatsApp interface {
 	Allowed(username string) bool
+	// GroupsEnabled: admin tidak mematikan grup tujuan.
+	GroupsEnabled() bool
 	// Queue: kirim lewat antrean; userID & kind ("morning" | "evening" | "reminder") untuk log pesan admin.
 	Queue(userID int64, kind string, to []string, text string)
 }
@@ -329,16 +365,12 @@ func (s *Scheduler) daily(now time.Time, u db.User, p UserPrefs) {
 	}
 	if ready(p.WAMorningTime) && settings[keyLastWAMorning] != today {
 		if ok, _ := s.DB.ClaimUserSetting(u.ID, keyLastWAMorning, settings[keyLastWAMorning], today); ok {
-			if text, send := s.waMorning(u, p, local); send {
-				s.WA.Queue(u.ID, "morning", p.WANumbers, text)
-			}
+			s.waSend(u, p, "morning", func(hide bool) (string, bool) { return s.waMorning(u, hide, local) })
 		}
 	}
 	if ready(p.WAEveningTime) && settings[keyLastWAEvening] != today {
 		if ok, _ := s.DB.ClaimUserSetting(u.ID, keyLastWAEvening, settings[keyLastWAEvening], today); ok {
-			if text, send := s.waEvening(u, p, local); send {
-				s.WA.Queue(u.ID, "evening", p.WANumbers, text)
-			}
+			s.waSend(u, p, "evening", func(hide bool) (string, bool) { return s.waEvening(u, hide, local) })
 		}
 	}
 }

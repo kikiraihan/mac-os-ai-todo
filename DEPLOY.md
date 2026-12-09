@@ -129,7 +129,8 @@ stat -c '%a %U' .env                              # harus 600
 ## 4b. WhatsApp lewat WAHA katilidev (opsional)
 
 AI Todo **tidak menjalankan WAHA sendiri** (blok `waha` di `docker-compose.yml` sengaja dikomentari): VM ini
-sudah punya WAHA milik katilidev (`katilidev-waha`, `devlikeapro/waha:latest-2026.9.1`). AI Todo ikut jaringan
+sudah punya WAHA milik katilidev (`katilidev-waha`, `devlikeapro/waha:latest-2026.9.1`, engine **GOWS**, dicek Des 2026 —
+banyak session sudah gratis sejak 2026.6.1, jadi bukan lagi alasan untuk memakai session `default` katilidev). AI Todo ikut jaringan
 Docker katilidev supaya bisa memanggil `http://katilidev-waha:3000` — port WAHA di host acak & hanya localhost.
 
 1. 🛑 **Tanya pemilik** dulu: boleh memakai nomor WhatsApp pengirim katilidev, session WAHA mana
@@ -152,8 +153,13 @@ Docker katilidev supaya bisa memanggil `http://katilidev-waha:3000` — port WAH
 5. Selanjutnya dikelola dari **admin → WhatsApp** (`/admin/whatsapp`): status koneksi, pilih session pengirim (menimpa
    `WAHA_SESSION`), **akses pengguna** (siapa yang boleh memakai WhatsApp — menimpa `WAHA_USERS` begitu diatur, ada
    "Kembali ke .env"), buat session sendiri untuk AI Todo + scan QR (nomor pengirim terpisah dari katilidev), kirim tes,
-   dan **log pesan** (tanpa isi pesan, nomor disamarkan, disimpan 30 hari). Session katilidev hanya bisa dipilih —
+   dan **log pesan** (tanpa isi pesan, nomor disamarkan, disimpan 30 hari). Grup: pengguna menambah grup tujuan sendiri dengan
+   menempel tautan undangan (nomor pengirim ikut bergabung); admin bisa mematikannya di tab Akses pengguna. Session katilidev hanya bisa dipilih —
    stop / logout / hapus hanya untuk session yang dibuat dari admin AI Todo.
+
+**Versi WAHA** tampil di admin → WhatsApp → Koneksi WAHA. Dari server: `docker inspect katilidev-waha -f '{{.Config.Image}}'`
+(tag image, mis. `devlikeapro/waha:latest-2026.9.1`). Sejak **2026.6.1** banyak session gratis — session pengirim terpisah
+untuk AI Todo bisa dibuat dari admin; versi lebih lama menolaknya (hanya `default`). Memperbarui WAHA = 🛑 tanya pemilik.
 
 Jangan mengubah apa pun di project katilidev (container, `.env`, session WAHA). Kalau katilidev di-deploy ulang,
 jaringannya tetap sama; kalau container AI Todo gagal start dengan `network ... not found`, katilidev sedang mati —

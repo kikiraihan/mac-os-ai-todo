@@ -101,6 +101,8 @@ func TestAdminWhatsApp(t *testing.T) {
 	var sent []map[string]any
 	waha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.URL.Path == "/api/server/version":
+			io.WriteString(w, `{"version":"2026.9.1","engine":"WEBJS","tier":"CORE"}`)
 		case r.URL.Path == "/api/sessions" && r.Method == http.MethodGet:
 			io.WriteString(w, `[{"name":"default","status":"WORKING","me":{"id":"628111@c.us","pushName":"Katili"}},{"name":"aitodo","status":"SCAN_QR_CODE"}]`)
 		case r.URL.Path == "/api/sessions/aitodo":
@@ -133,6 +135,9 @@ func TestAdminWhatsApp(t *testing.T) {
 	if out["configured"] != true || out["session"] != "default" || out["hasKey"] != true || len(out["sessions"].([]any)) != 2 {
 		t.Fatalf("ringkasan: %v", out)
 	}
+	if v, _ := out["wahaVersion"].(map[string]any); v["version"] != "2026.9.1" || v["tier"] != "CORE" {
+		t.Fatalf("versi WAHA: %v", out["wahaVersion"])
+	}
 	if _, has := out["apiKey"]; has {
 		t.Fatal("API key tidak boleh dikirim ke klien")
 	}
@@ -146,7 +151,7 @@ func TestAdminWhatsApp(t *testing.T) {
 	}
 	// WAHA Core menolak session selain "default" → 422 dengan penjelasan (bukan 502), tidak dicatat sebagai milik AI Todo.
 	if code, out := a.do("POST", "/api/admin/whatsapp/sessions", map[string]string{"name": "kedua"}, true); code != 422 ||
-		!strings.Contains(fmt.Sprint(out["error"]), "Core") {
+		!strings.Contains(fmt.Sprint(out["error"]), "2026.6.1") {
 		t.Fatalf("WAHA Core: %d %v", code, out)
 	}
 	if v, _ := s.DB.GetSetting(settingWAOwned); v != "" {
@@ -287,5 +292,116 @@ func TestAdminWhatsAppAccess(t *testing.T) {
 	// Bukan admin → ditolak.
 	if code, _ := budi.do("PUT", "/api/admin/whatsapp/access", map[string]any{"mode": "all"}, true); code != 401 {
 		t.Fatalf("pengguna biasa: %d", code)
+	}
+}
+
+func TestWhatsAppGroups(t *testing.T) {
+	s, h := newTestServer(t)
+	mkAdmin(t, s, "root")
+	a := adminLogin(t, h, "root")
+	mkUser(t, s, "budi")
+	mkUser(t, s, "ani")
+	budi := login(t, h, "budi")
+	ani := login(t, h, "ani")
+	const kantor = "120363000000000001@g.us"
+	var sent []map[string]any
+	joined := 0
+	waha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/default/groups/join-info":
+			if r.URL.Query().Get("code") != "KantorKode123" {
+				w.WriteHeader(http.StatusBadRequest)
+				io.WriteString(w, `{"message":"bad-request"}`)
+				return
+			}
+			io.WriteString(w, `{"id":"`+kantor+`","subject":"Tim Kantor"}`)
+		case "/api/default/groups":
+			io.WriteString(w, `[]`)
+		case "/api/default/groups/join":
+			joined++
+			io.WriteString(w, `{"id":"`+kantor+`"}`)
+		case "/api/sendText":
+			var b map[string]any
+			json.NewDecoder(r.Body).Decode(&b)
+			sent = append(sent, b)
+			io.WriteString(w, `{"id":"x"}`)
+		default:
+			io.WriteString(w, `[]`)
+		}
+	}))
+	defer waha.Close()
+	s.WA, _ = whatsapp.New(waha.URL, "k", "default", "")
+	s.WA.OnSent = s.RecordWhatsApp
+
+	_, me := budi.do("GET", "/api/me", nil, true)
+	if me["whatsapp"].(map[string]any)["groups"] != true {
+		t.Fatalf("bawaan: grup nyala: %v", me["whatsapp"])
+	}
+	// Bukan tautan undangan / tautan tidak berlaku → ditolak, tidak bergabung.
+	if code, _ := budi.do("POST", "/api/whatsapp/groups", map[string]string{"link": "https://evil.com/KantorKode123"}, true); code != 400 {
+		t.Fatalf("bukan tautan undangan: %d", code)
+	}
+	if code, out := budi.do("POST", "/api/whatsapp/groups", map[string]string{"link": "https://chat.whatsapp.com/SalahKode123"}, true); code != 400 ||
+		!strings.Contains(fmt.Sprint(out["error"]), "tidak berlaku") || joined != 0 {
+		t.Fatalf("tautan salah: %d %v", code, out)
+	}
+	// ID grup tidak bisa ditambahkan langsung lewat prefs.
+	if code, _ := budi.do("PUT", "/api/me/prefs", map[string]any{"waGroups": []string{kantor}}, true); code != 400 {
+		t.Fatalf("ID grup langsung: %d", code)
+	}
+
+	// Tempel tautan → nomor pengirim bergabung, grup jadi tujuan; isi di grup bawaannya disembunyikan.
+	code, out := budi.do("POST", "/api/whatsapp/groups", map[string]string{"link": " https://chat.whatsapp.com/KantorKode123?mode=r "}, true)
+	if code != 200 || joined != 1 || out["group"].(map[string]any)["name"] != "Tim Kantor" {
+		t.Fatalf("tambah grup: %d %v", code, out)
+	}
+	p := out["prefs"].(map[string]any)
+	if g := p["waGroups"].([]any); len(g) != 1 || g[0].(map[string]any)["id"] != kantor || p["waGroupContent"] != false {
+		t.Fatalf("prefs: %v", p)
+	}
+	// Tautan yang sama lagi = tidak dobel.
+	if _, out := budi.do("POST", "/api/whatsapp/groups", map[string]string{"link": "https://chat.whatsapp.com/KantorKode123"}, true); out["added"] != false ||
+		len(out["prefs"].(map[string]any)["waGroups"].([]any)) != 1 {
+		t.Fatalf("tambah dua kali: %v", out)
+	}
+	// Grup milik budi bukan milik ani.
+	if code, _ := ani.do("PUT", "/api/me/prefs", map[string]any{"waGroups": []string{kantor}}, true); code != 400 {
+		t.Fatalf("grup pengguna lain: %d", code)
+	}
+
+	// Tes hanya ke grup (tanpa nomor), tercatat dengan ID tersamar.
+	if code, out := budi.do("POST", "/api/whatsapp/test", nil, true); code != 200 || out["sent"] != float64(1) ||
+		len(sent) != 1 || sent[0]["chatId"] != kantor {
+		t.Fatalf("tes grup: %d %v %v", code, out, sent)
+	}
+	_, out = a.do("GET", "/api/admin/whatsapp/messages", nil, true)
+	if rec := out["items"].([]any)[0].(map[string]any)["recipient"]; rec != "grup •••001" {
+		t.Fatalf("log grup: %v", rec)
+	}
+
+	// Admin mematikan grup: tidak bisa menambah, tes tanpa tujuan, /me bilang mati; bertahan setelah restart.
+	if code, _ := budi.do("PUT", "/api/admin/whatsapp/groups", map[string]any{"enabled": false}, true); code != 401 {
+		t.Fatalf("pengguna biasa: %d", code)
+	}
+	if code, out := a.do("PUT", "/api/admin/whatsapp/groups", map[string]any{"enabled": false}, true); code != 200 || out["groupsEnabled"] != false {
+		t.Fatalf("matikan grup: %d %v", code, out)
+	}
+	s.WA, _ = whatsapp.New(waha.URL, "k", "default", "")
+	s.LoadWhatsAppSession()
+	if code, _ := budi.do("POST", "/api/whatsapp/groups", map[string]string{"link": "https://chat.whatsapp.com/KantorKode123"}, true); code != 403 {
+		t.Fatalf("grup dimatikan: %d", code)
+	}
+	if code, _ := budi.do("POST", "/api/whatsapp/test", nil, true); code != 400 {
+		t.Fatalf("tes saat grup dimatikan: %d", code)
+	}
+	if _, me := budi.do("GET", "/api/me", nil, true); me["whatsapp"].(map[string]any)["groups"] != false {
+		t.Fatalf("me: %v", me["whatsapp"])
+	}
+	a.do("PUT", "/api/admin/whatsapp/groups", map[string]any{"enabled": true}, true)
+
+	// Hapus grup lewat prefs (menyisakan daftar kosong).
+	if code, out := budi.do("PUT", "/api/me/prefs", map[string]any{"waGroups": []string{}}, true); code != 200 ||
+		len(out["prefs"].(map[string]any)["waGroups"].([]any)) != 0 {
+		t.Fatalf("hapus grup: %d %v", code, out)
 	}
 }

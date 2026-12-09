@@ -132,6 +132,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/push/unsubscribe", s.authed(s.pushUnsubscribe))
 	m.HandleFunc("POST /api/push/test", s.authed(s.pushTest))
 	m.HandleFunc("POST /api/whatsapp/test", s.authed(s.whatsappTest))
+	m.HandleFunc("POST /api/whatsapp/groups", s.authed(s.whatsappJoinGroup))
 	m.HandleFunc("POST "+meegleSyncPath, s.authed(s.meegleSync))
 	m.HandleFunc("POST "+meegleRequestPath, s.authed(s.meegleRequestSync))
 
@@ -165,6 +166,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/admin/whatsapp", s.admin(s.adminWhatsApp))
 	m.HandleFunc("PUT /api/admin/whatsapp/session", s.admin(s.adminSetWhatsAppSession))
 	m.HandleFunc("PUT /api/admin/whatsapp/access", s.admin(s.adminSetWhatsAppAccess))
+	m.HandleFunc("PUT /api/admin/whatsapp/groups", s.admin(s.adminSetWhatsAppGroups))
 	m.HandleFunc("POST /api/admin/whatsapp/sessions", s.admin(s.adminCreateWhatsAppSession))
 	m.HandleFunc("GET /api/admin/whatsapp/sessions/{name}", s.admin(s.adminWhatsAppSession))
 	m.HandleFunc("POST /api/admin/whatsapp/sessions/{name}/{action}", s.admin(s.adminWhatsAppSessionAction))

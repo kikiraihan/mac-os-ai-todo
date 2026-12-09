@@ -34,6 +34,39 @@ const wa = ref({
   evening: state.prefs?.waEveningTime ?? '21:00',
   reminders: state.prefs?.waReminders ?? true,
 })
+// Grup tujuan: pengguna menempel tautan undangan grup → nomor pengirim AI Todo bergabung (POST /whatsapp/groups).
+// Isi todo di grup bawaannya disembunyikan (waGroupContent). Admin bisa mematikan grup (state.whatsapp.groups = false).
+const waGroupContent = ref(state.prefs?.waGroupContent ?? false)
+const waGroupMax = computed(() => state.whatsapp?.maxGroups || 3)
+const waGroupList = computed(() => state.prefs?.waGroups || [])
+const waLink = ref('')
+const waJoining = ref(false)
+const waHasTarget = computed(() => !!state.prefs?.waNumbers?.length || (state.whatsapp?.groups && waGroupList.value.length > 0))
+
+async function addWaGroup() {
+  waJoining.value = true
+  try {
+    const res = await post('/whatsapp/groups', { link: waLink.value })
+    state.prefs = res.prefs
+    waLink.value = ''
+    toast(res.added ? `Grup “${res.group.name || 'tanpa nama'}” ditambahkan` : 'Grup ini sudah ada di daftar')
+  } catch (e) {
+    toast(errorText(e), 'error')
+  } finally {
+    waJoining.value = false
+  }
+}
+
+async function removeWaGroup(g) {
+  if (!confirm(`Berhenti mengirim ke grup “${g.name || 'tanpa nama'}”?`)) return
+  try {
+    const res = await put('/me/prefs', { waGroups: waGroupList.value.filter((x) => x.id !== g.id).map((x) => x.id) })
+    state.prefs = res.prefs
+    toast('Grup dihapus dari tujuan')
+  } catch (e) {
+    toast(errorText(e), 'error')
+  }
+}
 const waBusy = ref(false)
 const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
@@ -119,6 +152,7 @@ async function saveWhatsApp() {
       waMorningTime: wa.value.morning,
       waEveningTime: wa.value.evening,
       waReminders: wa.value.reminders,
+      waGroupContent: waGroupContent.value,
     })
     state.prefs = res.prefs
     waNumbers.value = res.prefs.waNumbers.length ? res.prefs.waNumbers.map((n) => '+' + n) : ['']
@@ -132,7 +166,7 @@ async function testWhatsApp() {
   waBusy.value = true
   try {
     const res = await post('/whatsapp/test')
-    toast(res.failed?.length ? `Terkirim ke ${res.sent} nomor, ${res.failed.length} gagal` : `Tes terkirim ke ${res.sent} nomor`)
+    toast(res.failed?.length ? `Terkirim ke ${res.sent} tujuan, ${res.failed.length} gagal` : `Tes terkirim ke ${res.sent} tujuan`)
   } catch (e) {
     toast(errorText(e), 'error')
   } finally {
@@ -329,6 +363,35 @@ onMounted(() => {
           @click="waNumbers.length > 1 ? waNumbers.splice(i, 1) : (waNumbers[0] = '')"><Icon name="x" :size="16" /></button>
       </div>
       <button v-if="waNumbers.length < 5" class="btn sm" @click="waNumbers.push('')"><Icon name="plus" :size="14" /> Tambah nomor</button>
+      <template v-if="state.whatsapp.groups">
+        <hr />
+        <p class="small"><b>Grup</b> <span class="muted">(opsional, maks. {{ waGroupMax }})</span></p>
+        <div v-for="g in waGroupList" :key="g.id" class="row wa-number">
+          <span class="grow">{{ g.name || 'Grup tanpa nama' }}</span>
+          <button class="icon-btn" :aria-label="`Hapus grup ${g.name}`" title="Hapus grup" @click="removeWaGroup(g)">
+            <Icon name="x" :size="16" /></button>
+        </div>
+        <form v-if="waGroupList.length < waGroupMax" class="row wa-number" @submit.prevent="addWaGroup">
+          <input v-model="waLink" class="grow" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://chat.whatsapp.com/…"
+            aria-label="Tautan undangan grup WhatsApp" />
+          <button class="btn sm" :disabled="waJoining || !waLink.trim()">{{ waJoining ? 'Bergabung…' : 'Tambah grup' }}</button>
+        </form>
+        <details class="wa-guide small">
+          <summary>Cara menambah grup</summary>
+          <ol>
+            <li>Buka grupnya di WhatsApp → ketuk nama grup → <b>Undang lewat tautan</b> → <b>Salin tautan</b>.
+              Biasanya hanya admin grup yang bisa.</li>
+            <li>Tempel tautannya di atas lalu klik <b>Tambah grup</b>. Nomor pengirim AI Todo otomatis bergabung ke grup
+              (anggota melihat pemberitahuan “bergabung menggunakan tautan undangan”).</li>
+            <li>Klik <b>Kirim tes</b> untuk mencoba.</li>
+          </ol>
+          <p>Berhenti: klik × di grup. Nomor pengirim tetap di grup sampai dikeluarkan admin grup (info grup → nomor itu → Keluarkan).</p>
+        </details>
+        <template v-if="waGroupList.length">
+          <p class="wa-warn small">Pesan ke grup terbaca <b>semua anggota grup</b>. Bawaannya hanya jumlah todo & tautan, tanpa judul.</p>
+          <label class="check"><input v-model="waGroupContent" type="checkbox" /> Tampilkan judul todo & pengingat di grup</label>
+        </template>
+      </template>
       <hr />
       <div class="row">
         <label class="field grow"><span>Pesan pagi (todo belum selesai)</span><input v-model="wa.morning" type="time" /></label>
@@ -337,7 +400,7 @@ onMounted(() => {
       <p class="hint">Kosongkan jam untuk mematikannya.</p>
       <label class="check"><input v-model="wa.reminders" type="checkbox" /> Kirim juga setiap pengingat ke WhatsApp</label>
       <div class="actions">
-        <button class="btn sm" :disabled="waBusy || !state.prefs?.waNumbers?.length" @click="testWhatsApp">Kirim tes</button>
+        <button class="btn sm" :disabled="waBusy || !waHasTarget" @click="testWhatsApp">Kirim tes</button>
         <button class="btn primary sm" @click="saveWhatsApp">Simpan</button>
       </div>
     </section>
@@ -538,6 +601,31 @@ hr {
 }
 .token.plain {
   background: var(--surface-2);
+}
+.wa-guide {
+  color: var(--muted);
+  margin: 4px 0 8px;
+}
+.wa-guide summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.wa-guide ol {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+.wa-guide li + li {
+  margin-top: 4px;
+}
+.wa-guide p {
+  margin: 0;
+}
+.wa-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin: 8px 0;
 }
 .wa-number {
   flex-wrap: nowrap;

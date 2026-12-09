@@ -26,6 +26,9 @@ import (
 // MaxNumbers: batas nomor tujuan per pengguna.
 const MaxNumbers = 5
 
+// MaxGroups: batas grup tujuan per pengguna.
+const MaxGroups = 3
+
 // Client: klien WAHA. nil = fitur WhatsApp mati.
 type Client struct {
 	base   string
@@ -41,14 +44,17 @@ type Client struct {
 	mu      sync.RWMutex
 	session string
 	users   map[string]bool // yang berlaku sekarang; nil = semua pengguna
-	queue   chan job
+	// noGroups: admin mematikan grup (admin → WhatsApp → Akses pengguna). Bawaan: pengguna boleh menambah grup
+	// lewat tautan undangan, dan pesan ke grup terkirim.
+	noGroups bool
+	queue    chan job
 }
 
 // Result: hasil satu percobaan kirim — tanpa isi pesan (hanya panjangnya).
 type Result struct {
 	UserID  int64
 	Kind    string // morning | evening | reminder | test | admin
-	To      string // nomor lengkap; pencatat menyamarkannya (Mask)
+	To      string // nomor lengkap / ID grup; pencatat menyamarkannya (Mask)
 	Session string
 	Chars   int
 	Latency time.Duration
@@ -181,6 +187,24 @@ func (c *Client) ResetUsers() {
 	c.users = c.EnvUsers
 }
 
+// SetGroupsEnabled: admin menyalakan / mematikan grup tujuan. Mati = pengguna tidak bisa menambah grup dan pesan
+// ke grup berhenti (grup pilihan pengguna tetap tersimpan).
+func (c *Client) SetGroupsEnabled(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.noGroups = !on
+}
+
+// GroupsEnabled: grup tujuan boleh dipakai.
+func (c *Client) GroupsEnabled() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return !c.noGroups
+}
+
 // Run mengirim antrean pesan satu per satu (dipanggil sekali sebagai goroutine) supaya penjadwal
 // tidak menunggu WAHA. Berhenti saat ctx selesai.
 func (c *Client) Run(ctx context.Context) {
@@ -232,13 +256,14 @@ func (c *Client) record(r Result) {
 	}
 }
 
-// SendText mengirim satu pesan teks ke satu nomor (format internasional tanpa +, mis. 6281234567890) tanpa mencatat.
+// SendText mengirim satu pesan teks ke satu nomor (format internasional tanpa +, mis. 6281234567890) atau
+// grup (ID …@g.us) tanpa mencatat.
 func (c *Client) SendText(ctx context.Context, phone, text string) error {
 	return c.sendText(ctx, c.Session(), phone, text)
 }
 
 func (c *Client) sendText(ctx context.Context, session, phone, text string) error {
-	body, _ := json.Marshal(map[string]any{"session": session, "chatId": phone + "@c.us", "text": text})
+	body, _ := json.Marshal(map[string]any{"session": session, "chatId": ChatID(phone), "text": text})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/api/sendText", bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -334,8 +359,25 @@ func ParseNumbers(raw []string) ([]string, error) {
 	return out, nil
 }
 
-// Mask menyamarkan nomor untuk log: 6281234567890 → 62812•••890.
+// ChatID: tujuan → chatId WAHA. Nomor (6281…) → "6281…@c.us"; ID grup (…@g.us) dipakai apa adanya.
+func ChatID(to string) string {
+	if ValidGroupID(to) {
+		return to
+	}
+	return to + "@c.us"
+}
+
+var groupID = regexp.MustCompile(`^[0-9]{5,40}(-[0-9]{5,20})?@g\.us$`)
+
+// ValidGroupID: ID grup WhatsApp, mis. "120363012345678901@g.us" (lama: "6281234567890-1600000000@g.us").
+func ValidGroupID(id string) bool { return groupID.MatchString(id) }
+
+// Mask menyamarkan nomor untuk log: 6281234567890 → 62812•••890; grup → "grup •••901".
 func Mask(p string) string {
+	if ValidGroupID(p) {
+		id := strings.TrimSuffix(p, "@g.us")
+		return "grup •••" + id[len(id)-3:]
+	}
 	if len(p) < 8 {
 		return "•••"
 	}

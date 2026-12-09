@@ -599,6 +599,21 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       Mati = `SwipeRow(enabled = false)`: baris tidak bisa digeser, geserannya jatuh ke geser pindah tab + tes `swipeRowsSetting`
 - [ ] Cek di HP
 
+## v0.44.0 — WhatsApp: kirim notifikasi ke grup
+
+- [x] Pengguna menambah grup tujuan (maks. 3) dengan **menempel tautan undangan** (`POST /api/whatsapp/groups`): nomor pengirim
+      bergabung lewat WAHA (`groups/join-info` → `groups/join`, dilewati kalau sudah anggota), grup + nama disimpan di
+      `wa_groups` pengguna (JSON). Hapus = `PUT /me/prefs` `waGroups` (hanya boleh menyisakan, tidak menambah ID)
+- [x] Panduan "Cara menambah grup" di web (`<details>`), Android (tombol buka/tutup) & Mac (tombol ? → NSAlert, `WhatsAppGroupGuide`)
+- [x] Isi todo di grup **bawaannya disembunyikan** (hanya jumlah + tautan), bisa dinyalakan pengguna (`waGroupContent`);
+      "sembunyikan isi" tetap menang. Nomor & grup dikirim terpisah bila isinya beda
+- [x] Admin → WhatsApp → Akses pengguna: saklar Grup nyala/mati (`wa_groups_off`, `PUT /api/admin/whatsapp/groups`)
+- [x] Tes pengguna ikut ke grup; log pesan menyamarkan ID grup (`grup •••901`) + tes server, Android, klien Swift
+- [x] Admin → WhatsApp → Koneksi: versi WAHA (`/api/server/version`, WAHA lama `/api/version`) + tanda "Lama" sebelum 2026.6.1;
+      pesan penolakan session tidak lagi menyuruh beli Plus (sejak 2026.6.1 banyak session gratis)
+- [x] WAHA di VPS = 2026.9.1 engine GOWS (banyak session gratis); daftar grup GOWS (`JID` / `Name`) ikut terbaca
+- [ ] Cek dengan WAHA asli (bentuk balasan join / join-info GOWS) & di HP / Mac
+
 ## Berikutnya
 
 

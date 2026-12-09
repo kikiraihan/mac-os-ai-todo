@@ -202,16 +202,25 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   chat / Ingatan / pengaturan. OAuth: PKCE S256 wajib, persetujuan hanya dari sesi browser, `redirect_uri` harus
   terdaftar. Jangan longgarkan tanpa izin pemilik.
 - **WhatsApp** (`internal/whatsapp`, WAHA): `WAHA_BASE_URL` / `WAHA_API_KEY` hanya dari environment (sama seperti API
-  key AI). AI Todo memakai WAHA milik katilidev di VM yang sama (`docker-compose.waha.yml`); blok `waha` di
+  key AI). AI Todo memakai WAHA milik katilidev di VM yang sama (`docker-compose.waha.yml`) — **versi 2026.9.1, engine GOWS, tier
+  CORE**: sejak WAHA 2026.6.1 fitur Plus (termasuk banyak session) gratis, jadi AI Todo boleh punya session / nomor pengirim
+  sendiri dari admin (tetap satu nomor pengirim aktif untuk semua pengguna — keputusan pemilik); blok `waha` di
   `docker-compose.yml` sengaja dikomentari — jangan dinyalakan di VPS itu. Pesan dikirim penjadwal (`scheduler/whatsapp.go`)
-  lewat antrean `Client.Queue`, hanya ke nomor milik pengguna itu (maks. 5; siapa yang boleh = admin → WhatsApp → **Akses
+  lewat antrean `Client.Queue`, hanya ke nomor milik pengguna itu (maks. 5) **atau grup pilihannya** (maks. 3, `waGroups`):
+  pengguna menempel **tautan undangan grup** (`POST /api/whatsapp/groups`, `whatsapp.InviteCode` + `Client.JoinGroup`) → nomor
+  pengirim bergabung ke grup itu; ID grup tidak bisa diketik langsung (`PUT /me/prefs` hanya boleh menghapus). Selalu ada panduan
+  "Cara menambah grup" di web, Android & Mac (`WhatsAppGroupGuide`). Admin bisa mematikan grup (admin → WhatsApp → Akses pengguna,
+  setting `wa_groups_off`). Isi todo di grup **bawaannya disembunyikan** (hanya jumlah + tautan; pengguna bisa menyalakan
+  `waGroupContent`) karena terbaca semua anggota grup — keputusan pemilik, jangan dilonggarkan tanpa izin. Siapa yang boleh = admin → WhatsApp → **Akses
   pengguna** — setting `wa_access` `all`/`list` + `wa_users`, berlaku tanpa restart — atau `WAHA_USERS` selama admin belum mengaturnya),
   menghormati "sembunyikan isi". Isi pesan memang lewat WhatsApp — beda dengan FCM. Diatur di web, Android (Pengaturan →
   WhatsApp) & Mac (Pengaturan → tab WhatsApp, `WhatsAppPage`), semuanya lewat `PUT /api/me/prefs` (`waNumbers`, `waMorningTime`,
-  `waEveningTime`, `waReminders`) + `POST /api/whatsapp/test`; bagian itu hanya muncul kalau `/api/me` → `whatsapp.enabled`.
+  `waEveningTime`, `waReminders`, `waGroups`, `waGroupContent`) + `POST /api/whatsapp/test`; bagian itu hanya muncul kalau
+  `/api/me` → `whatsapp.enabled` (boleh menambah grup = `whatsapp.groups`).
   **Admin → WhatsApp** (`/admin/whatsapp`, `httpapi/admin_whatsapp.go`, pola WahaSettings + Simulator katilidev): status
   koneksi, session pengirim pilihan admin (setting `wa_session`, menimpa `WAHA_SESSION`; alamat & key tetap env), buat
-  session + scan QR, akses pengguna (`PUT /api/admin/whatsapp/access`), kirim tes, dan log pesan `wa_messages` — **tanpa isi pesan, nomor disamarkan** (`whatsapp.Mask`),
+  session + scan QR, akses pengguna (`PUT /api/admin/whatsapp/access`), saklar grup (`PUT /api/admin/whatsapp/groups`), kirim tes,
+  dan log pesan `wa_messages` — **tanpa isi pesan, nomor / ID grup disamarkan** (`whatsapp.Mask`),
   karena isinya todo pengguna. Session yang **bukan** buatan AI Todo (`wa_owned_sessions`, mis. milik katilidev) hanya
   boleh dilihat & dipilih: stop / restart / logout / hapus ditolak 403 — jangan dilonggarkan tanpa izin pemilik.
 - **Notifikasi**: semua lewat `push.Service.Notify` (kotak masuk + Web Push + FCM); WhatsApp tambahan dari penjadwal. Pesan FCM hanya berisi nomor

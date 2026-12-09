@@ -61,6 +61,7 @@ import com.kikiraihan.aitodo.Notifier
 import com.kikiraihan.aitodo.Push
 import com.kikiraihan.aitodo.SyncService
 import com.kikiraihan.aitodo.Updater
+import com.kikiraihan.aitodo.WaGroup
 import com.kikiraihan.aitodo.WhatsAppPrefs
 import kotlinx.coroutines.launch
 
@@ -297,6 +298,8 @@ private fun ModelPicker(model: MainModel) {
 /**
  * Pengaturan WhatsApp (sama dengan web → Pengaturan → WhatsApp): beberapa nomor tujuan, jam pesan rutin pagi
  * (todo belum selesai) & malam (review), pengingat ikut dikirim. Jam lewat [TimeDialog]; "Mati" = kosong.
+ * Grup tujuan (maks. [WhatsAppPrefs.MAX_GROUPS]) ditambah dengan menempel tautan undangan grup — nomor pengirim AI Todo
+ * ikut bergabung; ada panduan singkat "Cara menambah grup". Isi todo di grup bawaannya disembunyikan.
  */
 @Composable
 private fun WhatsAppSettings(model: MainModel, saved: WhatsAppPrefs) {
@@ -306,6 +309,11 @@ private fun WhatsAppSettings(model: MainModel, saved: WhatsAppPrefs) {
     var morning by remember(saved) { mutableStateOf(saved.morning) }
     var evening by remember(saved) { mutableStateOf(saved.evening) }
     var reminders by remember(saved) { mutableStateOf(saved.reminders) }
+    var groupContent by remember(saved) { mutableStateOf(saved.groupContent) }
+    var link by remember(saved) { mutableStateOf("") }
+    var guide by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<WaGroup?>(null) }
+    val hasTarget = saved.numbers.isNotEmpty() || (saved.groupsEnabled && saved.groups.isNotEmpty())
     var picking by remember { mutableStateOf<String?>(null) } // "pagi" | "malam"
 
     Text("Pesan rutin & pengingat dikirim ke nomor di bawah, berisi judul todo & tautan ke AI Todo.",
@@ -325,6 +333,42 @@ private fun WhatsAppSettings(model: MainModel, saved: WhatsAppPrefs) {
     if (numbers.size < WhatsAppPrefs.MAX_NUMBERS) {
         TextButton(onClick = { numbers = numbers + "" }) { Text("＋ Tambah nomor") }
     }
+    if (saved.groupsEnabled) {
+        Text("Grup (opsional, maks. ${WhatsAppPrefs.MAX_GROUPS})", style = MaterialTheme.typography.titleSmall)
+        saved.groups.forEach { g ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(g.name.ifBlank { "Grup tanpa nama" }, Modifier.weight(1f))
+                IconButton(onClick = { removing = g }) { Icon(Icons.Outlined.Close, "Hapus grup ${g.name}") }
+            }
+        }
+        if (saved.groups.size < WhatsAppPrefs.MAX_GROUPS) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(link, { link = it }, Modifier.weight(1f), label = { Text("Tautan undangan grup") },
+                    placeholder = { Text("https://chat.whatsapp.com/…") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                OutlinedButton(onClick = { model.joinWhatsAppGroup(link.trim()) }, enabled = link.isNotBlank()) { Text("Tambah") }
+            }
+        }
+        TextButton(onClick = { guide = !guide }) { Text(if (guide) "Tutup panduan" else "Cara menambah grup") }
+        if (guide) {
+            Text(
+                "1. Buka grupnya di WhatsApp → ketuk nama grup → Undang lewat tautan → Salin tautan. Biasanya hanya admin grup yang bisa.\n" +
+                    "2. Tempel tautannya di atas lalu ketuk Tambah. Nomor pengirim AI Todo otomatis bergabung ke grup (anggota melihat " +
+                    "pemberitahuan \"bergabung menggunakan tautan undangan\").\n" +
+                    "3. Ketuk Kirim tes untuk mencoba.\n\n" +
+                    "Berhenti: ketuk × di grup. Nomor pengirim tetap di grup sampai dikeluarkan admin grup (info grup → nomor itu → Keluarkan).",
+                style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+            )
+        }
+        if (saved.groups.isNotEmpty()) {
+            Text("Pesan ke grup terbaca semua anggota grup. Bawaannya hanya jumlah todo & tautan, tanpa judul.",
+                style = MaterialTheme.typography.bodySmall, color = c.error)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Tampilkan judul todo & pengingat di grup", Modifier.weight(1f))
+                Switch(groupContent, { groupContent = it })
+            }
+        }
+    }
     WaTimeRow("Pesan pagi", "todo belum selesai", morning, onPick = { picking = "pagi" }, onOff = { morning = "" })
     WaTimeRow("Pesan malam", "review hari ini", evening, onPick = { picking = "malam" }, onOff = { evening = "" })
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -332,11 +376,15 @@ private fun WhatsAppSettings(model: MainModel, saved: WhatsAppPrefs) {
         Switch(reminders, { reminders = it })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = model::testWhatsApp, enabled = saved.numbers.isNotEmpty()) { Text("Kirim tes") }
-        Button(onClick = { model.saveWhatsApp(WhatsAppPrefs(numbers.map { it.trim() }.filter { it.isNotEmpty() }, morning, evening, reminders)) }) {
+        OutlinedButton(onClick = model::testWhatsApp, enabled = hasTarget) { Text("Kirim tes") }
+        Button(onClick = {
+            model.saveWhatsApp(WhatsAppPrefs(numbers.map { it.trim() }.filter { it.isNotEmpty() }, morning, evening, reminders,
+                saved.groups, groupContent, saved.groupsEnabled))
+        }) {
             Text("Simpan")
         }
     }
+    removing?.let { g -> ConfirmDelete("grup “${g.name.ifBlank { "tanpa nama" }}” dari tujuan", { removing = null }) { model.removeWhatsAppGroup(saved, g) } }
     picking?.let { which ->
         TimeDialog(if (which == "pagi") morning.ifBlank { "09:00" } else evening.ifBlank { "21:00" }, { picking = null }) {
             if (which == "pagi") morning = it else evening = it
