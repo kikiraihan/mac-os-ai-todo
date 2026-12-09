@@ -13,13 +13,15 @@ import (
 )
 
 type fakeWA struct {
-	mu   sync.Mutex
-	deny bool
-	sent []string
-	to   [][]string
+	mu     sync.Mutex
+	deny   bool
+	groups map[string]bool // grup yang dibuka admin
+	sent   []string
+	to     [][]string
 }
 
 func (f *fakeWA) Allowed(username string) bool { return !f.deny }
+func (f *fakeWA) GroupAllowed(id string) bool  { return f.groups[id] }
 func (f *fakeWA) Queue(userID int64, kind string, to []string, text string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -163,5 +165,59 @@ func TestWhatsAppReminder(t *testing.T) {
 	s.runOnce(now)
 	if got := wa.take(); len(got) != 0 {
 		t.Fatalf("pengguna tidak diizinkan: %q", got)
+	}
+}
+
+func TestWhatsAppGroups(t *testing.T) {
+	s, wa, u := setupWA(t)
+	const grp, closed = "120363000000000001@g.us", "120363000000000002@g.us"
+	wa.groups = map[string]bool{grp: true}
+	day := time.Date(2026, 12, 1, 0, 0, 0, 0, jkt)
+	addTodo(t, s, u, "Rapat rahasia", "Kantor", day.Format("2006-01-02"), "", "open", "")
+
+	// Hanya grup (tanpa nomor): tetap terkirim, isi todo disembunyikan secara bawaan; grup yang ditutup admin dilewati.
+	s.DB.SetUserSetting(u.ID, KeyWAGroups, grp+","+closed)
+	s.runOnce(day.Add(9*time.Hour + 1*time.Minute))
+	got := wa.take()
+	if len(got) != 1 || len(wa.to[0]) != 1 || wa.to[0][0] != grp || strings.Contains(got[0], "Rapat rahasia") ||
+		!strings.Contains(got[0], "1 todo belum selesai") {
+		t.Fatalf("grup (isi disembunyikan): %q → %v", got, wa.to)
+	}
+
+	// Nomor + grup: nomor dapat isi lengkap, grup hanya jumlah → dua pesan.
+	wa.to = nil
+	s.DB.SetUserSetting(u.ID, KeyWANumbers, "6281234567890")
+	s.runOnce(day.Add(21*time.Hour + 1*time.Minute))
+	got = wa.take()
+	if len(got) != 2 || wa.to[0][0] != "6281234567890" || !strings.Contains(got[0], "Rapat rahasia") ||
+		wa.to[1][0] != grp || strings.Contains(got[1], "Rapat rahasia") {
+		t.Fatalf("nomor + grup: %q → %v", got, wa.to)
+	}
+
+	// Pengguna mengizinkan isi tampil di grup → satu pesan ke semua tujuan.
+	wa.to = nil
+	s.DB.SetUserSetting(u.ID, KeyWAGroupContent, "1")
+	next := day.AddDate(0, 0, 1)
+	s.runOnce(next.Add(9*time.Hour + 1*time.Minute))
+	got = wa.take()
+	if len(got) != 1 || len(wa.to[0]) != 2 || !strings.Contains(got[0], "Rapat rahasia") {
+		t.Fatalf("isi di grup: %q → %v", got, wa.to)
+	}
+
+	// "Sembunyikan isi" tetap menang untuk semua tujuan.
+	wa.to = nil
+	s.DB.SetUserSetting(u.ID, KeyHideContent, "1")
+	s.runOnce(next.Add(21*time.Hour + 1*time.Minute))
+	got = wa.take()
+	if len(got) != 1 || len(wa.to[0]) != 2 || strings.Contains(got[0], "Rapat rahasia") {
+		t.Fatalf("sembunyikan isi: %q → %v", got, wa.to)
+	}
+
+	// Admin menutup grup & tanpa nomor → tidak ada yang dikirim.
+	wa.groups = nil
+	s.DB.SetUserSetting(u.ID, KeyWANumbers, "")
+	s.runOnce(next.AddDate(0, 0, 1).Add(9*time.Hour + 1*time.Minute))
+	if got := wa.take(); len(got) != 0 {
+		t.Fatalf("grup ditutup admin: %q", got)
 	}
 }

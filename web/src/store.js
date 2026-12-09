@@ -10,7 +10,7 @@ export const state = reactive({
   admin: null,
   prefs: null,
   ai: { enabled: true, defaultModelId: 0, defaultModelLabel: '', models: [] },
-  whatsapp: { enabled: false }, // notifikasi WhatsApp (WAHA) aktif di server untuk akun ini
+  whatsapp: { enabled: false, groups: [] }, // notifikasi WhatsApp (WAHA) aktif di server untuk akun ini + grup yang dibuka admin
   timezone: '',
   todos: [],
   reminders: [],

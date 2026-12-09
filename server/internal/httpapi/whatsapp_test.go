@@ -289,3 +289,93 @@ func TestAdminWhatsAppAccess(t *testing.T) {
 		t.Fatalf("pengguna biasa: %d", code)
 	}
 }
+
+func TestWhatsAppGroups(t *testing.T) {
+	s, h := newTestServer(t)
+	mkAdmin(t, s, "root")
+	a := adminLogin(t, h, "root")
+	mkUser(t, s, "budi")
+	budi := login(t, h, "budi")
+	const kantor, keluarga, asing = "120363000000000001@g.us", "120363000000000002@g.us", "120363000000000009@g.us"
+	var sent []map[string]any
+	waha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/default/groups":
+			io.WriteString(w, `[{"id":"`+kantor+`","subject":"Tim Kantor"},{"id":"`+keluarga+`","subject":"Keluarga"}]`)
+		case "/api/sendText":
+			var b map[string]any
+			json.NewDecoder(r.Body).Decode(&b)
+			sent = append(sent, b)
+			io.WriteString(w, `{"id":"x"}`)
+		default:
+			io.WriteString(w, `[]`)
+		}
+	}))
+	defer waha.Close()
+	s.WA, _ = whatsapp.New(waha.URL, "k", "default", "")
+	s.WA.OnSent = s.RecordWhatsApp
+
+	groupsOf := func() []any {
+		_, me := budi.do("GET", "/api/me", nil, true)
+		return me["whatsapp"].(map[string]any)["groups"].([]any)
+	}
+	// Bawaan: fitur grup mati, pengguna tidak bisa memilih grup apa pun.
+	if len(groupsOf()) != 0 {
+		t.Fatal("bawaan harus tanpa grup")
+	}
+	if code, _ := budi.do("PUT", "/api/me/prefs", map[string]any{"waGroups": []string{kantor}}, true); code != 400 {
+		t.Fatalf("grup belum dibuka admin: %d", code)
+	}
+
+	// Admin melihat grup nomor pengirim & membuka satu.
+	code, out := a.do("GET", "/api/admin/whatsapp/groups", nil, true)
+	if code != 200 || len(out["available"].([]any)) != 2 || len(out["allowed"].([]any)) != 0 {
+		t.Fatalf("daftar grup: %d %v", code, out)
+	}
+	if code, _ := a.do("PUT", "/api/admin/whatsapp/groups", map[string]any{"ids": []string{asing}}, true); code != 400 {
+		t.Fatalf("grup yang tidak diikuti pengirim: %d", code)
+	}
+	if code, _ := a.do("PUT", "/api/admin/whatsapp/groups", map[string]any{"ids": []string{"../x"}}, true); code != 400 {
+		t.Fatalf("ID grup tidak valid: %d", code)
+	}
+	if code, out := a.do("PUT", "/api/admin/whatsapp/groups", map[string]any{"ids": []string{kantor}}, true); code != 200 ||
+		out["allowed"].([]any)[0].(map[string]any)["name"] != "Tim Kantor" {
+		t.Fatalf("buka grup: %d %v", code, out)
+	}
+	if code, _ := budi.do("PUT", "/api/admin/whatsapp/groups", map[string]any{"ids": []string{}}, true); code != 401 {
+		t.Fatalf("pengguna biasa: %d", code)
+	}
+	if g := groupsOf(); len(g) != 1 || g[0].(map[string]any)["id"] != kantor {
+		t.Fatalf("grup untuk pengguna: %v", g)
+	}
+
+	// Pengguna memilih grup (hanya yang dibuka admin); isi di grup bawaannya disembunyikan.
+	if code, _ := budi.do("PUT", "/api/me/prefs", map[string]any{"waGroups": []string{keluarga}}, true); code != 400 {
+		t.Fatalf("grup yang tidak dibuka: %d", code)
+	}
+	code, out = budi.do("PUT", "/api/me/prefs", map[string]any{"waGroups": []string{kantor, kantor}}, true)
+	p := out["prefs"].(map[string]any)
+	if code != 200 || len(p["waGroups"].([]any)) != 1 || p["waGroupContent"] != false {
+		t.Fatalf("simpan grup: %d %v", code, out)
+	}
+	// Tes hanya ke grup (tanpa nomor), tercatat dengan ID tersamar.
+	if code, out := budi.do("POST", "/api/whatsapp/test", nil, true); code != 200 || out["sent"] != float64(1) ||
+		len(sent) != 1 || sent[0]["chatId"] != kantor {
+		t.Fatalf("tes grup: %d %v %v", code, out, sent)
+	}
+	_, out = a.do("GET", "/api/admin/whatsapp/messages", nil, true)
+	if rec := out["items"].([]any)[0].(map[string]any)["recipient"]; rec != "grup •••001" {
+		t.Fatalf("log grup: %v", rec)
+	}
+
+	// Bertahan setelah restart; admin menutup grup → tes tidak punya tujuan lagi.
+	s.WA, _ = whatsapp.New(waha.URL, "k", "default", "")
+	s.LoadWhatsAppSession()
+	if len(groupsOf()) != 1 {
+		t.Fatal("grup hilang setelah restart")
+	}
+	a.do("PUT", "/api/admin/whatsapp/groups", map[string]any{"ids": []string{}}, true)
+	if code, _ := budi.do("POST", "/api/whatsapp/test", nil, true); code != 400 || len(groupsOf()) != 0 {
+		t.Fatalf("grup ditutup: %d", code)
+	}
+}

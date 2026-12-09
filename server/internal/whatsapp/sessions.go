@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -150,4 +151,77 @@ func (c *Client) SessionAction(ctx context.Context, name, action string) error {
 // DeleteSession menghapus session dari WAHA (sekaligus memutus pairing-nya).
 func (c *Client) DeleteSession(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/api/sessions/"+esc(name), nil, nil)
+}
+
+// Group: grup WhatsApp yang diikuti nomor pengirim.
+type Group struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// SessionGroups: grup yang diikuti nomor pengirim (session aktif), urut nama. Hanya ID & nama yang diambil.
+func (c *Client) SessionGroups(ctx context.Context) ([]Group, error) {
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodGet, "/api/"+esc(c.Session())+"/groups", nil, &raw); err != nil {
+		return nil, err
+	}
+	list, err := parseGroups(raw)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(list, func(a, b Group) int {
+		if n := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); n != 0 {
+			return n
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return list, nil
+}
+
+// parseGroups membaca balasan GET /api/{session}/groups dari berbagai engine WAHA: daftar objek (WEBJS / NOWEB baru)
+// atau objek berkunci ID (NOWEB lama); id berupa teks atau {"_serialized": …}; nama di "subject" atau "name".
+func parseGroups(raw []byte) ([]Group, error) {
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		var byID map[string]json.RawMessage
+		if json.Unmarshal(raw, &byID) != nil {
+			return nil, errors.New("balasan WAHA tidak dikenali")
+		}
+		for _, v := range byID {
+			items = append(items, v)
+		}
+	}
+	out := []Group{}
+	seen := map[string]bool{}
+	for _, it := range items {
+		var g struct {
+			ID      json.RawMessage `json:"id"`
+			Subject string          `json:"subject"`
+			Name    string          `json:"name"`
+		}
+		if json.Unmarshal(it, &g) != nil {
+			continue
+		}
+		var id string
+		if json.Unmarshal(g.ID, &id) != nil {
+			var obj struct {
+				Serialized string `json:"_serialized"`
+			}
+			_ = json.Unmarshal(g.ID, &obj)
+			id = obj.Serialized
+		}
+		if !ValidGroupID(id) || seen[id] {
+			continue
+		}
+		seen[id] = true
+		name := strings.TrimSpace(g.Subject)
+		if name == "" {
+			name = strings.TrimSpace(g.Name)
+		}
+		if r := []rune(name); len(r) > 100 {
+			name = string(r[:100])
+		}
+		out = append(out, Group{ID: id, Name: name})
+	}
+	return out, nil
 }

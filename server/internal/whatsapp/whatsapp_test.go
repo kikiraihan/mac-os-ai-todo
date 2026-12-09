@@ -181,3 +181,54 @@ func TestSessions(t *testing.T) {
 		t.Fatal("ValidSession")
 	}
 }
+
+func TestGroups(t *testing.T) {
+	const g = "120363012345678901@g.us"
+	if !ValidGroupID(g) || !ValidGroupID("6281234567890-1600000000@g.us") || ValidGroupID("6281234567890@c.us") ||
+		ValidGroupID("abc@g.us") || ValidGroupID("6281234567890") {
+		t.Fatal("ValidGroupID")
+	}
+	if ChatID(g) != g || ChatID("6281234567890") != "6281234567890@c.us" {
+		t.Fatal("ChatID")
+	}
+	if Mask(g) != "grup •••901" {
+		t.Fatal(Mask(g))
+	}
+	// Berbagai bentuk balasan WAHA: daftar (WEBJS: id objek, "name"; NOWEB: id teks, "subject") & objek berkunci ID.
+	for _, raw := range []string{
+		`[{"id":{"server":"g.us","_serialized":"120363012345678901@g.us"},"name":"Tim Kantor"},{"id":"6281234567890@c.us","name":"bukan grup"}]`,
+		`[{"id":"120363012345678901@g.us","subject":"Tim Kantor","participants":[{"id":"628@c.us"}]}]`,
+		`{"120363012345678901@g.us":{"id":"120363012345678901@g.us","subject":"Tim Kantor"}}`,
+	} {
+		list, err := parseGroups([]byte(raw))
+		if err != nil || len(list) != 1 || list[0].ID != g || list[0].Name != "Tim Kantor" {
+			t.Fatalf("%s → %+v %v", raw, list, err)
+		}
+	}
+	if _, err := parseGroups([]byte(`"x"`)); err == nil {
+		t.Fatal("balasan aneh harus ditolak")
+	}
+
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		io.WriteString(w, `[{"id":"120363000000000002@g.us","subject":"b keluarga"},{"id":"120363000000000001@g.us","subject":"A kantor"}]`)
+	}))
+	defer srv.Close()
+	c, _ := New(srv.URL, "", "aitodo", "")
+	list, err := c.SessionGroups(context.Background())
+	if err != nil || path != "/api/aitodo/groups" || len(list) != 2 || list[0].Name != "A kantor" {
+		t.Fatalf("%s %+v %v", path, list, err)
+	}
+	if c.GroupAllowed(g) || len(c.Groups()) != 0 {
+		t.Fatal("bawaan: fitur grup mati")
+	}
+	c.SetGroups([]Group{{ID: g, Name: "Tim"}, {ID: "bukan", Name: "x"}})
+	if !c.GroupAllowed(g) || len(c.Groups()) != 1 {
+		t.Fatalf("SetGroups: %+v", c.Groups())
+	}
+	var nilClient *Client
+	if nilClient.GroupAllowed(g) || len(nilClient.Groups()) != 0 {
+		t.Fatal("nil client")
+	}
+}

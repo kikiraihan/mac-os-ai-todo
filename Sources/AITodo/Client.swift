@@ -30,6 +30,9 @@ struct Prefs: Codable {
     var waMorningTime: String? = nil
     var waEveningTime: String? = nil
     var waReminders: Bool? = nil
+    /// Grup WhatsApp tujuan (ID …@g.us, hanya dari WhatsAppInfo.groups) & judul todo ikut tampil di grup (bawaan tidak).
+    var waGroups: [String]? = nil
+    var waGroupContent: Bool? = nil
     // Integrasi Meegle (nil = server lama): AI boleh mengimpor work item Meegle lewat MCP.
     var meegle: Bool? = nil
     /// Sinkron otomatis Meegle terakhir (RFC3339 UTC) & ringkasannya, mis. "2 baru · 1 diperbarui".
@@ -153,8 +156,19 @@ struct MeegleInfo: Codable, Equatable {
     var dictionary: [String: Any] { ["parts": parts.map { ["part": $0.part, "show": $0.show] }] }
 }
 
-/// Notifikasi WhatsApp aktif di server untuk akun ini (WAHA terpasang & username diizinkan).
-struct WhatsAppInfo: Codable { let enabled: Bool }
+/// Notifikasi WhatsApp aktif di server untuk akun ini (WAHA terpasang & username diizinkan), plus grup yang dibuka
+/// admin sebagai tujuan (nil = server lama / kosong = kirim ke grup mati).
+struct WhatsAppInfo: Codable {
+    let enabled: Bool
+    var groups: [WaGroup]? = nil
+    var maxGroups: Int? = nil
+}
+
+/// Grup WhatsApp yang dibuka admin (hanya ID & nama).
+struct WaGroup: Codable, Equatable {
+    let id: String
+    let name: String
+}
 
 /// Kelompok yang bisa dilipat di popover (Pengaturan → Umum → "Kelompok bisa dilipat", sama dengan Android).
 /// Kunci = "tab:judul" (mis. "todo:Kantor", "reminder:Besok", "note:Disematkan"), disimpan lokal di Mac ini.
@@ -801,10 +815,14 @@ final class APIClient {
     }
 
     /// Simpan pengaturan WhatsApp (web/Android/Mac sama: PUT /me/prefs). Nomor dirapikan server.
+    /// groups / groupContent nil = tidak diubah (server lama tanpa fitur grup).
     func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool,
+                      groups: [String]? = nil, groupContent: Bool? = nil,
                       _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
-        send("PUT", "/me/prefs", body: ["waNumbers": numbers, "waMorningTime": morning, "waEveningTime": evening, "waReminders": reminders],
-             as: PrefsResult.self, completion: c)
+        var body: [String: Any] = ["waNumbers": numbers, "waMorningTime": morning, "waEveningTime": evening, "waReminders": reminders]
+        if let groups { body["waGroups"] = groups }
+        if let groupContent { body["waGroupContent"] = groupContent }
+        send("PUT", "/me/prefs", body: body, as: PrefsResult.self, completion: c)
     }
 
     /// Izinkan / matikan impor Meegle lewat MCP (PUT /me/prefs, sama dengan web).
@@ -838,7 +856,7 @@ final class APIClient {
     }
 
     struct WhatsAppTest: Decodable { let sent: Int }
-    /// Kirim pesan tes ke semua nomor WhatsApp tersimpan.
+    /// Kirim pesan tes ke semua nomor & grup WhatsApp tersimpan.
     func testWhatsApp(_ c: @escaping (Result<WhatsAppTest, APIError>) -> Void) {
         send("POST", "/whatsapp/test", as: WhatsAppTest.self, completion: c)
     }

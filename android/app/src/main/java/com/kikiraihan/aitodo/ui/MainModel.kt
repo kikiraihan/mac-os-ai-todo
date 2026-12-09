@@ -401,7 +401,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     /** Model AI bawaan untuk chat (0 = ikuti bawaan server). */
     fun setDefaultModel(id: Long) = act("Model AI disimpan") { a -> a.setDefaultModel(id) }
 
-    /** Pengaturan WhatsApp (nomor tujuan, pesan rutin pagi & malam, pengingat) — disimpan di server. */
+    /** Pengaturan WhatsApp (nomor & grup tujuan, pesan rutin pagi & malam, pengingat) — disimpan di server. */
     fun saveWhatsApp(w: WhatsAppPrefs) = act("Pengaturan WhatsApp disimpan") { a -> a.saveWhatsApp(w) }
 
     /** Integrasi Meegle (sinkron dari aplikasi Mac) & format judul todo Meegle — disimpan di server. */
@@ -441,7 +441,7 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun testWhatsApp() = act(reload = false) { a -> say("Tes terkirim ke ${a.testWhatsApp()} nomor WhatsApp") }
+    fun testWhatsApp() = act(reload = false) { a -> say("Tes terkirim ke ${a.testWhatsApp()} tujuan WhatsApp") }
 
     fun batchAction(id: Long, action: String) = act(reload = true) { a -> batches[id] = a.batchAction(id, action) }
 

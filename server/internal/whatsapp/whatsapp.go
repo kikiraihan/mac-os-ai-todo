@@ -26,6 +26,12 @@ import (
 // MaxNumbers: batas nomor tujuan per pengguna.
 const MaxNumbers = 5
 
+// MaxGroups: batas grup tujuan per pengguna; MaxAllowedGroups: batas grup yang dibuka admin.
+const (
+	MaxGroups        = 3
+	MaxAllowedGroups = 50
+)
+
 // Client: klien WAHA. nil = fitur WhatsApp mati.
 type Client struct {
 	base   string
@@ -40,7 +46,8 @@ type Client struct {
 
 	mu      sync.RWMutex
 	session string
-	users   map[string]bool // yang berlaku sekarang; nil = semua pengguna
+	users   map[string]bool   // yang berlaku sekarang; nil = semua pengguna
+	groups  map[string]string // grup yang boleh dipilih pengguna (id → nama), diatur admin; kosong = fitur grup mati
 	queue   chan job
 }
 
@@ -48,7 +55,7 @@ type Client struct {
 type Result struct {
 	UserID  int64
 	Kind    string // morning | evening | reminder | test | admin
-	To      string // nomor lengkap; pencatat menyamarkannya (Mask)
+	To      string // nomor lengkap / ID grup; pencatat menyamarkannya (Mask)
 	Session string
 	Chars   int
 	Latency time.Duration
@@ -181,6 +188,49 @@ func (c *Client) ResetUsers() {
 	c.users = c.EnvUsers
 }
 
+// SetGroups mengganti grup yang boleh dipilih pengguna sebagai tujuan (admin → WhatsApp → Grup). Kosong = fitur grup mati.
+func (c *Client) SetGroups(list []Group) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.groups = map[string]string{}
+	for _, g := range list {
+		if ValidGroupID(g.ID) {
+			c.groups[g.ID] = g.Name
+		}
+	}
+}
+
+// Groups: grup yang dibuka admin, urut nama (lalu ID).
+func (c *Client) Groups() []Group {
+	out := []Group{}
+	if c == nil {
+		return out
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for id, name := range c.groups {
+		out = append(out, Group{ID: id, Name: name})
+	}
+	slices.SortFunc(out, func(a, b Group) int {
+		if n := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); n != 0 {
+			return n
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return out
+}
+
+// GroupAllowed: grup ini dibuka admin sebagai tujuan.
+func (c *Client) GroupAllowed(id string) bool {
+	if c == nil {
+		return false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	_, ok := c.groups[id]
+	return ok
+}
+
 // Run mengirim antrean pesan satu per satu (dipanggil sekali sebagai goroutine) supaya penjadwal
 // tidak menunggu WAHA. Berhenti saat ctx selesai.
 func (c *Client) Run(ctx context.Context) {
@@ -232,13 +282,14 @@ func (c *Client) record(r Result) {
 	}
 }
 
-// SendText mengirim satu pesan teks ke satu nomor (format internasional tanpa +, mis. 6281234567890) tanpa mencatat.
+// SendText mengirim satu pesan teks ke satu nomor (format internasional tanpa +, mis. 6281234567890) atau
+// grup (ID …@g.us) tanpa mencatat.
 func (c *Client) SendText(ctx context.Context, phone, text string) error {
 	return c.sendText(ctx, c.Session(), phone, text)
 }
 
 func (c *Client) sendText(ctx context.Context, session, phone, text string) error {
-	body, _ := json.Marshal(map[string]any{"session": session, "chatId": phone + "@c.us", "text": text})
+	body, _ := json.Marshal(map[string]any{"session": session, "chatId": ChatID(phone), "text": text})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/api/sendText", bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -334,8 +385,25 @@ func ParseNumbers(raw []string) ([]string, error) {
 	return out, nil
 }
 
-// Mask menyamarkan nomor untuk log: 6281234567890 → 62812•••890.
+// ChatID: tujuan → chatId WAHA. Nomor (6281…) → "6281…@c.us"; ID grup (…@g.us) dipakai apa adanya.
+func ChatID(to string) string {
+	if ValidGroupID(to) {
+		return to
+	}
+	return to + "@c.us"
+}
+
+var groupID = regexp.MustCompile(`^[0-9]{5,40}(-[0-9]{5,20})?@g\.us$`)
+
+// ValidGroupID: ID grup WhatsApp, mis. "120363012345678901@g.us" (lama: "6281234567890-1600000000@g.us").
+func ValidGroupID(id string) bool { return groupID.MatchString(id) }
+
+// Mask menyamarkan nomor untuk log: 6281234567890 → 62812•••890; grup → "grup •••901".
 func Mask(p string) string {
+	if ValidGroupID(p) {
+		id := strings.TrimSuffix(p, "@g.us")
+		return "grup •••" + id[len(id)-3:]
+	}
 	if len(p) < 8 {
 		return "•••"
 	}

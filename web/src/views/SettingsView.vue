@@ -34,6 +34,19 @@ const wa = ref({
   evening: state.prefs?.waEveningTime ?? '21:00',
   reminders: state.prefs?.waReminders ?? true,
 })
+// Grup tujuan: hanya grup yang dibuka admin (state.whatsapp.groups). Isi todo di grup bawaannya disembunyikan.
+const waGroups = ref(new Set(state.prefs?.waGroups || []))
+const waGroupContent = ref(state.prefs?.waGroupContent ?? false)
+const waGroupMax = computed(() => state.whatsapp?.maxGroups || 3)
+const waHasTarget = computed(() =>
+  !!state.prefs?.waNumbers?.length || (state.prefs?.waGroups || []).some((id) => state.whatsapp?.groups?.some((g) => g.id === id)))
+function toggleWaGroup(id) {
+  const s = new Set(waGroups.value)
+  if (s.has(id)) s.delete(id)
+  else if (s.size >= waGroupMax.value) return toast(`Maksimal ${waGroupMax.value} grup`, 'error')
+  else s.add(id)
+  waGroups.value = s
+}
 const waBusy = ref(false)
 const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
@@ -119,9 +132,13 @@ async function saveWhatsApp() {
       waMorningTime: wa.value.morning,
       waEveningTime: wa.value.evening,
       waReminders: wa.value.reminders,
+      // grup yang sudah ditutup admin tidak ikut dikirim (server menolaknya)
+      waGroups: [...waGroups.value].filter((id) => state.whatsapp?.groups?.some((g) => g.id === id)),
+      waGroupContent: waGroupContent.value,
     })
     state.prefs = res.prefs
     waNumbers.value = res.prefs.waNumbers.length ? res.prefs.waNumbers.map((n) => '+' + n) : ['']
+    waGroups.value = new Set(res.prefs.waGroups || [])
     toast('Pengaturan WhatsApp disimpan')
   } catch (e) {
     toast(errorText(e), 'error')
@@ -132,7 +149,7 @@ async function testWhatsApp() {
   waBusy.value = true
   try {
     const res = await post('/whatsapp/test')
-    toast(res.failed?.length ? `Terkirim ke ${res.sent} nomor, ${res.failed.length} gagal` : `Tes terkirim ke ${res.sent} nomor`)
+    toast(res.failed?.length ? `Terkirim ke ${res.sent} tujuan, ${res.failed.length} gagal` : `Tes terkirim ke ${res.sent} tujuan`)
   } catch (e) {
     toast(errorText(e), 'error')
   } finally {
@@ -329,6 +346,17 @@ onMounted(() => {
           @click="waNumbers.length > 1 ? waNumbers.splice(i, 1) : (waNumbers[0] = '')"><Icon name="x" :size="16" /></button>
       </div>
       <button v-if="waNumbers.length < 5" class="btn sm" @click="waNumbers.push('')"><Icon name="plus" :size="14" /> Tambah nomor</button>
+      <template v-if="state.whatsapp.groups?.length">
+        <hr />
+        <p class="small"><b>Grup</b> <span class="muted">(opsional, maks. {{ waGroupMax }} — daftar dari admin)</span></p>
+        <label v-for="g in state.whatsapp.groups" :key="g.id" class="check">
+          <input type="checkbox" :checked="waGroups.has(g.id)" @change="toggleWaGroup(g.id)" /> {{ g.name || 'Grup tanpa nama' }}
+        </label>
+        <template v-if="waGroups.size">
+          <p class="wa-warn small">Pesan ke grup terbaca <b>semua anggota grup</b>. Bawaannya hanya jumlah todo & tautan, tanpa judul.</p>
+          <label class="check"><input v-model="waGroupContent" type="checkbox" /> Tampilkan judul todo & pengingat di grup</label>
+        </template>
+      </template>
       <hr />
       <div class="row">
         <label class="field grow"><span>Pesan pagi (todo belum selesai)</span><input v-model="wa.morning" type="time" /></label>
@@ -337,7 +365,7 @@ onMounted(() => {
       <p class="hint">Kosongkan jam untuk mematikannya.</p>
       <label class="check"><input v-model="wa.reminders" type="checkbox" /> Kirim juga setiap pengingat ke WhatsApp</label>
       <div class="actions">
-        <button class="btn sm" :disabled="waBusy || !state.prefs?.waNumbers?.length" @click="testWhatsApp">Kirim tes</button>
+        <button class="btn sm" :disabled="waBusy || !waHasTarget" @click="testWhatsApp">Kirim tes</button>
         <button class="btn primary sm" @click="saveWhatsApp">Simpan</button>
       </div>
     </section>
@@ -538,6 +566,13 @@ hr {
 }
 .token.plain {
   background: var(--surface-2);
+}
+.wa-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin: 8px 0;
 }
 .wa-number {
   flex-wrap: nowrap;

@@ -325,8 +325,10 @@ final class Store {
         }
     }
 
-    func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool, _ done: @escaping (APIError?) -> Void) {
-        api.saveWhatsApp(numbers: numbers, morning: morning, evening: evening, reminders: reminders) { [weak self] r in
+    func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool,
+                      groups: [String]? = nil, groupContent: Bool? = nil, _ done: @escaping (APIError?) -> Void) {
+        api.saveWhatsApp(numbers: numbers, morning: morning, evening: evening, reminders: reminders,
+                         groups: groups, groupContent: groupContent) { [weak self] r in
             DispatchQueue.main.async {
                 guard let self else { return }
                 switch r {
@@ -4849,6 +4851,7 @@ enum Form {
 
 /// Tab WhatsApp: nomor tujuan, pesan rutin pagi (todo belum selesai) & malam (review), pengingat ikut dikirim.
 /// Sama dengan web → Pengaturan → WhatsApp dan Android; disimpan di server (PUT /api/me/prefs).
+/// Grup tujuan hanya tampil kalau admin membuka grup; isi todo di grup bawaannya disembunyikan.
 final class WhatsAppPage: FormPage {
     unowned let app: AppDelegate
     private var shown = "" // isian dari server yang sedang tampil; diisi ulang hanya kalau berubah (ketikan tidak hilang)
@@ -4864,6 +4867,8 @@ final class WhatsAppPage: FormPage {
     private lazy var morningSwitch = Form.toggle(self, #selector(switched(_:)))
     private lazy var eveningSwitch = Form.toggle(self, #selector(switched(_:)))
     private lazy var remindersSwitch = Form.toggle(self, #selector(noop(_:)))
+    private var groupSwitches: [(id: String, toggle: NSSwitch)] = []
+    private lazy var groupContentSwitch = Form.toggle(self, #selector(noop(_:)))
     private lazy var morningPicker = WhatsAppPage.timePicker("Jam pesan pagi")
     private lazy var eveningPicker = WhatsAppPage.timePicker("Jam pesan malam")
     private lazy var saveButton: NSButton = {
@@ -4918,8 +4923,10 @@ final class WhatsAppPage: FormPage {
         let s = app.store
         let enabled = s.connected && (s.me?.whatsapp?.enabled ?? false)
         let p = s.me?.prefs
+        let available = s.me?.whatsapp?.groups ?? []
         let sig = [enabled ? "1" : "0", (p?.waNumbers ?? []).joined(separator: ","), p?.waMorningTime ?? "", p?.waEveningTime ?? "",
-                   (p?.waReminders ?? true) ? "1" : "0"].joined(separator: "|")
+                   (p?.waReminders ?? true) ? "1" : "0", (p?.waGroups ?? []).joined(separator: ","), (p?.waGroupContent ?? false) ? "1" : "0",
+                   available.map { $0.id + "=" + $0.name }.joined(separator: ",")].joined(separator: "|")
         guard sig != shown else { return }
         shown = sig
         guard enabled, let p else {
@@ -4936,14 +4943,34 @@ final class WhatsAppPage: FormPage {
         WhatsAppPage.setTime(eveningPicker, evening, fallback: "21:00")
         remindersSwitch.state = (p.waReminders ?? true) ? .on : .off
         status.stringValue = ""
-        updateControls()
         let morningRow = UI.stack([morningPicker, morningSwitch], vertical: false, spacing: 8)
         let eveningRow = UI.stack([eveningPicker, eveningSwitch], vertical: false, spacing: 8)
-        set([
+        let chosen = Set(p.waGroups ?? [])
+        groupSwitches = available.map { g in
+            let t = Form.toggle(self, #selector(groupToggled(_:)))
+            t.state = chosen.contains(g.id) ? .on : .off
+            t.setAccessibilityLabel("Kirim ke grup \(g.name)")
+            return (id: g.id, toggle: t)
+        }
+        groupContentSwitch.state = (p.waGroupContent ?? false) ? .on : .off
+        updateControls()
+        let maxGroups = s.me?.whatsapp?.maxGroups ?? 3
+        var groupRows: [NSView] = zip(available, groupSwitches).map { g, sw in
+            Form.row(g.name.isEmpty ? "Grup tanpa nama" : g.name, nil, sw.toggle)
+        }
+        groupRows.append(Form.row("Judul todo di grup",
+                                  "Pesan ke grup terbaca semua anggota grup. Mati (bawaan) = hanya jumlah todo & tautan, tanpa judul.",
+                                  groupContentSwitch))
+        var sections: [NSView] = [
             Form.section("Nomor tujuan", [
                 Form.row("Nomor WhatsApp", "Bisa lebih dari satu (maks. \(WhatsAppNumbers.max)), pisahkan dengan koma. 0812… otomatis jadi +62812….",
                          numbersField),
             ]),
+        ]
+        if !available.isEmpty {
+            sections.append(Form.section("Grup tujuan (opsional, maks. \(maxGroups))", groupRows))
+        }
+        set(sections + [
             Form.section("Pesan rutin", [
                 Form.row("Pesan pagi", "Daftar todo yang belum selesai, dikelompokkan per kategori, plus tautan ke AI Todo.", morningRow),
                 Form.row("Pesan malam", "Review hari ini: yang selesai & yang belum, plus daftar yang belum selesai.", eveningRow),
@@ -4957,7 +4984,22 @@ final class WhatsAppPage: FormPage {
         morningPicker.isEnabled = morningSwitch.state == .on
         eveningPicker.isEnabled = eveningSwitch.state == .on
         saveButton.isEnabled = !busy
-        testButton.isEnabled = !busy && !(app.store.me?.prefs.waNumbers ?? []).isEmpty
+        let available = Set((app.store.me?.whatsapp?.groups ?? []).map(\.id))
+        let savedGroups = (app.store.me?.prefs.waGroups ?? []).filter { available.contains($0) }
+        testButton.isEnabled = !busy && !((app.store.me?.prefs.waNumbers ?? []).isEmpty && savedGroups.isEmpty)
+        groupContentSwitch.isEnabled = groupSwitches.contains { $0.toggle.state == .on }
+    }
+
+    /// Grup dicentang: maks. sesuai server (bawaan 3) — lebih dari itu ditolak dengan bunyi.
+    @objc private func groupToggled(_ sender: NSSwitch) {
+        let maxGroups = app.store.me?.whatsapp?.maxGroups ?? 3
+        if sender.state == .on && groupSwitches.filter({ $0.toggle.state == .on }).count > maxGroups {
+            sender.state = .off
+            NSSound.beep()
+            status.stringValue = "Maksimal \(maxGroups) grup."
+            status.textColor = Theme.danger
+        }
+        updateControls()
     }
 
     @objc private func switched(_ sender: NSSwitch) { updateControls() }
@@ -4976,7 +5018,9 @@ final class WhatsAppPage: FormPage {
         app.store.saveWhatsApp(numbers: numbers,
                                morning: morningSwitch.state == .on ? WhatsAppPage.hhmm(morningPicker) : "",
                                evening: eveningSwitch.state == .on ? WhatsAppPage.hhmm(eveningPicker) : "",
-                               reminders: remindersSwitch.state == .on) { [weak self] err in
+                               reminders: remindersSwitch.state == .on,
+                               groups: app.store.me?.whatsapp?.groups == nil ? nil : groupSwitches.filter { $0.toggle.state == .on }.map { $0.id },
+                               groupContent: app.store.me?.whatsapp?.groups == nil ? nil : groupContentSwitch.state == .on) { [weak self] err in
             guard let self else { return }
             self.busy = false
             if let err {
@@ -5005,7 +5049,7 @@ final class WhatsAppPage: FormPage {
                 self.updateControls()
                 switch r {
                 case .success(let t):
-                    self.status.stringValue = "Tes terkirim ke \(t.sent) nomor."
+                    self.status.stringValue = "Tes terkirim ke \(t.sent) tujuan."
                     self.status.textColor = .secondaryLabelColor
                 case .failure(let e):
                     NSSound.beep()

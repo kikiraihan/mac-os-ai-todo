@@ -297,6 +297,7 @@ private fun ModelPicker(model: MainModel) {
 /**
  * Pengaturan WhatsApp (sama dengan web → Pengaturan → WhatsApp): beberapa nomor tujuan, jam pesan rutin pagi
  * (todo belum selesai) & malam (review), pengingat ikut dikirim. Jam lewat [TimeDialog]; "Mati" = kosong.
+ * Grup tujuan hanya muncul kalau admin membuka grup (maks. [WhatsAppPrefs.MAX_GROUPS]); isi todo di grup bawaannya disembunyikan.
  */
 @Composable
 private fun WhatsAppSettings(model: MainModel, saved: WhatsAppPrefs) {
@@ -306,6 +307,9 @@ private fun WhatsAppSettings(model: MainModel, saved: WhatsAppPrefs) {
     var morning by remember(saved) { mutableStateOf(saved.morning) }
     var evening by remember(saved) { mutableStateOf(saved.evening) }
     var reminders by remember(saved) { mutableStateOf(saved.reminders) }
+    var groups by remember(saved) { mutableStateOf(saved.groups.filter { id -> saved.available.any { it.id == id } }.toSet()) }
+    var groupContent by remember(saved) { mutableStateOf(saved.groupContent) }
+    val hasTarget = saved.numbers.isNotEmpty() || saved.groups.any { id -> saved.available.any { it.id == id } }
     var picking by remember { mutableStateOf<String?>(null) } // "pagi" | "malam"
 
     Text("Pesan rutin & pengingat dikirim ke nomor di bawah, berisi judul todo & tautan ke AI Todo.",
@@ -325,6 +329,30 @@ private fun WhatsAppSettings(model: MainModel, saved: WhatsAppPrefs) {
     if (numbers.size < WhatsAppPrefs.MAX_NUMBERS) {
         TextButton(onClick = { numbers = numbers + "" }) { Text("＋ Tambah nomor") }
     }
+    if (saved.available.isNotEmpty()) {
+        Text("Grup (opsional, maks. ${WhatsAppPrefs.MAX_GROUPS})", style = MaterialTheme.typography.titleSmall)
+        saved.available.forEach { g ->
+            val on = g.id in groups
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(g.name.ifBlank { "Grup tanpa nama" }, Modifier.weight(1f))
+                Switch(on, { v ->
+                    groups = when {
+                        !v -> groups - g.id
+                        groups.size >= WhatsAppPrefs.MAX_GROUPS -> groups.also { model.say("Maksimal ${WhatsAppPrefs.MAX_GROUPS} grup") }
+                        else -> groups + g.id
+                    }
+                })
+            }
+        }
+        if (groups.isNotEmpty()) {
+            Text("Pesan ke grup terbaca semua anggota grup. Bawaannya hanya jumlah todo & tautan, tanpa judul.",
+                style = MaterialTheme.typography.bodySmall, color = c.error)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Tampilkan judul todo & pengingat di grup", Modifier.weight(1f))
+                Switch(groupContent, { groupContent = it })
+            }
+        }
+    }
     WaTimeRow("Pesan pagi", "todo belum selesai", morning, onPick = { picking = "pagi" }, onOff = { morning = "" })
     WaTimeRow("Pesan malam", "review hari ini", evening, onPick = { picking = "malam" }, onOff = { evening = "" })
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -332,8 +360,11 @@ private fun WhatsAppSettings(model: MainModel, saved: WhatsAppPrefs) {
         Switch(reminders, { reminders = it })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = model::testWhatsApp, enabled = saved.numbers.isNotEmpty()) { Text("Kirim tes") }
-        Button(onClick = { model.saveWhatsApp(WhatsAppPrefs(numbers.map { it.trim() }.filter { it.isNotEmpty() }, morning, evening, reminders)) }) {
+        OutlinedButton(onClick = model::testWhatsApp, enabled = hasTarget) { Text("Kirim tes") }
+        Button(onClick = {
+            model.saveWhatsApp(WhatsAppPrefs(numbers.map { it.trim() }.filter { it.isNotEmpty() }, morning, evening, reminders,
+                saved.available.map { it.id }.filter { it in groups }, groupContent, saved.available))
+        }) {
             Text("Simpan")
         }
     }

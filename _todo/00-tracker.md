@@ -599,6 +599,16 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       Mati = `SwipeRow(enabled = false)`: baris tidak bisa digeser, geserannya jatuh ke geser pindah tab + tes `swipeRowsSetting`
 - [ ] Cek di HP
 
+## v0.44.0 — WhatsApp: kirim notifikasi ke grup
+
+- [x] Admin → WhatsApp → **Grup**: daftar grup yang diikuti nomor pengirim (`GET /api/{session}/groups` WAHA, hanya ID & nama),
+      admin mencentang grup yang boleh dipilih pengguna (setting `wa_groups`, `PUT /api/admin/whatsapp/groups`). Kosong = mati
+- [x] Pengguna memilih maks. 3 grup dari daftar admin (`waGroups`) di web, Android & Mac; isi todo di grup **bawaannya
+      disembunyikan** (hanya jumlah + tautan), bisa dinyalakan pengguna (`waGroupContent`); "sembunyikan isi" tetap menang
+- [x] Penjadwal: nomor & grup dikirim terpisah bila isinya beda; grup yang ditutup admin langsung berhenti menerima.
+      Tes pengguna ikut ke grup; log pesan menyamarkan ID grup (`grup •••901`) + tes server, Android, klien Swift
+- [ ] Cek dengan WAHA asli (bentuk balasan daftar grup per engine) & di HP / Mac
+
 ## Berikutnya
 
 
