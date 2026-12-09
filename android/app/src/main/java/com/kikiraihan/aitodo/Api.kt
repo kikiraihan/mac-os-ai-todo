@@ -195,11 +195,13 @@ class Api(val base: String, private val token: String?) {
     suspend fun saveWhatsApp(w: WhatsAppPrefs) = Parse.whatsAppPrefs(
         put("/me/prefs", JSONObject().put("waNumbers", JSONArray(w.numbers.filter { it.isNotBlank() })).put("waMorningTime", w.morning)
             .put("waEveningTime", w.evening).put("waReminders", w.reminders)
-            // grup yang sudah ditutup admin tidak ikut dikirim (server menolaknya)
-            .put("waGroups", JSONArray(w.groups.filter { id -> w.available.any { it.id == id } }))
             .put("waGroupContent", w.groupContent)).getJSONObject("prefs"),
-        w.available,
+        w.groupsEnabled,
     )
+    /** Tambah grup tujuan lewat tautan undangan (nomor pengirim AI Todo bergabung ke grup); kembalikan nama grup. */
+    suspend fun joinWhatsAppGroup(link: String) = post("/whatsapp/groups", JSONObject().put("link", link)).getJSONObject("group").str("name")
+    /** Hapus grup dari tujuan (nomor pengirim tetap di grup sampai dikeluarkan admin grup). */
+    suspend fun removeWhatsAppGroup(keep: List<WaGroup>) = put("/me/prefs", JSONObject().put("waGroups", JSONArray(keep.map { it.id })))
     /** Integrasi Meegle: aktif/mati & format judul todo (server langsung menyusun ulang judul todo Meegle). */
     suspend fun setMeegle(on: Boolean) = put("/me/prefs", JSONObject().put("meegle", on))
     suspend fun saveMeegleTitle(f: MeegleTitle) = put("/me/prefs", JSONObject().put("meegleTitle", f.toJson()))

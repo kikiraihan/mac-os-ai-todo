@@ -394,7 +394,7 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if in.WAGroups != nil {
-		groups, err := s.parseWAGroups(u, *in.WAGroups)
+		groups, err := keepWAGroups(p.WAGroups, *in.WAGroups)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
@@ -453,7 +453,7 @@ func (s *Server) updatePrefs(w http.ResponseWriter, r *http.Request) {
 		scheduler.KeyWAMorningTime:  p.WAMorningTime,
 		scheduler.KeyWAEveningTime:  p.WAEveningTime,
 		scheduler.KeyWAReminders:    b(p.WAReminders),
-		scheduler.KeyWAGroups:       strings.Join(p.WAGroups, ","),
+		scheduler.KeyWAGroups:       waGroupsValue(p.WAGroups),
 		scheduler.KeyWAGroupContent: b(p.WAGroupContent),
 		scheduler.KeyMeegle:         b(p.Meegle),
 		scheduler.KeyMeegleTitle:    p.MeegleTitle.String(),

@@ -30,8 +30,8 @@ struct Prefs: Codable {
     var waMorningTime: String? = nil
     var waEveningTime: String? = nil
     var waReminders: Bool? = nil
-    /// Grup WhatsApp tujuan (ID …@g.us, hanya dari WhatsAppInfo.groups) & judul todo ikut tampil di grup (bawaan tidak).
-    var waGroups: [String]? = nil
+    /// Grup WhatsApp tujuan (ditambah lewat tautan undangan) & judul todo ikut tampil di grup (bawaan tidak).
+    var waGroups: [WaGroup]? = nil
     var waGroupContent: Bool? = nil
     // Integrasi Meegle (nil = server lama): AI boleh mengimpor work item Meegle lewat MCP.
     var meegle: Bool? = nil
@@ -156,15 +156,27 @@ struct MeegleInfo: Codable, Equatable {
     var dictionary: [String: Any] { ["parts": parts.map { ["part": $0.part, "show": $0.show] }] }
 }
 
-/// Notifikasi WhatsApp aktif di server untuk akun ini (WAHA terpasang & username diizinkan), plus grup yang dibuka
-/// admin sebagai tujuan (nil = server lama / kosong = kirim ke grup mati).
+/// Notifikasi WhatsApp aktif di server untuk akun ini (WAHA terpasang & username diizinkan), plus boleh menambah grup
+/// tujuan lewat tautan undangan (nil = server lama, false = dimatikan admin).
 struct WhatsAppInfo: Codable {
     let enabled: Bool
-    var groups: [WaGroup]? = nil
+    var groups: Bool? = nil
     var maxGroups: Int? = nil
 }
 
-/// Grup WhatsApp yang dibuka admin (hanya ID & nama).
+/// Panduan singkat menambah grup WhatsApp (Pengaturan Mac → WhatsApp; sama dengan web & Android).
+enum WhatsAppGroupGuide {
+    static let steps = """
+    1. Buka grupnya di WhatsApp → klik nama grup → Undang lewat tautan → Salin tautan. Biasanya hanya admin grup yang bisa.
+    2. Tempel tautannya di kolom Tautan undangan lalu klik Tambah. Nomor pengirim AI Todo otomatis bergabung ke grup \
+    (anggota melihat pemberitahuan "bergabung menggunakan tautan undangan").
+    3. Klik Kirim tes untuk mencoba.
+
+    Berhenti: klik Hapus di grup. Nomor pengirim tetap di grup sampai dikeluarkan admin grup (info grup → nomor itu → Keluarkan).
+    """
+}
+
+/// Grup WhatsApp tujuan (hanya ID & nama).
 struct WaGroup: Codable, Equatable {
     let id: String
     let name: String
@@ -815,14 +827,23 @@ final class APIClient {
     }
 
     /// Simpan pengaturan WhatsApp (web/Android/Mac sama: PUT /me/prefs). Nomor dirapikan server.
-    /// groups / groupContent nil = tidak diubah (server lama tanpa fitur grup).
-    func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool,
-                      groups: [String]? = nil, groupContent: Bool? = nil,
+    /// groupContent nil = tidak diubah (server lama tanpa fitur grup).
+    func saveWhatsApp(numbers: [String], morning: String, evening: String, reminders: Bool, groupContent: Bool? = nil,
                       _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
         var body: [String: Any] = ["waNumbers": numbers, "waMorningTime": morning, "waEveningTime": evening, "waReminders": reminders]
-        if let groups { body["waGroups"] = groups }
         if let groupContent { body["waGroupContent"] = groupContent }
         send("PUT", "/me/prefs", body: body, as: PrefsResult.self, completion: c)
+    }
+
+    struct WhatsAppJoin: Decodable { let group: WaGroup; let added: Bool; let prefs: Prefs }
+    /// Tambah grup tujuan lewat tautan undangan (https://chat.whatsapp.com/…): nomor pengirim AI Todo bergabung ke grup.
+    func joinWhatsAppGroup(link: String, _ c: @escaping (Result<WhatsAppJoin, APIError>) -> Void) {
+        send("POST", "/whatsapp/groups", body: ["link": link], as: WhatsAppJoin.self, completion: c)
+    }
+
+    /// Sisakan grup tujuan ini saja (hapus yang lain). Grup baru hanya bisa ditambah lewat tautan undangan.
+    func keepWhatsAppGroups(_ ids: [String], _ c: @escaping (Result<PrefsResult, APIError>) -> Void) {
+        send("PUT", "/me/prefs", body: ["waGroups": ids], as: PrefsResult.self, completion: c)
     }
 
     /// Izinkan / matikan impor Meegle lewat MCP (PUT /me/prefs, sama dengan web).

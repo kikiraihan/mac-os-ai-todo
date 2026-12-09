@@ -13,15 +13,15 @@ import (
 )
 
 type fakeWA struct {
-	mu     sync.Mutex
-	deny   bool
-	groups map[string]bool // grup yang dibuka admin
-	sent   []string
-	to     [][]string
+	mu      sync.Mutex
+	deny    bool
+	noGroup bool // admin mematikan grup
+	sent    []string
+	to      [][]string
 }
 
 func (f *fakeWA) Allowed(username string) bool { return !f.deny }
-func (f *fakeWA) GroupAllowed(id string) bool  { return f.groups[id] }
+func (f *fakeWA) GroupsEnabled() bool          { return !f.noGroup }
 func (f *fakeWA) Queue(userID int64, kind string, to []string, text string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -170,13 +170,12 @@ func TestWhatsAppReminder(t *testing.T) {
 
 func TestWhatsAppGroups(t *testing.T) {
 	s, wa, u := setupWA(t)
-	const grp, closed = "120363000000000001@g.us", "120363000000000002@g.us"
-	wa.groups = map[string]bool{grp: true}
+	const grp = "120363000000000001@g.us"
 	day := time.Date(2026, 12, 1, 0, 0, 0, 0, jkt)
 	addTodo(t, s, u, "Rapat rahasia", "Kantor", day.Format("2006-01-02"), "", "open", "")
 
-	// Hanya grup (tanpa nomor): tetap terkirim, isi todo disembunyikan secara bawaan; grup yang ditutup admin dilewati.
-	s.DB.SetUserSetting(u.ID, KeyWAGroups, grp+","+closed)
+	// Hanya grup (tanpa nomor): tetap terkirim, isi todo disembunyikan secara bawaan.
+	s.DB.SetUserSetting(u.ID, KeyWAGroups, `[{"id":"`+grp+`","name":"Tim"}]`)
 	s.runOnce(day.Add(9*time.Hour + 1*time.Minute))
 	got := wa.take()
 	if len(got) != 1 || len(wa.to[0]) != 1 || wa.to[0][0] != grp || strings.Contains(got[0], "Rapat rahasia") ||
@@ -213,8 +212,8 @@ func TestWhatsAppGroups(t *testing.T) {
 		t.Fatalf("sembunyikan isi: %q → %v", got, wa.to)
 	}
 
-	// Admin menutup grup & tanpa nomor → tidak ada yang dikirim.
-	wa.groups = nil
+	// Admin mematikan grup & tanpa nomor → tidak ada yang dikirim.
+	wa.noGroup = true
 	s.DB.SetUserSetting(u.ID, KeyWANumbers, "")
 	s.runOnce(next.AddDate(0, 0, 1).Add(9*time.Hour + 1*time.Minute))
 	if got := wa.take(); len(got) != 0 {

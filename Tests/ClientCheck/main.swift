@@ -196,17 +196,18 @@ if case .failure(.server(400, let m)) = wait({ (c: @escaping (Result<ChatReply, 
 check(WhatsAppNumbers.split("0812 3456 7890, +62 857-1111-2222;\n 081311112222 ,") == ["0812 3456 7890", "+62 857-1111-2222", "081311112222"],
       "pisah nomor WhatsApp (koma / titik koma / baris baru)")
 check(WhatsAppNumbers.join(["6281234567890", "6285711112222"]) == "+6281234567890, +6285711112222", "nomor tersimpan → teks kolom")
-// Grup WhatsApp: server lama tanpa "groups" tetap terbaca; grup yang dibuka admin terbaca.
+// Grup WhatsApp: server lama tanpa "groups" tetap terbaca; saklar grup & grup tujuan terbaca.
 if let wi = try? JSONDecoder().decode(WhatsAppInfo.self, from: Data(#"{"enabled":true}"#.utf8)) {
     check(wi.enabled && wi.groups == nil, "WhatsAppInfo server lama")
 } else { check(false, "WhatsAppInfo server lama") }
-if let wi = try? JSONDecoder().decode(WhatsAppInfo.self, from: Data(#"{"enabled":true,"groups":[{"id":"120363000000000001@g.us","name":"Tim"}],"maxGroups":3}"#.utf8)) {
-    check(wi.groups == [WaGroup(id: "120363000000000001@g.us", name: "Tim")] && wi.maxGroups == 3, "WhatsAppInfo dengan grup")
+if let wi = try? JSONDecoder().decode(WhatsAppInfo.self, from: Data(#"{"enabled":true,"groups":true,"maxGroups":3}"#.utf8)) {
+    check(wi.groups == true && wi.maxGroups == 3, "WhatsAppInfo dengan grup")
 } else { check(false, "WhatsAppInfo dengan grup") }
+check(WhatsAppGroupGuide.steps.contains("Undang lewat tautan"), "panduan grup WhatsApp")
 if case .success(let meWA) = wait(api.me) {
     check(meWA.whatsapp?.enabled == false && meWA.prefs.waMorningTime == "09:00" && meWA.prefs.waEveningTime == "21:00"
           && meWA.prefs.waReminders == true && meWA.prefs.waNumbers == [], "bawaan WhatsApp: mati di server, 09:00 / 21:00, pengingat nyala")
-    check(meWA.whatsapp?.groups == [] && meWA.prefs.waGroups == [] && meWA.prefs.waGroupContent == false,
+    check(meWA.whatsapp?.groups == false && meWA.prefs.waGroups == [] && meWA.prefs.waGroupContent == false,
           "bawaan grup WhatsApp: tidak ada grup, isi di grup disembunyikan")
 } else { check(false, "GET /me (WhatsApp)") }
 if case .failure(.server(400, let m)) = wait({ api.saveWhatsApp(numbers: ["0812 3456 7890"], morning: "09:00", evening: "21:00", reminders: true, $0) }) {
@@ -215,13 +216,15 @@ if case .failure(.server(400, let m)) = wait({ api.saveWhatsApp(numbers: ["0812 
 if case .success(let r) = wait({ api.saveWhatsApp(numbers: [], morning: "08:30", evening: "", reminders: false, $0) }) {
     check(r.prefs.waMorningTime == "08:30" && r.prefs.waEveningTime == "" && r.prefs.waReminders == false, "simpan jam & pengingat WhatsApp")
 } else { check(false, "simpan jam & pengingat WhatsApp") }
-if case .success(let r) = wait({ api.saveWhatsApp(numbers: [], morning: "08:30", evening: "", reminders: false, groups: [], groupContent: true, $0) }) {
+if case .success(let r) = wait({ api.saveWhatsApp(numbers: [], morning: "08:30", evening: "", reminders: false, groupContent: true, $0) }) {
     check(r.prefs.waGroups == [] && r.prefs.waGroupContent == true, "simpan pilihan isi di grup WhatsApp")
 } else { check(false, "simpan pilihan isi di grup WhatsApp") }
-if case .failure(.server(400, _)) = wait({ api.saveWhatsApp(numbers: [], morning: "08:30", evening: "", reminders: false,
-                                                            groups: ["120363000000000001@g.us"], $0) }) {
-    check(true, "grup yang tidak dibuka admin ditolak")
-} else { check(false, "grup yang tidak dibuka admin ditolak") }
+if case .failure(.server(400, _)) = wait({ api.keepWhatsAppGroups(["120363000000000001@g.us"], $0) }) {
+    check(true, "ID grup tidak bisa ditambah langsung")
+} else { check(false, "ID grup tidak bisa ditambah langsung") }
+if case .failure(.server(let code, _)) = wait({ api.joinWhatsAppGroup(link: "https://chat.whatsapp.com/AbCdEf1234567890", $0) }) {
+    check(code == 501, "server tanpa WAHA menolak tambah grup (\(code))")
+} else { check(false, "server tanpa WAHA menolak tambah grup") }
 
 // hapus riwayat chat (tombol tempat sampah di popover)
 if case .success = wait(api.clearChat), case .success(let empty) = wait(api.chatHistory) {

@@ -21,7 +21,7 @@ const test = ref({ number: '', text: '' })
 function readTab() {
   try {
     const t = localStorage.getItem('admin-wa-tab')
-    return ['koneksi', 'akses', 'grup', 'log'].includes(t) ? t : 'koneksi'
+    return ['koneksi', 'akses', 'log'].includes(t) ? t : 'koneksi'
   } catch {
     return 'koneksi'
   }
@@ -34,7 +34,6 @@ function setTab(t) {
     // abaikan (mode privat)
   }
   if (t === 'log' && !list.value) loadList()
-  if (t === 'grup' && !groups.value) loadGroups()
 }
 
 const statusLabel = {
@@ -204,43 +203,14 @@ async function saveAccess(mode) {
 }
 
 // --- Grup tujuan -----------------------------------------------------------------------
-// Grup yang diikuti nomor pengirim; yang dicentang boleh dipilih pengguna sebagai tujuan (maks. 3 per pengguna).
-const groups = ref(null) // { allowed, available, session, max, error }
-const groupSel = ref(new Set())
-const groupsDirty = ref(false)
-const groupQuery = ref('')
-
-async function loadGroups() {
-  try {
-    groups.value = await get('/admin/whatsapp/groups')
-    groupSel.value = new Set(groups.value.allowed.map((g) => g.id))
-    groupsDirty.value = false
-  } catch (e) {
-    toast(errorText(e), 'error')
-  }
-}
-// Daftar = grup pengirim + grup yang sudah dibuka tapi tidak terlihat lagi (mis. WAHA sedang tidak terjangkau).
-const groupRows = computed(() => {
-  if (!groups.value) return []
-  const rows = [...groups.value.available]
-  for (const g of groups.value.allowed) if (!rows.some((x) => x.id === g.id)) rows.push({ ...g, missing: true })
-  const q = groupQuery.value.trim().toLowerCase()
-  return q ? rows.filter((g) => (g.name || '').toLowerCase().includes(q) || g.id.includes(q)) : rows
-})
-function toggleGroup(id) {
-  const s = new Set(groupSel.value)
-  s.has(id) ? s.delete(id) : s.add(id)
-  groupSel.value = s
-  groupsDirty.value = true
-}
-async function saveGroups() {
+// Pengguna menambah grup sendiri lewat tautan undangan (nomor pengirim ikut bergabung). Admin hanya bisa mematikannya.
+async function setGroups(enabled) {
+  if (!enabled && !confirm('Matikan kirim ke grup? Pengguna tidak bisa menambah grup dan pesan ke grup berhenti (pilihan grup tetap tersimpan).')) return
   busy.value = 'groups'
   try {
-    const res = await put('/admin/whatsapp/groups', { ids: [...groupSel.value] })
-    groups.value = { ...groups.value, allowed: res.allowed }
-    groupSel.value = new Set(res.allowed.map((g) => g.id))
-    groupsDirty.value = false
-    toast(res.allowed.length ? `${res.allowed.length} grup bisa dipilih pengguna` : 'Kirim ke grup dimatikan')
+    const res = await put('/admin/whatsapp/groups', { enabled })
+    info.value = { ...info.value, groupsEnabled: res.groupsEnabled }
+    toast(res.groupsEnabled ? 'Pengguna boleh menambah grup lewat tautan undangan' : 'Kirim ke grup dimatikan')
   } catch (e) {
     toast(errorText(e), 'error')
   } finally {
@@ -303,7 +273,6 @@ const fmtMs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.roun
 onMounted(() => {
   load()
   if (tab.value === 'log') loadList()
-  if (tab.value === 'grup') loadGroups()
 })
 onUnmounted(stopQR)
 </script>
@@ -312,7 +281,7 @@ onUnmounted(stopQR)
   <div class="page wide">
     <div class="page-head">
       <h1>WhatsApp</h1>
-      <button class="btn" :disabled="loading" @click="tab === 'log' ? loadList() : tab === 'grup' ? loadGroups() : null; load()">
+      <button class="btn" :disabled="loading" @click="tab === 'log' ? (loadList(), load()) : load()">
         <Icon name="refresh" :size="18" /> Muat ulang
       </button>
     </div>
@@ -320,7 +289,6 @@ onUnmounted(stopQR)
     <div class="seg tabs" role="tablist" aria-label="Bagian">
       <button role="tab" :class="{ on: tab === 'koneksi' }" :aria-selected="tab === 'koneksi'" @click="setTab('koneksi')">Koneksi & session</button>
       <button role="tab" :class="{ on: tab === 'akses' }" :aria-selected="tab === 'akses'" @click="setTab('akses')">Akses pengguna</button>
-      <button role="tab" :class="{ on: tab === 'grup' }" :aria-selected="tab === 'grup'" @click="setTab('grup')">Grup</button>
       <button role="tab" :class="{ on: tab === 'log' }" :aria-selected="tab === 'log'" @click="setTab('log')">Log pesan</button>
     </div>
 
@@ -473,42 +441,20 @@ onUnmounted(stopQR)
         </div>
       </section>
       <div v-else class="empty">Memuat…</div>
-    </template>
-
-    <template v-else-if="tab === 'grup'">
-      <div v-if="info && !info.configured" class="card">
-        <p class="muted small">Atur koneksi WAHA dulu (tab Koneksi & session).</p>
-      </div>
-      <section v-else-if="groups" class="card">
-        <h3>Grup yang boleh dipilih pengguna</h3>
-        <p class="muted small">Daftar grup yang diikuti nomor pengirim (session <b class="mono">{{ groups.session }}</b>). Grup yang dicentang
-          muncul di Pengaturan → WhatsApp pengguna (web, Android, Mac) sebagai tujuan, maks. 3 grup per pengguna. Tidak ada yang dicentang
-          = kirim ke grup mati. Grup yang dibatalkan langsung berhenti menerima pesan.</p>
-        <p class="wa-warn small">Pesan ke grup terbaca <b>semua anggota grup</b>. Bawaannya isi todo disembunyikan (hanya jumlah & tautan);
-          pengguna sendiri yang bisa menampilkannya. Buka hanya grup yang memang untuk notifikasi AI Todo.</p>
-        <p v-if="groups.error" class="small err-msg">Daftar grup tidak bisa diambil dari WAHA: {{ groups.error }}</p>
-        <div class="row user-tools">
-          <input v-model="groupQuery" type="search" class="grow" placeholder="Cari nama grup…" aria-label="Cari grup" />
-        </div>
-        <p class="small muted">{{ groupSel.size }} grup dibuka · nomor pengirim ada di {{ groups.available.length }} grup</p>
-        <div v-if="!groupRows.length" class="empty">{{ groups.available.length ? 'Tidak ada grup yang cocok.' :
-          'Nomor pengirim belum ikut grup mana pun. Masukkan nomor pengirim ke grup dari WhatsApp, lalu Muat ulang.' }}</div>
-        <ul class="user-list">
-          <li v-for="g in groupRows" :key="g.id">
-            <label class="check">
-              <input type="checkbox" :checked="groupSel.has(g.id)" @change="toggleGroup(g.id)" />
-              <b>{{ g.name || 'Grup tanpa nama' }}</b>
-              <span class="muted small mono">{{ g.id }}</span>
-              <span v-if="g.missing" class="tag warn">Tidak terlihat di WAHA</span>
-            </label>
-          </li>
-        </ul>
-        <div class="actions">
-          <button v-if="groupsDirty" class="btn" :disabled="!!busy" @click="loadGroups">Batal</button>
-          <button class="btn primary" :disabled="!!busy || !groupsDirty" @click="saveGroups">Simpan</button>
+      <section v-if="info?.configured" class="card">
+        <h3>Grup WhatsApp</h3>
+        <p class="muted small">Pengguna yang diizinkan bisa menambah grup sebagai tujuan (maks. 3) dengan menempel tautan undangan grup
+          di Pengaturan → WhatsApp; nomor pengirim (session <b class="mono">{{ info.session }}</b>) otomatis bergabung ke grup itu.
+          Isi todo di grup bawaannya disembunyikan (hanya jumlah & tautan) — pengguna sendiri yang bisa menampilkannya.</p>
+        <p class="wa-warn small">Nomor pengirim bisa dimasukkan ke grup mana saja oleh pengguna yang punya tautan undangannya. Keluarkan
+          nomor pengirim dari grup lewat WhatsApp (info grup) bila perlu.</p>
+        <div class="seg access-seg" role="radiogroup" aria-label="Grup WhatsApp">
+          <button role="radio" :class="{ on: info.groupsEnabled }" :aria-checked="info.groupsEnabled" :disabled="!!busy"
+            @click="!info.groupsEnabled && setGroups(true)">Nyala</button>
+          <button role="radio" :class="{ on: !info.groupsEnabled }" :aria-checked="!info.groupsEnabled" :disabled="!!busy"
+            @click="info.groupsEnabled && setGroups(false)">Mati</button>
         </div>
       </section>
-      <div v-else class="empty">Memuat…</div>
     </template>
 
     <template v-else>
@@ -576,7 +522,7 @@ onUnmounted(stopQR)
   max-width: 1100px;
 }
 .tabs {
-  max-width: 560px;
+  max-width: 480px;
   margin-bottom: 16px;
 }
 .mono {

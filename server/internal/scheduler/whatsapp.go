@@ -24,15 +24,12 @@ func (s *Scheduler) waOn(u db.User, p UserPrefs) bool {
 	return s.WA != nil && len(p.WANumbers)+len(s.waGroups(p)) > 0 && s.WA.Allowed(u.Username)
 }
 
-// waGroups: grup tujuan pengguna yang masih dibuka admin (grup yang ditutup admin langsung berhenti menerima).
+// waGroups: grup tujuan pengguna; kosong kalau admin mematikan grup (langsung berhenti menerima).
 func (s *Scheduler) waGroups(p UserPrefs) []string {
-	var out []string
-	for _, g := range p.WAGroups {
-		if s.WA.GroupAllowed(g) {
-			out = append(out, g)
-		}
+	if !s.WA.GroupsEnabled() {
+		return nil
 	}
-	return out
+	return p.WAGroupIDs()
 }
 
 // waSend mengantre satu pesan ke nomor & grup pengguna. build(hide) menyusun teksnya: nomor mengikuti

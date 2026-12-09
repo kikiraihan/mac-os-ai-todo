@@ -26,11 +26,8 @@ import (
 // MaxNumbers: batas nomor tujuan per pengguna.
 const MaxNumbers = 5
 
-// MaxGroups: batas grup tujuan per pengguna; MaxAllowedGroups: batas grup yang dibuka admin.
-const (
-	MaxGroups        = 3
-	MaxAllowedGroups = 50
-)
+// MaxGroups: batas grup tujuan per pengguna.
+const MaxGroups = 3
 
 // Client: klien WAHA. nil = fitur WhatsApp mati.
 type Client struct {
@@ -46,9 +43,11 @@ type Client struct {
 
 	mu      sync.RWMutex
 	session string
-	users   map[string]bool   // yang berlaku sekarang; nil = semua pengguna
-	groups  map[string]string // grup yang boleh dipilih pengguna (id → nama), diatur admin; kosong = fitur grup mati
-	queue   chan job
+	users   map[string]bool // yang berlaku sekarang; nil = semua pengguna
+	// noGroups: admin mematikan grup (admin → WhatsApp → Akses pengguna). Bawaan: pengguna boleh menambah grup
+	// lewat tautan undangan, dan pesan ke grup terkirim.
+	noGroups bool
+	queue    chan job
 }
 
 // Result: hasil satu percobaan kirim — tanpa isi pesan (hanya panjangnya).
@@ -188,47 +187,22 @@ func (c *Client) ResetUsers() {
 	c.users = c.EnvUsers
 }
 
-// SetGroups mengganti grup yang boleh dipilih pengguna sebagai tujuan (admin → WhatsApp → Grup). Kosong = fitur grup mati.
-func (c *Client) SetGroups(list []Group) {
+// SetGroupsEnabled: admin menyalakan / mematikan grup tujuan. Mati = pengguna tidak bisa menambah grup dan pesan
+// ke grup berhenti (grup pilihan pengguna tetap tersimpan).
+func (c *Client) SetGroupsEnabled(on bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.groups = map[string]string{}
-	for _, g := range list {
-		if ValidGroupID(g.ID) {
-			c.groups[g.ID] = g.Name
-		}
-	}
+	c.noGroups = !on
 }
 
-// Groups: grup yang dibuka admin, urut nama (lalu ID).
-func (c *Client) Groups() []Group {
-	out := []Group{}
-	if c == nil {
-		return out
-	}
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	for id, name := range c.groups {
-		out = append(out, Group{ID: id, Name: name})
-	}
-	slices.SortFunc(out, func(a, b Group) int {
-		if n := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); n != 0 {
-			return n
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
-	return out
-}
-
-// GroupAllowed: grup ini dibuka admin sebagai tujuan.
-func (c *Client) GroupAllowed(id string) bool {
+// GroupsEnabled: grup tujuan boleh dipakai.
+func (c *Client) GroupsEnabled() bool {
 	if c == nil {
 		return false
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	_, ok := c.groups[id]
-	return ok
+	return !c.noGroups
 }
 
 // Run mengirim antrean pesan satu per satu (dipanggil sekali sebagai goroutine) supaya penjadwal

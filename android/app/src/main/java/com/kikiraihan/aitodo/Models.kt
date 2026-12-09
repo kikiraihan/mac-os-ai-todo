@@ -27,11 +27,12 @@ data class Me(
 
 /**
  * Pengaturan WhatsApp (sama dengan web → Pengaturan → WhatsApp). Jam "" = pesan rutin itu mati.
- * [groups] = ID grup tujuan (hanya dari [available], grup yang dibuka admin); isi todo di grup disembunyikan kecuali [groupContent].
+ * [groups] = grup tujuan, ditambah lewat tautan undangan (nomor pengirim ikut bergabung); isi todo di grup disembunyikan
+ * kecuali [groupContent]. [groupsEnabled] = false → admin mematikan grup.
  */
 data class WhatsAppPrefs(
     val numbers: List<String>, val morning: String, val evening: String, val reminders: Boolean,
-    val groups: List<String> = emptyList(), val groupContent: Boolean = false, val available: List<WaGroup> = emptyList(),
+    val groups: List<WaGroup> = emptyList(), val groupContent: Boolean = false, val groupsEnabled: Boolean = false,
 ) {
     companion object {
         const val MAX_NUMBERS = 5
@@ -39,7 +40,7 @@ data class WhatsAppPrefs(
     }
 }
 
-/** Grup WhatsApp yang dibuka admin sebagai tujuan (hanya ID & nama). */
+/** Grup WhatsApp tujuan (hanya ID & nama). */
 data class WaGroup(val id: String, val name: String)
 
 data class AIModel(val id: Long, val label: String, val free: Boolean)
@@ -176,7 +177,7 @@ object Parse {
         ai = o.optJSONObject("ai")?.let(::aiInfo),
         defaultModelId = o.optJSONObject("prefs")?.long("defaultModelId") ?: 0,
         whatsapp = o.optJSONObject("whatsapp")?.takeIf { it.optBoolean("enabled") }?.let { w ->
-            whatsAppPrefs(o.optJSONObject("prefs") ?: JSONObject(), w.optJSONArray("groups").mapObjects { g -> WaGroup(g.str("id"), g.str("name")) })
+            whatsAppPrefs(o.optJSONObject("prefs") ?: JSONObject(), w.optBoolean("groups"))
         },
         meegle = o.optJSONObject("prefs")?.let(::meegle),
     )
@@ -186,14 +187,14 @@ object Parse {
             MeegleInfoFormat.parse(p.optJSONObject("meegleInfo")), p.has("meegleInfo"))
     }
 
-    fun whatsAppPrefs(p: JSONObject, available: List<WaGroup> = emptyList()) = WhatsAppPrefs(
+    fun whatsAppPrefs(p: JSONObject, groupsEnabled: Boolean = false) = WhatsAppPrefs(
         numbers = p.optJSONArray("waNumbers")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
         morning = if (p.has("waMorningTime")) p.str("waMorningTime") else "09:00",
         evening = if (p.has("waEveningTime")) p.str("waEveningTime") else "21:00",
         reminders = p.optBoolean("waReminders", true),
-        groups = p.optJSONArray("waGroups")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
+        groups = p.optJSONArray("waGroups").mapObjects { g -> WaGroup(g.str("id"), g.str("name")) }.filter { it.id.isNotBlank() },
         groupContent = p.optBoolean("waGroupContent"),
-        available = available,
+        groupsEnabled = groupsEnabled,
     )
 
     fun aiInfo(o: JSONObject) = AIInfo(

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -29,8 +28,8 @@ const (
 	// "" = belum pernah diatur admin → ikut WAHA_USERS dari environment.
 	settingWAAccess = "wa_access"
 	settingWAUsers  = "wa_users" // username dipisah koma (huruf kecil)
-	// Grup yang boleh dipilih pengguna sebagai tujuan (admin → WhatsApp → Grup), JSON [{id, name}]. Kosong = fitur grup mati.
-	settingWAGroups = "wa_groups"
+	// "1" = admin mematikan grup tujuan (pengguna tidak bisa menambah grup lewat tautan, pesan ke grup berhenti).
+	settingWAGroupsOff = "wa_groups_off"
 )
 
 // LoadWhatsAppSession: dipanggil saat server mulai — session & akses pengguna pilihan admin menimpa
@@ -42,11 +41,8 @@ func (s *Server) LoadWhatsAppSession() {
 	if v, _ := s.DB.GetSetting(settingWASession); whatsapp.ValidSession(v) {
 		s.WA.SetSession(v)
 	}
-	if v, _ := s.DB.GetSetting(settingWAGroups); v != "" {
-		var list []whatsapp.Group
-		if json.Unmarshal([]byte(v), &list) == nil {
-			s.WA.SetGroups(list)
-		}
+	if v, _ := s.DB.GetSetting(settingWAGroupsOff); v == "1" {
+		s.WA.SetGroupsEnabled(false)
 	}
 	switch mode, _ := s.DB.GetSetting(settingWAAccess); mode {
 	case "all":
@@ -135,103 +131,32 @@ func (s *Server) adminSetWhatsAppAccess(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"access": s.waAccess()})
 }
 
-// GET /api/admin/whatsapp/groups — grup yang dibuka untuk pengguna + grup yang diikuti nomor pengirim (session aktif).
-// Hanya ID & nama grup (tanpa anggota / pesan).
-func (s *Server) adminWhatsAppGroups(w http.ResponseWriter, r *http.Request) {
-	if !s.waReady(w) {
-		return
-	}
-	out := map[string]any{"allowed": s.WA.Groups(), "available": []whatsapp.Group{}, "session": s.WA.Session(), "max": whatsapp.MaxAllowedGroups}
-	ctx, cancel := waCtx(r)
-	defer cancel()
-	if list, err := s.WA.SessionGroups(ctx); err != nil {
-		out["error"] = err.Error()
-	} else {
-		out["available"] = list
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// PUT /api/admin/whatsapp/groups — {"ids": ["1203…@g.us"]} grup yang boleh dipilih pengguna sebagai tujuan. [] = fitur grup mati.
-// Grup baru harus diikuti nomor pengirim (dicek ke WAHA; nama diambil dari sana). Grup yang sudah dibuka boleh tetap,
-// walau WAHA sedang tidak terjangkau. Grup yang ditutup langsung berhenti menerima pesan.
+// PUT /api/admin/whatsapp/groups — {"enabled": false} mematikan grup tujuan: pengguna tidak bisa menambah grup lewat
+// tautan undangan dan pesan ke grup berhenti (pilihan grup pengguna tetap tersimpan). Bawaan nyala.
 func (s *Server) adminSetWhatsAppGroups(w http.ResponseWriter, r *http.Request) {
 	if !s.waReady(w) {
 		return
 	}
 	var in struct {
-		IDs []string `json:"ids"`
+		Enabled *bool `json:"enabled"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	ids := []string{}
-	seen := map[string]bool{}
-	for _, id := range in.IDs {
-		if id = strings.TrimSpace(id); id != "" && !seen[id] {
-			if !whatsapp.ValidGroupID(id) {
-				writeErr(w, http.StatusBadRequest, "ID grup tidak valid: "+id)
-				return
-			}
-			seen[id] = true
-			ids = append(ids, id)
-		}
-	}
-	if len(ids) > whatsapp.MaxAllowedGroups {
-		writeErr(w, http.StatusBadRequest, "maksimal "+strconv.Itoa(whatsapp.MaxAllowedGroups)+" grup")
+	if in.Enabled == nil {
+		writeErr(w, http.StatusBadRequest, "isi enabled")
 		return
 	}
-	names := map[string]string{}
-	for _, g := range s.WA.Groups() {
-		names[g.ID] = g.Name
+	off := ""
+	if !*in.Enabled {
+		off = "1"
 	}
-	var available []whatsapp.Group
-	var waErr error
-	for _, id := range ids {
-		if _, ok := names[id]; ok {
-			continue
-		}
-		if available == nil && waErr == nil {
-			ctx, cancel := waCtx(r)
-			available, waErr = s.WA.SessionGroups(ctx)
-			cancel()
-		}
-		if waErr != nil {
-			writeWAErr(w, waErr)
-			return
-		}
-		found := false
-		for _, g := range available {
-			if g.ID == id {
-				names[id], found = g.Name, true
-				break
-			}
-		}
-		if !found {
-			writeErr(w, http.StatusBadRequest, "nomor pengirim bukan anggota grup "+id)
-			return
-		}
-	}
-	// Nama grup yang sudah dibuka ikut diperbarui kalau daftar WAHA sudah diambil.
-	for _, g := range available {
-		if _, ok := names[g.ID]; ok {
-			names[g.ID] = g.Name
-		}
-	}
-	list := []whatsapp.Group{}
-	for _, id := range ids {
-		list = append(list, whatsapp.Group{ID: id, Name: names[id]})
-	}
-	raw, _ := json.Marshal(list)
-	if len(list) == 0 {
-		raw = nil
-	}
-	if err := s.DB.SetSetting(settingWAGroups, string(raw)); err != nil {
+	if err := s.DB.SetSetting(settingWAGroupsOff, off); err != nil {
 		fail(w, err)
 		return
 	}
-	s.WA.SetGroups(list)
-	writeJSON(w, http.StatusOK, map[string]any{"allowed": s.WA.Groups()})
+	s.WA.SetGroupsEnabled(*in.Enabled)
+	writeJSON(w, http.StatusOK, map[string]bool{"groupsEnabled": s.WA.GroupsEnabled()})
 }
 
 func (s *Server) saveWAAccess(mode, users string) error {
@@ -324,7 +249,7 @@ func (s *Server) adminWhatsApp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out["accounts"] = accounts
-	out["groups"] = s.WA.Groups()
+	out["groupsEnabled"] = s.WA.GroupsEnabled()
 	ctx, cancel := waCtx(r)
 	defer cancel()
 	list, err := s.WA.Sessions(ctx)

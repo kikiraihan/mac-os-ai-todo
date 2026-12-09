@@ -22,6 +22,7 @@ import com.kikiraihan.aitodo.SyncService
 import com.kikiraihan.aitodo.Todo
 import com.kikiraihan.aitodo.MeegleInfoFormat
 import com.kikiraihan.aitodo.MeegleTitle
+import com.kikiraihan.aitodo.WaGroup
 import com.kikiraihan.aitodo.WhatsAppPrefs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -403,6 +404,11 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     /** Pengaturan WhatsApp (nomor & grup tujuan, pesan rutin pagi & malam, pengingat) — disimpan di server. */
     fun saveWhatsApp(w: WhatsAppPrefs) = act("Pengaturan WhatsApp disimpan") { a -> a.saveWhatsApp(w) }
+
+    /** Tambah grup WhatsApp lewat tautan undangan (nomor pengirim bergabung); hapus = berhenti mengirim ke grup itu. */
+    fun joinWhatsAppGroup(link: String) = act { a -> say("Grup “${a.joinWhatsAppGroup(link).ifBlank { "tanpa nama" }}” ditambahkan") }
+    fun removeWhatsAppGroup(saved: WhatsAppPrefs, g: WaGroup) =
+        act("Grup dihapus dari tujuan") { a -> a.removeWhatsAppGroup(saved.groups.filter { it.id != g.id }) }
 
     /** Integrasi Meegle (sinkron dari aplikasi Mac) & format judul todo Meegle — disimpan di server. */
     fun setMeegle(on: Boolean) = act(if (on) "Integrasi Meegle aktif" else "Integrasi Meegle dimatikan") { a -> a.setMeegle(on) }

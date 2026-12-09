@@ -4,6 +4,7 @@ package scheduler
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"strconv"
@@ -74,10 +75,10 @@ type UserPrefs struct {
 	WAMorningTime string   `json:"waMorningTime"`
 	WAEveningTime string   `json:"waEveningTime"`
 	WAReminders   bool     `json:"waReminders"`
-	// WAGroups: grup WhatsApp tujuan (ID …@g.us). Pesan ke grup terbaca semua anggotanya, jadi isi todo
+	// WAGroups: grup WhatsApp tujuan (ID …@g.us + nama). Pesan ke grup terbaca semua anggotanya, jadi isi todo
 	// disembunyikan kecuali WAGroupContent dinyalakan pengguna.
-	WAGroups       []string `json:"waGroups"`
-	WAGroupContent bool     `json:"waGroupContent"`
+	WAGroups       []WAGroup `json:"waGroups"`
+	WAGroupContent bool      `json:"waGroupContent"`
 	// Meegle: pengguna mengizinkan AI (lewat MCP) mengimpor work item Meegle menjadi todo.
 	Meegle bool `json:"meegle"`
 	// Sinkron otomatis terakhir (dari aplikasi Mac lewat meegle-cli); tidak bisa diubah lewat PUT /me/prefs.
@@ -91,9 +92,24 @@ type UserPrefs struct {
 	MeegleSyncRequest string `json:"meegleSyncRequest"`
 }
 
+// WAGroup: satu grup WhatsApp tujuan pengguna.
+type WAGroup struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// WAGroupIDs: ID grup tujuan pengguna.
+func (p UserPrefs) WAGroupIDs() []string {
+	out := []string{}
+	for _, g := range p.WAGroups {
+		out = append(out, g.ID)
+	}
+	return out
+}
+
 func PrefsFrom(m map[string]string) UserPrefs {
 	p := UserPrefs{BriefTime: DefaultBriefTime, NudgeTime: DefaultNudgeTime, DueNotify: true,
-		WANumbers: []string{}, WAMorningTime: DefaultWAMorningTime, WAEveningTime: DefaultWAEveningTime, WAReminders: true, WAGroups: []string{}}
+		WANumbers: []string{}, WAMorningTime: DefaultWAMorningTime, WAEveningTime: DefaultWAEveningTime, WAReminders: true, WAGroups: []WAGroup{}}
 	if v, ok := m[KeyWAMorningTime]; ok {
 		p.WAMorningTime = v
 	}
@@ -106,9 +122,14 @@ func PrefsFrom(m map[string]string) UserPrefs {
 			p.WANumbers = append(p.WANumbers, n)
 		}
 	}
-	for _, g := range strings.Split(m[KeyWAGroups], ",") {
-		if g = strings.TrimSpace(g); g != "" {
-			p.WAGroups = append(p.WAGroups, g)
+	if v := m[KeyWAGroups]; v != "" {
+		var list []WAGroup
+		if json.Unmarshal([]byte(v), &list) == nil {
+			for _, g := range list {
+				if g.ID != "" {
+					p.WAGroups = append(p.WAGroups, g)
+				}
+			}
 		}
 	}
 	p.WAGroupContent = m[KeyWAGroupContent] == "1"
@@ -149,8 +170,8 @@ type Scheduler struct {
 // WhatsApp: pengirim pesan WhatsApp (whatsapp.Client; diganti tiruan di tes).
 type WhatsApp interface {
 	Allowed(username string) bool
-	// GroupAllowed: grup ini (masih) dibuka admin sebagai tujuan.
-	GroupAllowed(id string) bool
+	// GroupsEnabled: admin tidak mematikan grup tujuan.
+	GroupsEnabled() bool
 	// Queue: kirim lewat antrean; userID & kind ("morning" | "evening" | "reminder") untuk log pesan admin.
 	Queue(userID int64, kind string, to []string, text string)
 }

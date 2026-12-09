@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -224,4 +225,88 @@ func parseGroups(raw []byte) ([]Group, error) {
 		out = append(out, Group{ID: id, Name: name})
 	}
 	return out, nil
+}
+
+var inviteLink = regexp.MustCompile(`^(?:https?://)?chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9]{10,40})/?$`)
+
+// InviteCode: kode dari tautan undangan grup, mis. "https://chat.whatsapp.com/AbCdEf123456" → "AbCdEf123456".
+// ok=false bila bukan tautan undangan grup WhatsApp. Parameter (?…) & spasi diabaikan.
+func InviteCode(link string) (string, bool) {
+	link = strings.TrimSpace(link)
+	if i := strings.IndexAny(link, "?#"); i >= 0 {
+		link = link[:i]
+	}
+	m := inviteLink.FindStringSubmatch(link)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// ErrBadInvite: tautan undangan tidak berlaku (salah, sudah direset admin grup, atau kedaluwarsa).
+var ErrBadInvite = errors.New("tautan undangan grup tidak berlaku — minta tautan baru dari admin grup")
+
+// JoinGroup memasukkan nomor pengirim (session aktif) ke grup lewat kode undangan, lalu mengembalikan ID & nama grup.
+// Kalau nomor pengirim sudah ada di grup itu, tidak bergabung lagi.
+func (c *Client) JoinGroup(ctx context.Context, code string) (Group, error) {
+	session := esc(c.Session())
+	// Info grup dulu (ID & nama) — sekaligus memeriksa tautan masih berlaku.
+	var g Group
+	var info json.RawMessage
+	if err := c.do(ctx, http.MethodGet, "/api/"+session+"/groups/join-info?code="+url.QueryEscape(code), nil, &info); err == nil {
+		if list, _ := parseGroups(append(append([]byte("["), info...), ']')); len(list) == 1 {
+			g = list[0]
+		}
+	} else if !errors.Is(err, ErrNotFound) {
+		if strings.Contains(err.Error(), "WAHA HTTP 4") {
+			return Group{}, ErrBadInvite
+		}
+		return Group{}, err
+	}
+	if g.ID != "" {
+		if mine, err := c.SessionGroups(ctx); err == nil {
+			for _, x := range mine {
+				if x.ID == g.ID {
+					if g.Name == "" {
+						g.Name = x.Name
+					}
+					return g, nil // sudah anggota
+				}
+			}
+		}
+	}
+	var out struct {
+		ID json.RawMessage `json:"id"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/api/"+session+"/groups/join", map[string]string{"code": code}, &out); err != nil {
+		if errors.Is(err, ErrNotFound) || strings.Contains(err.Error(), "WAHA HTTP 4") {
+			return Group{}, ErrBadInvite
+		}
+		return Group{}, err
+	}
+	if g.ID == "" {
+		if list, _ := parseGroups([]byte(`[{"id":` + string(nonEmpty(out.ID)) + `}]`)); len(list) == 1 {
+			g.ID = list[0].ID
+		}
+	}
+	if !ValidGroupID(g.ID) {
+		return Group{}, errors.New("balasan WAHA tidak berisi ID grup")
+	}
+	if g.Name == "" {
+		if mine, err := c.SessionGroups(ctx); err == nil {
+			for _, x := range mine {
+				if x.ID == g.ID {
+					g.Name = x.Name
+				}
+			}
+		}
+	}
+	return g, nil
+}
+
+func nonEmpty(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return json.RawMessage(`""`)
+	}
+	return raw
 }

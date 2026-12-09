@@ -601,13 +601,15 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 
 ## v0.44.0 — WhatsApp: kirim notifikasi ke grup
 
-- [x] Admin → WhatsApp → **Grup**: daftar grup yang diikuti nomor pengirim (`GET /api/{session}/groups` WAHA, hanya ID & nama),
-      admin mencentang grup yang boleh dipilih pengguna (setting `wa_groups`, `PUT /api/admin/whatsapp/groups`). Kosong = mati
-- [x] Pengguna memilih maks. 3 grup dari daftar admin (`waGroups`) di web, Android & Mac; isi todo di grup **bawaannya
-      disembunyikan** (hanya jumlah + tautan), bisa dinyalakan pengguna (`waGroupContent`); "sembunyikan isi" tetap menang
-- [x] Penjadwal: nomor & grup dikirim terpisah bila isinya beda; grup yang ditutup admin langsung berhenti menerima.
-      Tes pengguna ikut ke grup; log pesan menyamarkan ID grup (`grup •••901`) + tes server, Android, klien Swift
-- [ ] Cek dengan WAHA asli (bentuk balasan daftar grup per engine) & di HP / Mac
+- [x] Pengguna menambah grup tujuan (maks. 3) dengan **menempel tautan undangan** (`POST /api/whatsapp/groups`): nomor pengirim
+      bergabung lewat WAHA (`groups/join-info` → `groups/join`, dilewati kalau sudah anggota), grup + nama disimpan di
+      `wa_groups` pengguna (JSON). Hapus = `PUT /me/prefs` `waGroups` (hanya boleh menyisakan, tidak menambah ID)
+- [x] Panduan "Cara menambah grup" di web (`<details>`), Android (tombol buka/tutup) & Mac (tombol ? → NSAlert, `WhatsAppGroupGuide`)
+- [x] Isi todo di grup **bawaannya disembunyikan** (hanya jumlah + tautan), bisa dinyalakan pengguna (`waGroupContent`);
+      "sembunyikan isi" tetap menang. Nomor & grup dikirim terpisah bila isinya beda
+- [x] Admin → WhatsApp → Akses pengguna: saklar Grup nyala/mati (`wa_groups_off`, `PUT /api/admin/whatsapp/groups`)
+- [x] Tes pengguna ikut ke grup; log pesan menyamarkan ID grup (`grup •••901`) + tes server, Android, klien Swift
+- [ ] Cek dengan WAHA asli (bentuk balasan join / join-info per engine) & di HP / Mac
 
 ## Berikutnya
 

@@ -220,15 +220,84 @@ func TestGroups(t *testing.T) {
 	if err != nil || path != "/api/aitodo/groups" || len(list) != 2 || list[0].Name != "A kantor" {
 		t.Fatalf("%s %+v %v", path, list, err)
 	}
-	if c.GroupAllowed(g) || len(c.Groups()) != 0 {
-		t.Fatal("bawaan: fitur grup mati")
+	if !c.GroupsEnabled() {
+		t.Fatal("bawaan: grup nyala")
 	}
-	c.SetGroups([]Group{{ID: g, Name: "Tim"}, {ID: "bukan", Name: "x"}})
-	if !c.GroupAllowed(g) || len(c.Groups()) != 1 {
-		t.Fatalf("SetGroups: %+v", c.Groups())
+	c.SetGroupsEnabled(false)
+	if c.GroupsEnabled() {
+		t.Fatal("grup dimatikan admin")
 	}
 	var nilClient *Client
-	if nilClient.GroupAllowed(g) || len(nilClient.Groups()) != 0 {
+	if nilClient.GroupsEnabled() {
 		t.Fatal("nil client")
+	}
+}
+
+func TestInviteCode(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://chat.whatsapp.com/AbCdEf1234567890":         "AbCdEf1234567890",
+		" chat.whatsapp.com/AbCdEf1234567890?mode=ac_t ":     "AbCdEf1234567890",
+		"https://chat.whatsapp.com/invite/AbCdEf1234567890/": "AbCdEf1234567890",
+		"http://chat.whatsapp.com/AbCdEf1234567890#x":        "AbCdEf1234567890",
+	} {
+		if got, ok := InviteCode(in); !ok || got != want {
+			t.Errorf("%q → %q %v", in, got, ok)
+		}
+	}
+	for _, bad := range []string{"", "AbCdEf1234567890", "https://evil.com/chat.whatsapp.com/AbCdEf1234567890",
+		"https://chat.whatsapp.com.evil.com/AbCdEf1234567890", "https://chat.whatsapp.com/../x", "https://wa.me/6281234567890"} {
+		if _, ok := InviteCode(bad); ok {
+			t.Errorf("harus ditolak: %q", bad)
+		}
+	}
+}
+
+func TestJoinGroup(t *testing.T) {
+	const g = "120363000000000001@g.us"
+	member := false
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		switch {
+		case r.URL.Path == "/api/default/groups/join-info":
+			if r.URL.Query().Get("code") == "Kedaluwarsa0000" {
+				w.WriteHeader(http.StatusBadRequest)
+				io.WriteString(w, `{"message":"not-authorized"}`)
+				return
+			}
+			io.WriteString(w, `{"id":"`+g+`","subject":"Tim Kantor"}`)
+		case r.URL.Path == "/api/default/groups" && r.Method == http.MethodGet:
+			if member {
+				io.WriteString(w, `[{"id":"`+g+`","subject":"Tim Kantor"}]`)
+			} else {
+				io.WriteString(w, `[]`)
+			}
+		case r.URL.Path == "/api/default/groups/join":
+			var b map[string]string
+			json.NewDecoder(r.Body).Decode(&b)
+			if b["code"] != "AbCdEf1234567890" {
+				t.Errorf("kode: %v", b)
+			}
+			member = true
+			io.WriteString(w, `{"id":"`+g+`"}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	c, _ := New(srv.URL, "", "", "")
+	ctx := context.Background()
+	got, err := c.JoinGroup(ctx, "AbCdEf1234567890")
+	if err != nil || got.ID != g || got.Name != "Tim Kantor" || !member {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// Sudah anggota → tidak bergabung lagi.
+	calls = nil
+	if got, err := c.JoinGroup(ctx, "AbCdEf1234567890"); err != nil || got.ID != g || strings.Contains(strings.Join(calls, ","), "/join,") ||
+		strings.HasSuffix(strings.Join(calls, ","), "/groups/join") {
+		t.Fatalf("sudah anggota: %+v %v %v", got, err, calls)
+	}
+	if _, err := c.JoinGroup(ctx, "Kedaluwarsa0000"); err != ErrBadInvite {
+		t.Fatalf("tautan kedaluwarsa: %v", err)
 	}
 }
