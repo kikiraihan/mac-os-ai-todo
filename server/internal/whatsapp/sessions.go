@@ -181,7 +181,7 @@ func (c *Client) SessionGroups(ctx context.Context) ([]Group, error) {
 }
 
 // parseGroups membaca balasan GET /api/{session}/groups dari berbagai engine WAHA: daftar objek (WEBJS / NOWEB baru)
-// atau objek berkunci ID (NOWEB lama); id berupa teks atau {"_serialized": …}; nama di "subject" atau "name".
+// atau objek berkunci ID (NOWEB lama); id berupa teks, {"_serialized": …} atau "JID" (GOWS); nama di "subject" atau "name".
 func parseGroups(raw []byte) ([]Group, error) {
 	var items []json.RawMessage
 	if err := json.Unmarshal(raw, &items); err != nil {
@@ -198,11 +198,15 @@ func parseGroups(raw []byte) ([]Group, error) {
 	for _, it := range items {
 		var g struct {
 			ID      json.RawMessage `json:"id"`
+			JID     string          `json:"JID"` // GOWS (whatsmeow): {"JID": "…@g.us", "Name": "…"}
 			Subject string          `json:"subject"`
 			Name    string          `json:"name"`
 		}
 		if json.Unmarshal(it, &g) != nil {
 			continue
+		}
+		if len(g.ID) == 0 && g.JID != "" {
+			g.ID, _ = json.Marshal(g.JID)
 		}
 		var id string
 		if json.Unmarshal(g.ID, &id) != nil {

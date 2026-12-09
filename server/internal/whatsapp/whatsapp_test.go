@@ -199,6 +199,7 @@ func TestGroups(t *testing.T) {
 		`[{"id":{"server":"g.us","_serialized":"120363012345678901@g.us"},"name":"Tim Kantor"},{"id":"6281234567890@c.us","name":"bukan grup"}]`,
 		`[{"id":"120363012345678901@g.us","subject":"Tim Kantor","participants":[{"id":"628@c.us"}]}]`,
 		`{"120363012345678901@g.us":{"id":"120363012345678901@g.us","subject":"Tim Kantor"}}`,
+		`[{"JID":"120363012345678901@g.us","OwnerJID":"628111@s.whatsapp.net","Name":"Tim Kantor","Topic":""}]`,
 	} {
 		list, err := parseGroups([]byte(raw))
 		if err != nil || len(list) != 1 || list[0].ID != g || list[0].Name != "Tim Kantor" {
