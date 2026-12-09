@@ -129,7 +129,8 @@ stat -c '%a %U' .env                              # harus 600
 ## 4b. WhatsApp lewat WAHA katilidev (opsional)
 
 AI Todo **tidak menjalankan WAHA sendiri** (blok `waha` di `docker-compose.yml` sengaja dikomentari): VM ini
-sudah punya WAHA milik katilidev (`katilidev-waha`, `devlikeapro/waha:latest-2026.9.1`). AI Todo ikut jaringan
+sudah punya WAHA milik katilidev (`katilidev-waha`, `devlikeapro/waha:latest-2026.9.1`, engine **GOWS**, dicek Des 2026 —
+banyak session sudah gratis sejak 2026.6.1, jadi bukan lagi alasan untuk memakai session `default` katilidev). AI Todo ikut jaringan
 Docker katilidev supaya bisa memanggil `http://katilidev-waha:3000` — port WAHA di host acak & hanya localhost.
 
 1. 🛑 **Tanya pemilik** dulu: boleh memakai nomor WhatsApp pengirim katilidev, session WAHA mana

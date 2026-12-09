@@ -202,7 +202,9 @@ Semua tampilan (aplikasi Mac & web) mengikuti gaya desain Apple (Human Interface
   chat / Ingatan / pengaturan. OAuth: PKCE S256 wajib, persetujuan hanya dari sesi browser, `redirect_uri` harus
   terdaftar. Jangan longgarkan tanpa izin pemilik.
 - **WhatsApp** (`internal/whatsapp`, WAHA): `WAHA_BASE_URL` / `WAHA_API_KEY` hanya dari environment (sama seperti API
-  key AI). AI Todo memakai WAHA milik katilidev di VM yang sama (`docker-compose.waha.yml`); blok `waha` di
+  key AI). AI Todo memakai WAHA milik katilidev di VM yang sama (`docker-compose.waha.yml`) — **versi 2026.9.1, engine GOWS, tier
+  CORE**: sejak WAHA 2026.6.1 fitur Plus (termasuk banyak session) gratis, jadi AI Todo boleh punya session / nomor pengirim
+  sendiri dari admin (tetap satu nomor pengirim aktif untuk semua pengguna — keputusan pemilik); blok `waha` di
   `docker-compose.yml` sengaja dikomentari — jangan dinyalakan di VPS itu. Pesan dikirim penjadwal (`scheduler/whatsapp.go`)
   lewat antrean `Client.Queue`, hanya ke nomor milik pengguna itu (maks. 5) **atau grup pilihannya** (maks. 3, `waGroups`):
   pengguna menempel **tautan undangan grup** (`POST /api/whatsapp/groups`, `whatsapp.InviteCode` + `Client.JoinGroup`) → nomor

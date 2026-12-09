@@ -6,6 +6,12 @@
 #   WAHA_BASE_URL=http://katilidev-waha:3000
 # Nama jaringan: `docker inspect katilidev-waha -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'`
 # (bawaan katilidev_katilidev-network; lain → isi WAHA_NETWORK di .env). Lihat DEPLOY.md §4b.
+#
+# WAHA katilidev (dicek Des 2026): version 2026.9.1, engine GOWS, tier CORE. Sejak WAHA 2026.6.1 semua fitur Plus
+# (termasuk BANYAK SESSION) ada di image gratis — jadi AI Todo boleh punya session / nomor pengirim sendiri (mis.
+# "aitodo", dibuat dari admin → WhatsApp → Session baru), tidak harus memakai "default" milik katilidev.
+# Cek ulang: docker exec katilidev-waha sh -c 'wget -qO- --header="X-Api-Key: $WHATSAPP_API_KEY" http://localhost:3000/api/server/version'
+# (juga tampil di admin → WhatsApp → Koneksi WAHA). Engine GOWS: daftar grup memakai "JID" / "Name" (whatsapp.parseGroups).
 services:
   aitodo:
     networks:
