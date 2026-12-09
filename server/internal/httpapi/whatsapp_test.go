@@ -101,6 +101,8 @@ func TestAdminWhatsApp(t *testing.T) {
 	var sent []map[string]any
 	waha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.URL.Path == "/api/server/version":
+			io.WriteString(w, `{"version":"2026.9.1","engine":"WEBJS","tier":"CORE"}`)
 		case r.URL.Path == "/api/sessions" && r.Method == http.MethodGet:
 			io.WriteString(w, `[{"name":"default","status":"WORKING","me":{"id":"628111@c.us","pushName":"Katili"}},{"name":"aitodo","status":"SCAN_QR_CODE"}]`)
 		case r.URL.Path == "/api/sessions/aitodo":
@@ -133,6 +135,9 @@ func TestAdminWhatsApp(t *testing.T) {
 	if out["configured"] != true || out["session"] != "default" || out["hasKey"] != true || len(out["sessions"].([]any)) != 2 {
 		t.Fatalf("ringkasan: %v", out)
 	}
+	if v, _ := out["wahaVersion"].(map[string]any); v["version"] != "2026.9.1" || v["tier"] != "CORE" {
+		t.Fatalf("versi WAHA: %v", out["wahaVersion"])
+	}
 	if _, has := out["apiKey"]; has {
 		t.Fatal("API key tidak boleh dikirim ke klien")
 	}
@@ -146,7 +151,7 @@ func TestAdminWhatsApp(t *testing.T) {
 	}
 	// WAHA Core menolak session selain "default" → 422 dengan penjelasan (bukan 502), tidak dicatat sebagai milik AI Todo.
 	if code, out := a.do("POST", "/api/admin/whatsapp/sessions", map[string]string{"name": "kedua"}, true); code != 422 ||
-		!strings.Contains(fmt.Sprint(out["error"]), "Core") {
+		!strings.Contains(fmt.Sprint(out["error"]), "2026.6.1") {
 		t.Fatalf("WAHA Core: %d %v", code, out)
 	}
 	if v, _ := s.DB.GetSetting(settingWAOwned); v != "" {

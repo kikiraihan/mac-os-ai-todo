@@ -31,10 +31,11 @@ type Session struct {
 // ErrNotFound: session belum dibuat di WAHA.
 var ErrNotFound = errors.New("session belum ada di WAHA")
 
-// ErrCoreOnlyDefault: WAHA Core (versi gratis) hanya mendukung SATU session bernama "default";
-// membuat / menyalakan session lain ditolak WAHA (HTTP 422). Session tambahan butuh WAHA Plus.
-var ErrCoreOnlyDefault = errors.New(`WAHA di server ini versi Core: hanya bisa satu session bernama "default" ` +
-	`(dipakai bersama). Pilih "default" di daftar lalu klik Pakai, atau pakai WAHA Plus untuk session terpisah`)
+// ErrCoreOnlyDefault: WAHA versi lama (sebelum 2026.6.1, saat banyak session masih fitur berbayar Plus) hanya
+// mendukung SATU session bernama "default"; membuat / menyalakan session lain ditolak WAHA (HTTP 422).
+// Sejak 2026.6.1 semua fitur Plus termasuk banyak session ada di image gratis.
+var ErrCoreOnlyDefault = errors.New(`versi WAHA di server masih lama (sebelum 2026.6.1): hanya bisa satu session bernama "default" ` +
+	`(dipakai bersama). Perbarui WAHA untuk memakai banyak session, atau pilih "default" di daftar lalu klik Pakai`)
 
 // coreOnlyDefault mengenali penolakan WAHA Core ("WAHA Core support only 'default' session…").
 func coreOnlyDefault(status int, raw []byte) bool {
@@ -309,4 +310,24 @@ func nonEmpty(raw json.RawMessage) json.RawMessage {
 		return json.RawMessage(`""`)
 	}
 	return raw
+}
+
+// Version: versi server WAHA, mis. {Version: "2026.9.1", Engine: "WEBJS", Tier: "CORE"}.
+type Version struct {
+	Version string `json:"version"`
+	Engine  string `json:"engine"`
+	Tier    string `json:"tier"`
+}
+
+// ServerVersion membaca versi WAHA (GET /api/server/version; WAHA lama: GET /api/version).
+func (c *Client) ServerVersion(ctx context.Context) (Version, error) {
+	var v Version
+	err := c.do(ctx, http.MethodGet, "/api/server/version", nil, &v)
+	if errors.Is(err, ErrNotFound) {
+		err = c.do(ctx, http.MethodGet, "/api/version", nil, &v)
+	}
+	if len(v.Version) > 40 {
+		v.Version = v.Version[:40]
+	}
+	return v, err
 }

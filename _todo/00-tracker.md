@@ -609,6 +609,8 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
       "sembunyikan isi" tetap menang. Nomor & grup dikirim terpisah bila isinya beda
 - [x] Admin → WhatsApp → Akses pengguna: saklar Grup nyala/mati (`wa_groups_off`, `PUT /api/admin/whatsapp/groups`)
 - [x] Tes pengguna ikut ke grup; log pesan menyamarkan ID grup (`grup •••901`) + tes server, Android, klien Swift
+- [x] Admin → WhatsApp → Koneksi: versi WAHA (`/api/server/version`, WAHA lama `/api/version`) + tanda "Lama" sebelum 2026.6.1;
+      pesan penolakan session tidak lagi menyuruh beli Plus (sejak 2026.6.1 banyak session gratis)
 - [ ] Cek dengan WAHA asli (bentuk balasan join / join-info per engine) & di HP / Mac
 
 ## Berikutnya

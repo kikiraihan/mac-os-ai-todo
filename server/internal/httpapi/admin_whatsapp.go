@@ -256,6 +256,9 @@ func (s *Server) adminWhatsApp(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		out["error"] = err.Error()
 	}
+	if v, err := s.WA.ServerVersion(ctx); err == nil && v.Version != "" {
+		out["wahaVersion"] = v // versi WAHA: sejak 2026.6.1 banyak session gratis
+	}
 	owned := s.waOwned()
 	sessions := []adminWASession{}
 	for _, x := range list {

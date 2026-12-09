@@ -45,6 +45,13 @@ const statusLabel = {
   NOT_FOUND: 'Belum ada',
 }
 const statusClass = (s) => (s === 'WORKING' ? 'ok' : s === 'SCAN_QR_CODE' || s === 'STARTING' ? 'warn' : 'danger')
+// WAHA sebelum 2026.6.1: banyak session masih fitur berbayar (Plus) → hanya session "default".
+const oldWaha = computed(() => {
+  const v = info.value?.wahaVersion
+  if (!v?.version || v.tier === 'PLUS') return false
+  const [y, m, d] = v.version.split('.').map((n) => parseInt(n, 10) || 0)
+  return y * 10000 + m * 100 + d < 20260601
+})
 const phoneOf = (s) => (s.me?.id ? '+' + s.me.id.split('@')[0] : '')
 
 async function load() {
@@ -314,6 +321,11 @@ onUnmounted(stopQR)
           <dl class="kv small">
             <dt>Alamat</dt><dd class="mono">{{ info.baseUrl }}</dd>
             <dt>API key</dt><dd>{{ info.hasKey ? 'Terpasang' : 'Kosong' }} <span class="muted">(WAHA_API_KEY, hanya di .env)</span></dd>
+            <dt>Versi WAHA</dt>
+            <dd v-if="info.wahaVersion"><span class="mono">{{ info.wahaVersion.version }}</span>
+              <span class="muted">{{ [info.wahaVersion.engine, info.wahaVersion.tier].filter(Boolean).join(' · ') }}</span>
+              <span v-if="oldWaha" class="tag warn">Lama — hanya 1 session</span></dd>
+            <dd v-else class="muted">tidak diketahui</dd>
             <dt>Session bawaan</dt><dd class="mono">{{ info.envSession }} <span class="muted">(WAHA_SESSION)</span></dd>
             <dt>Boleh dipakai</dt>
             <dd>{{ info.allUsers ? 'semua pengguna' : info.users.join(', ') || 'tidak ada' }}

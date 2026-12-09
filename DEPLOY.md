@@ -156,6 +156,10 @@ Docker katilidev supaya bisa memanggil `http://katilidev-waha:3000` — port WAH
    menempel tautan undangan (nomor pengirim ikut bergabung); admin bisa mematikannya di tab Akses pengguna. Session katilidev hanya bisa dipilih —
    stop / logout / hapus hanya untuk session yang dibuat dari admin AI Todo.
 
+**Versi WAHA** tampil di admin → WhatsApp → Koneksi WAHA. Dari server: `docker inspect katilidev-waha -f '{{.Config.Image}}'`
+(tag image, mis. `devlikeapro/waha:latest-2026.9.1`). Sejak **2026.6.1** banyak session gratis — session pengirim terpisah
+untuk AI Todo bisa dibuat dari admin; versi lebih lama menolaknya (hanya `default`). Memperbarui WAHA = 🛑 tanya pemilik.
+
 Jangan mengubah apa pun di project katilidev (container, `.env`, session WAHA). Kalau katilidev di-deploy ulang,
 jaringannya tetap sama; kalau container AI Todo gagal start dengan `network ... not found`, katilidev sedang mati —
 nyalakan katilidev dulu, atau hapus `COMPOSE_FILE` dari `.env` sementara (WhatsApp mati, aplikasi tetap jalan).
