@@ -627,3 +627,11 @@ Rancangan: [`../docs/PRD.md`](../docs/PRD.md). Perbarui setiap tugas selesai.
 - [ ] Pemilik: isi secret SSH_* (CICD.md B1) setelah server pertama kali dipasang
 - [ ] Uji dengan API key asli & pilih model default terbaik
 - [ ] Todo berulang, sub-tugas, rangkuman otomatis ingatan
+
+## v0.44.1 — WhatsApp: perbaikan "HTTP 502" saat scan QR session baru (GOWS)
+
+- [x] Data session WAHA dibaca longgar (`Session.UnmarshalJSON`): GOWS mengirim `engine` sebagai objek & `me.id` bisa objek →
+      dulu "balasan WAHA tidak dikenali" + tes `TestSessionLooseJSON`
+- [x] Error WAHA dibalas 424 (bukan 502) supaya isinya tidak diganti halaman error Cloudflare / nginx; web menjelaskan
+      502/503/504 tanpa isi = dijawab proxy
+- [ ] Cek di VPS: Admin → WhatsApp → session `aitodo` → QR tampil

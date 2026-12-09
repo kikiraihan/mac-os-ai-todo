@@ -63,7 +63,7 @@ func (s *Server) whatsappTest(w http.ResponseWriter, r *http.Request) {
 		sent++
 	}
 	if sent == 0 {
-		writeErr(w, http.StatusBadGateway, "gagal mengirim — "+failed[0])
+		writeErr(w, http.StatusFailedDependency, "gagal mengirim — "+failed[0])
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sent": sent, "failed": failed})

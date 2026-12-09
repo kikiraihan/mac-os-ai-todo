@@ -302,3 +302,20 @@ func TestJoinGroup(t *testing.T) {
 		t.Fatalf("tautan kedaluwarsa: %v", err)
 	}
 }
+
+// GOWS: GET /api/sessions/{name} mengirim "engine" sebagai objek & "me.id" bisa objek — tetap terbaca.
+func TestSessionLooseJSON(t *testing.T) {
+	var s Session
+	raw := `{"name":"aitodo","status":"SCAN_QR_CODE","engine":{"engine":"GOWS","grpc":{"client":"x"}},"me":null,"config":{"webhooks":[]}}`
+	if err := json.Unmarshal([]byte(raw), &s); err != nil || s.Name != "aitodo" || s.Status != "SCAN_QR_CODE" || s.Engine != "GOWS" || s.Me != nil {
+		t.Fatalf("%+v %v", s, err)
+	}
+	raw = `{"name":"aitodo","status":"WORKING","engine":"GOWS","me":{"id":{"_serialized":"628111@c.us"},"pushName":"Bot"}}`
+	if err := json.Unmarshal([]byte(raw), &s); err != nil || s.Engine != "GOWS" || s.Me == nil || s.Me.ID != "628111@c.us" || s.Me.PushName != "Bot" {
+		t.Fatalf("%+v %v", s, err)
+	}
+	out, _ := json.Marshal(s)
+	if !strings.Contains(string(out), `"me":{"id":"628111@c.us","pushName":"Bot"}`) {
+		t.Fatal(string(out))
+	}
+}

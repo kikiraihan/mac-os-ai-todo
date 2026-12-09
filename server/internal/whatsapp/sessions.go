@@ -28,6 +28,54 @@ type Session struct {
 	} `json:"me,omitempty"`
 }
 
+// UnmarshalJSON membaca balasan session WAHA dengan longgar: bentuknya beda antarversi / engine
+// (mis. GOWS mengirim "engine" sebagai objek {"engine": "GOWS", …} di GET /api/sessions/{name},
+// "me.id" bisa objek {"_serialized": …}). Kolom yang bentuknya tidak dikenal dilewati, bukan menggagalkan
+// seluruh balasan (dulu → "balasan WAHA tidak dikenali" → HTTP 502 di kartu Scan QR).
+func (s *Session) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		Name   string          `json:"name"`
+		Status string          `json:"status"`
+		Engine json.RawMessage `json:"engine"`
+		Me     json.RawMessage `json:"me"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	*s = Session{Name: raw.Name, Status: raw.Status, Engine: looseString(raw.Engine, "engine")}
+	var me struct {
+		ID       json.RawMessage `json:"id"`
+		PushName json.RawMessage `json:"pushName"`
+	}
+	if len(raw.Me) > 0 && json.Unmarshal(raw.Me, &me) == nil {
+		id := looseString(me.ID, "_serialized")
+		if id != "" {
+			s.Me = &struct {
+				ID       string `json:"id"`
+				PushName string `json:"pushName"`
+			}{ID: id, PushName: looseString(me.PushName, "")}
+		}
+	}
+	return nil
+}
+
+// looseString: nilai JSON berupa teks, atau objek yang menyimpan teks di kolom key; selain itu "".
+func looseString(raw json.RawMessage, key string) string {
+	var str string
+	if len(raw) == 0 || json.Unmarshal(raw, &str) == nil {
+		return str
+	}
+	if key == "" {
+		return ""
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) != nil {
+		return ""
+	}
+	_ = json.Unmarshal(obj[key], &str)
+	return str
+}
+
 // ErrNotFound: session belum dibuat di WAHA.
 var ErrNotFound = errors.New("session belum ada di WAHA")
 

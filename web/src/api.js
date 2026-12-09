@@ -38,7 +38,9 @@ export async function api(method, path, body, { signal } = {}) {
     data = null
   }
   if (res.status === 401 && path !== '/login' && path !== '/admin/login') onUnauthorized(path)
-  if (!res.ok) throw new ApiError(res.status, (data && data.error) || `HTTP ${res.status}`)
+  // 502/503/504 tanpa JSON = dijawab proxy (nginx / Cloudflare), bukan server AI Todo.
+  const gateway = [502, 503, 504].includes(res.status) ? ' — server tidak menjawab lewat proxy, coba lagi sebentar' : ''
+  if (!res.ok) throw new ApiError(res.status, (data && data.error) || `HTTP ${res.status}${gateway}`)
   return data
 }
 

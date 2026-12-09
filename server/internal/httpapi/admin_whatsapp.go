@@ -200,14 +200,16 @@ func (s *Server) waReady(w http.ResponseWriter) bool {
 	return true
 }
 
-// writeWAErr: penolakan WAHA Core (hanya session "default") = 422 dengan penjelasan; selain itu 502
+// writeWAErr: penolakan WAHA Core (hanya session "default") = 422 dengan penjelasan; selain itu 424
 // (WAHA tidak terjangkau / membalas error).
 func writeWAErr(w http.ResponseWriter, err error) {
 	if errors.Is(err, whatsapp.ErrCoreOnlyDefault) {
 		writeErr(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	writeErr(w, http.StatusBadGateway, err.Error())
+	// Bukan 502/504: Cloudflare / nginx bisa mengganti isi balasan 502 dengan halaman errornya sendiri,
+	// sehingga admin hanya melihat "HTTP 502" tanpa alasannya. 424 = layanan yang dibutuhkan (WAHA) gagal.
+	writeErr(w, http.StatusFailedDependency, err.Error())
 }
 
 func waCtx(r *http.Request) (context.Context, context.CancelFunc) {
@@ -287,7 +289,7 @@ func (s *Server) adminWhatsAppSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
+		writeWAErr(w, err)
 		return
 	}
 	out := map[string]any{"session": adminWASession{Session: info, Owned: slices.Contains(s.waOwned(), name), Active: name == s.WA.Session()}}
@@ -445,7 +447,7 @@ func (s *Server) adminWhatsAppTest(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := waCtx(r)
 	defer cancel()
 	if err := s.WA.Send(ctx, 0, "admin", phone, in.Text); err != nil {
-		writeErr(w, http.StatusBadGateway, "gagal mengirim — "+err.Error())
+		writeErr(w, http.StatusFailedDependency, "gagal mengirim — "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "to": whatsapp.Mask(phone), "session": s.WA.Session()})
